@@ -2,10 +2,11 @@
 
 ## What Was Built
 
-Three n8n workflows that handle ALL messaging in SchoolPay:
+Four n8n workflows handle messaging + operational error capture in SchoolPay:
 
 | File | Trigger | What It Does |
 |------|---------|--------------|
+| `00_error_handler.json` | n8n global Error Trigger | Captures failed executions and logs dead-letter records to FastAPI |
 | `01_payment_success.json` | FastAPI webhook (`payment-success`) | Sends SMS + WhatsApp receipt after every payment |
 | `02_fee_reminder_blast.json` | FastAPI webhook (`fee-reminder`) | Bursar-triggered bulk debtor SMS |
 | `03_daily_overdue_reminder.json` | Cron (8AM Mon-Fri) | Auto-sends escalating reminders to overdue parents |
@@ -18,6 +19,22 @@ One FastAPI file with 4 internal endpoints that n8n calls:
 | `GET /internal/debtors` | Workflow 2 | List all debtors for a school/term |
 | `GET /internal/overdue-invoices` | Workflow 3 | Cross-school overdue list |
 | `POST /internal/notification-log` | All 3 workflows | Write delivery status to DB |
+| `POST /internal/workflow-error` | Workflow 0 | Persist failed workflow execution payload |
+
+---
+
+## Step 0 — Run Required DB Migration
+
+Run:
+
+```bash
+# apply through your normal Supabase migration flow
+migrations/009_notifications_and_workflow_errors.sql
+```
+
+This creates:
+- `notification_logs` (delivery history)
+- `workflow_error_logs` (dead-letter operational errors)
 
 ---
 
@@ -72,6 +89,7 @@ Once n8n is running (Session 8 handles Docker setup):
 1. Open n8n at `http://localhost:5678` (or via SSH tunnel on VPS)
 2. Go to **Workflows → Import from File**
 3. Import in order:
+   - `n8n/workflows/00_error_handler.json`
    - `n8n/workflows/01_payment_success.json`
    - `n8n/workflows/02_fee_reminder_blast.json`  
    - `n8n/workflows/03_daily_overdue_reminder.json`

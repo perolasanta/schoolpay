@@ -302,3 +302,37 @@ async def write_notification_log(
         logger.error(f"[Internal] Failed to write notification log: {e}")
         # Return 200 anyway — n8n should not retry just because of a log failure
         return {"status": "log_failed", "error": str(e)}
+
+
+# ── 5. Workflow Error Log Writer ─────────────────────────────────────────────
+# Called by: n8n global "Error Trigger" workflow
+
+@router.post("/workflow-error")
+async def write_workflow_error_log(
+    body: dict,
+    _: bool = Depends(verify_internal_key),
+):
+    """
+    Receives execution failures from n8n's global error workflow.
+    This acts like a dead-letter log for operational debugging and retries.
+    """
+    try:
+        payload = body.get("payload", body)
+        supabase_admin.table("workflow_error_logs").insert({
+            "workflow_name": body.get("workflow_name") or payload.get("workflow", {}).get("name"),
+            "workflow_id": body.get("workflow_id") or str(payload.get("workflow", {}).get("id") or ""),
+            "execution_id": body.get("execution_id") or str(payload.get("execution", {}).get("id") or ""),
+            "error_message": (
+                body.get("error_message")
+                or payload.get("error", {}).get("message")
+                or "Unknown n8n workflow error"
+            )[:4000],
+            "failed_node": body.get("failed_node") or payload.get("lastNodeExecuted"),
+            "retry_of": body.get("retry_of"),
+            "raw_payload": payload,
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
+        }).execute()
+        return {"status": "logged"}
+    except Exception as e:
+        logger.error(f"[Internal] Failed to write workflow error log: {e}")
+        return {"status": "log_failed", "error": str(e)}

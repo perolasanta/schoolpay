@@ -24,6 +24,9 @@ from app.core.config import settings
 from app.core.database import check_db_connection
 from app.api.v1.router import api_router
 
+import asyncio
+from app.services.notification_service import overdue_scheduler_loop, get_http_client
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO if settings.is_production else logging.DEBUG,
@@ -52,11 +55,27 @@ async def lifespan(app: FastAPI):
     else:
         logger.error("❌ Database connection FAILED — check SUPABASE_URL and keys")
 
+    # Start overdue reminder scheduler
+    stop_event = asyncio.Event()
+    scheduler_task = asyncio.create_task(overdue_scheduler_loop(stop_event))
+    logger.info("✅ Overdue scheduler started (weekdays 8AM Lagos time)")
+
     yield
 
-    # Shutdown
-    logger.info("Shutting down SchoolPay API")
+    # Shutdown — stop scheduler and close HTTP client cleanly
+    stop_event.set()
+    scheduler_task.cancel()
+    try:
+        await scheduler_task
+    except asyncio.CancelledError:
+        pass
 
+    client = get_http_client()
+    if not client.is_closed:
+        await client.aclose()
+        logger.info("HTTP client closed")
+
+    logger.info("Shutting down SchoolPay API")
 
 # ── Create App ───────────────────────────────────────────────
 app = FastAPI(

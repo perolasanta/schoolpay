@@ -118,6 +118,8 @@ class Settings(BaseSettings):
 
     # ── Timezone ─────────────────────────────────────────────
     TIMEZONE: str = "Africa/Lagos"
+    OVERDUE_REMINDER_HOUR: int = 8      # ADD — 8 AM Lagos time
+    OVERDUE_REMINDER_MINUTE: int = 0    # ADD
 
     @property
     def is_production(self) -> bool:

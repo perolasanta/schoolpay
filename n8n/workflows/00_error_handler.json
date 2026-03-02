@@ -1,0 +1,119 @@
+{
+  "name": "SchoolPay — Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Global Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [260, 300],
+      "notes": "Captures any workflow execution failure and forwards details to FastAPI dead-letter log."
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $json || {};\nconst wf = payload.workflow || {};\nconst exec = payload.execution || {};\nconst err = payload.error || {};\n\nreturn [{\n  json: {\n    workflow_name: wf.name || 'unknown',\n    workflow_id: String(wf.id || ''),\n    execution_id: String(exec.id || ''),\n    failed_node: payload.lastNodeExecuted || '',\n    error_message: (err.message || payload.message || 'Unknown n8n workflow error').slice(0, 4000),\n    retry_of: exec.retryOf || null,\n    payload,\n  }\n}];\n"
+      },
+      "id": "build-error-payload",
+      "name": "Build Error Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SCHOOLPAY_API_URL }}/api/v1/internal/workflow-error",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "={{ $env.SCHOOLPAY_INTERNAL_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "workflow_name",
+              "value": "={{ $json.workflow_name }}"
+            },
+            {
+              "name": "workflow_id",
+              "value": "={{ $json.workflow_id }}"
+            },
+            {
+              "name": "execution_id",
+              "value": "={{ $json.execution_id }}"
+            },
+            {
+              "name": "failed_node",
+              "value": "={{ $json.failed_node }}"
+            },
+            {
+              "name": "error_message",
+              "value": "={{ $json.error_message }}"
+            },
+            {
+              "name": "retry_of",
+              "value": "={{ $json.retry_of }}"
+            },
+            {
+              "name": "payload",
+              "value": "={{ $json.payload }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "write-dead-letter-log",
+      "name": "Write Dead-Letter Log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [780, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "if ($json.error) {\n  console.error('[SchoolPay Error Handler] Failed to write workflow error log', $json.error);\n}\nreturn [{ json: { ok: true } }];\n"
+      },
+      "id": "local-fallback-log",
+      "name": "Local Fallback Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1040, 300],
+      "notes": "Never throw from the error workflow. Avoid recursive failure loops."
+    }
+  ],
+  "connections": {
+    "Global Error Trigger": {
+      "main": [
+        [{ "node": "Build Error Payload", "type": "main", "index": 0 }]
+      ]
+    },
+    "Build Error Payload": {
+      "main": [
+        [{ "node": "Write Dead-Letter Log", "type": "main", "index": 0 }]
+      ]
+    },
+    "Write Dead-Letter Log": {
+      "main": [
+        [{ "node": "Local Fallback Log", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "staticData": null,
+  "tags": ["schoolpay", "operations", "error-handler"],
+  "pinData": {}
+}

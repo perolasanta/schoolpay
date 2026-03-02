@@ -8,12 +8,12 @@
 #   POST /sms/blast   — bulk debtor SMS reminder (Debtors page)
 
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 
 from app.core.security import CurrentUser, require_roles
 from app.core.database import SchoolDB
-from app.utils.sms import notify_sms_blast_to_n8n
+from app.services.notification_service import trigger_fee_reminder_blast
 from app.services.activity_service import log_activity
 from app.schemas.common import APIResponse
 
@@ -38,6 +38,7 @@ class SmsBlastResponse(BaseModel):
 @router.post("/blast", response_model=APIResponse[SmsBlastResponse])
 async def sms_blast(
     body: SmsBlastRequest,
+    background_tasks: BackgroundTasks,
     user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
 ):
     """
@@ -109,12 +110,12 @@ async def sms_blast(
         },
     )
 
-    # 5. Fire-and-forget to n8n (non-blocking)
-    await notify_sms_blast_to_n8n(
-        school_id=str(user.school_id),
-        term_id=body.term_id,
-        message_template=template,
-    )
+    background_tasks.add_task(
+    trigger_fee_reminder_blast,
+    school_id=str(user.school_id),
+    term_id=body.term_id,
+    message_template=template,
+)
 
     return APIResponse(
         data=SmsBlastResponse(

@@ -23,6 +23,7 @@ from app.api.v1.endpoints import (
     sms,          # Session 5 — SMS blast for debtors
 )
 from app.core.config import settings
+from app.api.v1.endpoints.payments import router as payments_router, public_router as payments_public_router
 
 api_router = APIRouter()
 
@@ -89,3 +90,8 @@ api_router.include_router(platform_admin.router, dependencies=[Depends(login_rat
 api_router.include_router(users.router)
 api_router.include_router(platform_team.router)
 api_router.include_router(sms.router)
+
+
+
+api_router.include_router(payments_router)
+api_router.include_router(payments_public_router)   # no auth prefix needed

@@ -19,9 +19,6 @@
 #   GET  /pay/{token}/status    → Polls payment status (after Paystack callback)
 # ============================================================
 
-import hashlib
-import hmac
-import json
 from decimal import Decimal
 from datetime import datetime, timezone
 
@@ -34,9 +31,6 @@ from app.core.config import settings
 from app.core.database import supabase_admin
 from app.services.invoice_service import get_invoice_by_token
 from app.utils.pdf_receipt import generate_receipt_pdf
-from app.utils.receipt import generate_receipt_number
-from app.services.activity_service import log_activity
-from app.utils.sms import notify_payment_to_n8n
 
 router = APIRouter(prefix="/pay", tags=["Parent Payment Page"])
 
@@ -313,13 +307,13 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
             "invoice_line_items(*)"
         )
         .eq("payment_token", token)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not inv_result.data:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv     = inv_result.data
+    inv     = inv_result.data[0]
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}
     session = (term.get("academic_sessions") or {})
@@ -338,12 +332,11 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
     else:
         pay_query = pay_query.order("payment_date", desc=True).limit(1)
 
-    pay_result = pay_query.maybe_single().execute()
+    pay_result = pay_query.limit(1).execute()
     if not pay_result.data:
         raise HTTPException(status_code=404, detail="No successful payment found for this invoice")
 
-    pay = pay_result.data
-
+    pay = pay_result.data[0]
     # Calculate balance before this payment
     all_payments = (
         supabase_admin.table("payments")

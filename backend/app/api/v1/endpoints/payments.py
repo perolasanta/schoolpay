@@ -1,3 +1,4 @@
+#  === payments.py ===
 # ============================================================
 # app/api/v1/endpoints/payments.py
 #
@@ -19,12 +20,13 @@
 import hashlib
 import hmac
 import json
+import asyncio
 from decimal import Decimal
 from typing import Optional, List
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Query, status, BackgroundTasks
 from fastapi.responses import StreamingResponse
 
 # We import generate_receipt_pdf inside the endpoint function to avoid circular imports,
@@ -42,7 +44,7 @@ from app.schemas.payments import (
 from app.schemas.common import APIResponse
 from app.services.activity_service import log_activity
 from app.utils.receipt import generate_receipt_number
-from app.utils.sms import notify_payment_to_n8n
+from app.utils.sms import send_payment_success_notifications
 from app.utils.pdf_receipt import generate_receipt_pdf
 from app.utils.idempotency import (
     get_init_replay,
@@ -51,6 +53,7 @@ from app.utils.idempotency import (
 )
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
+public_router = APIRouter(prefix="/pay", tags=["Public Payment"])
 
 
 # ═══════════════════════════════════════════════════════════
@@ -179,6 +182,8 @@ async def paystack_webhook(request: Request):
         return {"status": "ignored"}
 
     data      = event["data"]
+    if data.get("status") != "success":  
+        return {"status": "ignored"}
     reference = data.get("reference")
     event_id = str(data.get("id") or reference or "")
     metadata  = data.get("metadata") or {}
@@ -224,10 +229,16 @@ async def paystack_webhook(request: Request):
         entity_type="payment", entity_id=pay["id"],
         metadata={"reference": reference, "amount": pay["amount"]},
     )
-    await notify_payment_to_n8n(
-        payment_id=pay["id"], school_id=pay["school_id"],
-        student_id=pay["student_id"], amount=pay["amount"],
-        receipt_number=receipt_number, payment_method="paystack",
+    # Do not block webhook acknowledgement on provider availability.
+    asyncio.create_task(
+        send_payment_success_notifications(
+            payment_id=pay["id"],
+            school_id=pay["school_id"],
+            student_id=pay["student_id"],
+            amount=pay["amount"],
+            receipt_number=receipt_number,
+            payment_method="paystack",
+        )
     )
     return {"status": "processed"}
 
@@ -272,6 +283,7 @@ async def record_bank_transfer(
 @router.post("/transfer/approve", response_model=APIResponse[PaymentResponse])
 async def approve_bank_transfer(
     body: ApproveTransferRequest,
+    background_tasks: BackgroundTasks,
     user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
 ):
     """Bursar approves or rejects a pending bank transfer."""
@@ -307,10 +319,14 @@ async def approve_bank_transfer(
             entity_id=str(body.payment_id),
             metadata={"amount": pay["amount"], "notes": body.notes},
         )
-        await notify_payment_to_n8n(
-            payment_id=str(body.payment_id), school_id=str(user.school_id),
-            student_id=pay["student_id"], amount=pay["amount"],
-            receipt_number=receipt_number, payment_method="bank_transfer",
+        background_tasks.add_task(
+            send_payment_success_notifications,
+            payment_id=str(body.payment_id),
+            school_id=str(user.school_id),
+            student_id=pay["student_id"],
+            amount=pay["amount"],
+            receipt_number=receipt_number,
+            payment_method="bank_transfer",
         )
         message = "Transfer approved. SMS sent to parent."
 
@@ -375,6 +391,7 @@ async def list_pending_transfers(
 @router.post("/cash", response_model=APIResponse[PaymentResponse], status_code=201)
 async def record_cash_payment(
     body: CashPaymentRequest,
+    background_tasks: BackgroundTasks,
     user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
 ):
     """Bursar records cash at the counter. Immediate success — no approval needed."""
@@ -404,10 +421,14 @@ async def record_cash_payment(
         action="payment.cash_recorded", entity_type="payment", entity_id=row["id"],
         metadata={"amount": float(body.amount), "receipt": receipt_number},
     )
-    await notify_payment_to_n8n(
-        payment_id=row["id"], school_id=str(user.school_id),
-        student_id=invoice["student_id"], amount=float(body.amount),
-        receipt_number=receipt_number, payment_method="cash",
+    background_tasks.add_task(
+        send_payment_success_notifications,
+        payment_id=row["id"],
+        school_id=str(user.school_id),
+        student_id=invoice["student_id"],
+        amount=float(body.amount),
+        receipt_number=receipt_number,
+        payment_method="cash",
     )
     return APIResponse(
         data=row,
@@ -625,3 +646,260 @@ async def download_receipt_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+# ═══════════════════════════════════════════════════════════
+# PUBLIC: Parent receipt download — uses payment_id, no JWT
+# Accessed from the receipt link in SMS/WhatsApp
+# ═══════════════════════════════════════════════════════════
+
+@router.get("/pay/{payment_id}/receipt")
+async def download_receipt_public(payment_id: str):
+    """
+    Public endpoint — no JWT required.
+    Parents access this from the receipt link sent via SMS/WhatsApp.
+    The payment_id is not guessable (UUID), which is the security model.
+    Mirrors the staff endpoint but uses supabase_admin directly.
+    """
+    payment = (
+        supabase_admin.table("payments")
+        .select(
+            "*, "
+            "invoices(total_amount, amount_paid, term_id, "
+            "  students(first_name, last_name, admission_number), "
+            "  terms(name, academic_sessions(name)), "
+            "  invoice_line_items(*)"
+            "), "
+            "users(full_name)"
+        )
+        .eq("id", payment_id)
+        .eq("status", "success")
+        .eq("is_voided", False)
+        .maybe_single()
+        .execute()
+    )
+
+    if not payment.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Receipt not found. The payment may still be pending or has been voided."
+        )
+
+    pay     = payment.data
+    inv     = pay.get("invoices") or {}
+    student = inv.get("students") or {}
+    term    = inv.get("terms") or {}
+    session = (term.get("academic_sessions") or {})
+
+    school_result = (
+        supabase_admin.table("schools")
+        .select("name, address, phone")
+        .eq("id", pay["school_id"])
+        .maybe_single()
+        .execute()
+    )
+    school = school_result.data or {}
+
+    previous_payments = (
+        supabase_admin.table("payments")
+        .select("amount")
+        .eq("invoice_id", pay["invoice_id"])
+        .eq("status", "success")
+        .eq("is_voided", False)
+        .lt("payment_date", pay["payment_date"])
+        .execute()
+    )
+    paid_before = sum(Decimal(str(p["amount"])) for p in (previous_payments.data or []))
+
+    outstanding_after = (
+        Decimal(str(inv.get("total_amount", 0))) -
+        Decimal(str(inv.get("amount_paid", 0)))
+    )
+
+    buf = generate_receipt_pdf(
+        receipt_number=pay.get("receipt_number") or "—",
+        school_name=school.get("name", "School"),
+        student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
+        student_admission=student.get("admission_number", ""),
+        class_name="",
+        term_name=term.get("name", ""),
+        session_name=session.get("name", ""),
+        payment_method=pay.get("payment_method", ""),
+        payment_date=pay.get("payment_date"),
+        amount_paid=Decimal(str(pay["amount"])),
+        total_amount=Decimal(str(inv.get("total_amount", 0))),
+        amount_paid_before=paid_before,
+        outstanding_after=outstanding_after,
+        line_items=inv.get("invoice_line_items") or [],
+        recorded_by=(pay.get("users") or {}).get("full_name", ""),
+        reference=pay.get("reference", ""),
+        narration=pay.get("narration", ""),
+        school_address=school.get("address", ""),
+        school_phone=school.get("phone", ""),
+    )
+
+    receipt_no = pay.get("receipt_number") or payment_id[:8]
+    filename   = f"{receipt_no.replace('/', '-')}.pdf"
+
+    return StreamingResponse(
+        buf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename={filename}"},
+    )
+
+
+@public_router.get("/{payment_id}/receipt")
+async def download_receipt_public(payment_id: str):
+    """Public receipt download for parents — no JWT, UUID is the security."""
+    payment = (
+        supabase_admin.table("payments")
+        .select(
+            "*, "
+            "invoices(total_amount, amount_paid, "
+            "  students(first_name, last_name, admission_number), "
+            "  terms(name, academic_sessions(name)), "
+            "  invoice_line_items(*)"
+            "), "
+            "users(full_name)"
+        )
+        .eq("id", payment_id)
+        .eq("status", "success")
+        .eq("is_voided", False)
+        .maybe_single()
+        .execute()
+    )
+
+    if not payment.data:
+        raise HTTPException(status_code=404, detail="Receipt not found or payment still pending.")
+
+    pay     = payment.data
+    inv     = pay.get("invoices") or {}
+    student = inv.get("students") or {}
+    term    = inv.get("terms") or {}
+    session = (term.get("academic_sessions") or {})
+
+    school_result = (
+        supabase_admin.table("schools")
+        .select("name, address, phone")
+        .eq("id", pay["school_id"])
+        .maybe_single()
+        .execute()
+    )
+    school = school_result.data or {}
+
+    previous_payments = (
+        supabase_admin.table("payments")
+        .select("amount")
+        .eq("invoice_id", pay["invoice_id"])
+        .eq("status", "success")
+        .eq("is_voided", False)
+        .lt("payment_date", pay["payment_date"])
+        .execute()
+    )
+    paid_before = sum(Decimal(str(p["amount"])) for p in (previous_payments.data or []))
+    outstanding_after = (
+        Decimal(str(inv.get("total_amount", 0))) -
+        Decimal(str(inv.get("amount_paid", 0)))
+    )
+
+    buf = generate_receipt_pdf(
+        receipt_number=pay.get("receipt_number") or "—",
+        school_name=school.get("name", "School"),
+        student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
+        student_admission=student.get("admission_number", ""),
+        class_name="",
+        term_name=term.get("name", ""),
+        session_name=session.get("name", ""),
+        payment_method=pay.get("payment_method", ""),
+        payment_date=pay.get("payment_date"),
+        amount_paid=Decimal(str(pay["amount"])),
+        total_amount=Decimal(str(inv.get("total_amount", 0))),
+        amount_paid_before=paid_before,
+        outstanding_after=outstanding_after,
+        line_items=inv.get("invoice_line_items") or [],
+        recorded_by=(pay.get("users") or {}).get("full_name", ""),
+        reference=pay.get("reference", ""),
+        narration=pay.get("narration", ""),
+        school_address=school.get("address", ""),
+        school_phone=school.get("phone", ""),
+    )
+
+    receipt_no = pay.get("receipt_number") or payment_id[:8]
+    filename = f"{receipt_no.replace('/', '-')}.pdf"
+
+    return StreamingResponse(
+        buf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename={filename}"},
+    )
+
+
+
+# ═══════════════════════════════════════════════════════════
+# PUBLIC: Paystack callback — frontend calls this after redirect
+# Returns transaction details for the success page
+# ═══════════════════════════════════════════════════════════
+
+@router.get("/callback")
+async def payment_callback(reference: str = Query(...)):
+    """
+    Called by the frontend /payment/callback page after Paystack redirect.
+    Paystack appends ?reference=xxx to the callback URL.
+    
+    Returns enough data to render a proper success/failure page.
+    No JWT — the Paystack reference is the credential.
+    """
+    if not reference:
+        raise HTTPException(status_code=400, detail="Missing payment reference")
+
+    payment = (
+        supabase_admin.table("payments")
+        .select(
+            "id, amount, status, payment_method, receipt_number, "
+            "payment_date, reference, "
+            "invoices("
+            "  total_amount, amount_paid, status, "
+            "  students(first_name, last_name), "
+            "  terms(name)"
+            "), "
+            "schools(name)"
+        )
+        .eq("reference", reference)
+        .maybe_single()
+        .execute()
+    )
+
+    if not payment.data:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    pay     = payment.data
+    inv     = pay.get("invoices") or {}
+    student = inv.get("students") or {}
+    term    = inv.get("terms") or {}
+    school  = pay.get("schools") or {}
+
+    outstanding = max(
+        Decimal(str(inv.get("total_amount", 0))) -
+        Decimal(str(inv.get("amount_paid", 0))),
+        Decimal("0")
+    )
+
+    return APIResponse(data={
+        "status":          pay["status"],           # "success" | "pending" | "failed"
+        "amount":          float(pay["amount"]),
+        "receipt_number":  pay.get("receipt_number"),
+        "payment_method":  pay.get("payment_method"),
+        "payment_date":    pay.get("payment_date"),
+        "reference":       pay["reference"],
+        "student_name":    f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
+        "term_name":       term.get("name", ""),
+        "school_name":     school.get("name", ""),
+        "invoice_status":  inv.get("status"),
+        "outstanding":     float(outstanding),
+        "fully_paid":      inv.get("status") == "paid",
+        # Receipt download link — only available once status is success
+        "receipt_url":     (
+            f"{settings.PAYMENT_PAGE_URL}/pay/{pay['id']}/receipt"
+            if pay["status"] == "success" else None
+        ),
+    })
