@@ -43,7 +43,7 @@ async def create_fee_structure(
         db.select("fee_structures", "id")
         .eq("class_id", str(body.class_id))
         .eq("term_id",  str(body.term_id))
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if existing.data:
@@ -125,12 +125,12 @@ async def get_fee_structure(
     result = (
         db.select("fee_structures", "*, fee_line_items(*), classes(name), terms(name)")
         .eq("id", structure_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not result.data:
         raise HTTPException(status_code=404, detail="Fee structure not found")
-    fs = result.data
+    fs = result.data[0]
     fs["class_name"] = (fs.get("classes") or {}).get("name")
     fs["term_name"]  = (fs.get("terms")   or {}).get("name")
     return APIResponse(data=fs)
@@ -170,11 +170,24 @@ async def invoice_summary(user: CurrentUser = Depends(get_active_user)):
     active_term = (
         db.select("terms", "id, name")
         .eq("is_active", True)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
-    term_data = active_term.data or {}
+    if not active_term.data:
+        return APIResponse(data={
+            "total_invoiced": 0,
+            "total_collected": 0,
+            "total_outstanding": 0,
+            "invoice_count": 0,
+            "paid_count": 0,
+            "partial_count": 0,
+            "unpaid_count": 0,
+        }, message="No active term found")
+    
+
+    term_data = active_term.data[0]  # ← index into list
     term_id = term_data.get("id")
+
 
     if not term_id:
         latest_term = (
@@ -248,11 +261,11 @@ async def list_invoices_endpoint(
         active = (
             db.select("terms", "id")
             .eq("is_active", True)
-            .maybe_single()
+            .limit(1)
             .execute()
         )
         if active.data:
-            term_id = active.data["id"]
+            term_id = active.data[0]["id"]
         else:
             latest = (
                 db.select("terms", "id")
@@ -292,13 +305,13 @@ async def get_invoice(
             "terms(name, academic_sessions(name))",
         )
         .eq("id", invoice_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not result.data:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv     = result.data
+    inv     = result.data[0]
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}
     session = (term.get("academic_sessions") or {})

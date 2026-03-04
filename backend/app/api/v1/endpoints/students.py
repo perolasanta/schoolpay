@@ -239,7 +239,7 @@ async def create_student(
     existing = (
         db.select("students", "id")
         .eq("admission_number", body.admission_number)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if existing.data:
@@ -321,32 +321,32 @@ async def get_student(
     result = (
         db.select("students", "*")
         .eq("id", str(student_id))
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not result.data:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    student = result.data
+    student = result.data[0]
     student["full_name"] = f"{student['first_name']} {student['last_name']}"
 
     # Attach current enrollment
     session_res = (
         db.select("academic_sessions", "id")
         .eq("is_active", True)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if session_res.data:
         enroll_res = (
             db.select("student_enrollments", "class_id, arm, classes(name)")
             .eq("student_id", str(student_id))
-            .eq("session_id", session_res.data["id"])
-            .maybe_single()
+            .eq("session_id", session_res.data[0]["id"])
+            .limit(1)
             .execute()
         )
         if enroll_res.data:
-            e = enroll_res.data
+            e = enroll_res.data[0]
             student["current_class_id"] = e["class_id"]
             student["current_class"]    = (e.get("classes") or {}).get("name")
             student["current_arm"]      = e.get("arm")
@@ -412,7 +412,7 @@ async def bulk_enroll_students(
                 db.select("student_enrollments", "id")
                 .eq("student_id", str(student_id))
                 .eq("session_id", str(body.session_id))
-                .maybe_single()
+                .limit(1)
                 .execute()
             )
             if existing.data:
@@ -463,7 +463,7 @@ async def enroll_student(
         db.select("student_enrollments", "id, class_id")
         .eq("student_id", str(student_id))
         .eq("session_id", str(body.session_id))
-        .maybe_single()
+        .limit(1)
         .execute()
     )
 
@@ -471,7 +471,7 @@ async def enroll_student(
         updated = db.update(
             "student_enrollments",
             {"class_id": str(body.class_id)},
-            record_id=existing.data["id"],
+            record_id=existing.data[0]["id"],
         )
         msg = "Enrollment updated to new class"
         enrollment = updated

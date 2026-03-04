@@ -13,7 +13,6 @@ from app.api.v1.endpoints import (
     students,
     academic,
     fees,
-    payments,
     internal,   # Session 3 — n8n internal endpoints
     pay_page,   # Session 4 — parent public payment page
     uploads,    # Session 4 — bank transfer proof upload
@@ -81,7 +80,8 @@ api_router.include_router(auth.router, dependencies=[Depends(login_rate_limit_gu
 api_router.include_router(students.router)
 api_router.include_router(academic.router, prefix="/academic")
 api_router.include_router(fees.router, prefix="/fees")
-api_router.include_router(payments.router)
+api_router.include_router(payments_public_router)   # no auth prefix needed
+api_router.include_router(payments_router)
 api_router.include_router(internal.router)
 api_router.include_router(pay_page.router)
 api_router.include_router(uploads.router)
@@ -93,5 +93,3 @@ api_router.include_router(sms.router)
 
 
 
-api_router.include_router(payments_router)
-api_router.include_router(payments_public_router)   # no auth prefix needed

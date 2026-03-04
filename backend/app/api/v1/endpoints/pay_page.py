@@ -106,13 +106,13 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
             "status, currency, payment_token"
         )
         .eq("payment_token", token)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not inv_result.data:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv = inv_result.data
+    inv = inv_result.data[0]
 
     if inv["status"] == "paid":
         raise HTTPException(
@@ -200,13 +200,13 @@ async def get_payment_status(token: str, reference: str | None = None):
         supabase_admin.table("invoices")
         .select("id, total_amount, amount_paid, status")
         .eq("payment_token", token)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not inv_result.data:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv = inv_result.data
+    inv = inv_result.data[0]
 
     # If a reference was provided (from Paystack callback), check that payment
     payment_data = None
@@ -215,10 +215,10 @@ async def get_payment_status(token: str, reference: str | None = None):
             supabase_admin.table("payments")
             .select("status, receipt_number, amount, payment_date")
             .eq("reference", reference)
-            .maybe_single()
+            .limit(1)
             .execute()
         )
-        payment_data = pay.data
+        payment_data = pay.data[0]
 
     balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
 
@@ -232,9 +232,6 @@ async def get_payment_status(token: str, reference: str | None = None):
     }
 
 
-# ── GET /pay/{token}/receipt ──────────────────────────────────
-# Parent can download their PDF receipt from the payment page.
-# No JWT — token is the credential.
 class PublicTransferRequest(BaseModel):
     amount: float
     reference: str
@@ -252,13 +249,13 @@ async def public_submit_transfer(token: str, body: PublicTransferRequest):
         supabase_admin.table("invoices")
         .select("id, school_id, student_id, total_amount, amount_paid, status")
         .eq("payment_token", token)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not inv_result.data:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv = inv_result.data
+    inv = inv_result.data[0]
     if inv["status"] == "paid":
         raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
 
@@ -285,7 +282,9 @@ async def public_submit_transfer(token: str, body: PublicTransferRequest):
 
     return {"message": "Transfer submitted. The bursar will confirm within 24 hours.", "payment_id": result.data[0]["id"]}
 
-
+# ── GET /pay/{token}/receipt ──────────────────────────────────
+# Parent can download their PDF receipt from the payment page.
+# No JWT — token is the credential.
 @router.get("/{token}/receipt")
 async def download_receipt_by_token(token: str, payment_ref: str | None = None):
     """
@@ -322,7 +321,7 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
     # Get the specific payment
     pay_query = (
         supabase_admin.table("payments")
-        .select("*, users(full_name)")
+        .select("*, users!payments_recorded_by_fkey(full_name)")
         .eq("invoice_id", inv["id"])
         .eq("status", "success")
         .eq("is_voided", False)
@@ -330,7 +329,7 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
     if payment_ref:
         pay_query = pay_query.eq("reference", payment_ref)
     else:
-        pay_query = pay_query.order("payment_date", desc=True).limit(1)
+        pay_query = pay_query.order("payment_date", desc=True)
 
     pay_result = pay_query.limit(1).execute()
     if not pay_result.data:

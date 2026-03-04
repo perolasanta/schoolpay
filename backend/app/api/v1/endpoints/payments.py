@@ -86,13 +86,13 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
         supabase_admin.table("invoices")
         .select("id, school_id, student_id, total_amount, amount_paid, status, currency")
         .eq("payment_token", str(body.payment_token))
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not invoice.data:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv = invoice.data
+    inv = invoice.data[0]
     if inv["status"] == "paid":
         raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
 
@@ -188,6 +188,8 @@ async def paystack_webhook(request: Request):
     event_id = str(data.get("id") or reference or "")
     metadata  = data.get("metadata") or {}
     invoice_id = metadata.get("invoice_id")
+    payment_token = metadata.get("payment_token")
+
 
     if not reference or not invoice_id:
         return {"status": "missing_data"}
@@ -204,13 +206,13 @@ async def paystack_webhook(request: Request):
         .select("id, school_id, student_id, amount")
         .eq("reference", reference)
         .eq("status", "pending")
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not payment.data:
         return {"status": "already_processed"}
 
-    pay = payment.data
+    pay = payment.data[0]
     receipt_number = generate_receipt_number()
 
     updated = supabase_admin.table("payments").update({
@@ -238,6 +240,7 @@ async def paystack_webhook(request: Request):
             amount=pay["amount"],
             receipt_number=receipt_number,
             payment_method="paystack",
+            payment_token=payment_token,
         )
     )
     return {"status": "processed"}
@@ -294,13 +297,23 @@ async def approve_bank_transfer(
         db.select("payments", "*")
         .eq("id", str(body.payment_id))
         .eq("approval_status", "pending_approval")
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not payment.data:
         raise HTTPException(status_code=404, detail="Payment not found or already processed")
 
-    pay = payment.data
+    pay = payment.data[0]
+    
+
+    # Fetch payment_token from the invoice for the SMS receipt link
+    invoice_row = (
+        db.select("invoices", "payment_token")
+        .eq("id", pay["invoice_id"])
+        .limit(1)
+        .execute()
+    )
+    payment_token = invoice_row.data[0]["payment_token"] if invoice_row.data else None
     now = datetime.now(timezone.utc).isoformat()
 
     if body.action == "approved":
@@ -327,6 +340,7 @@ async def approve_bank_transfer(
             amount=pay["amount"],
             receipt_number=receipt_number,
             payment_method="bank_transfer",
+            payment_token=payment_token,
         )
         message = "Transfer approved. SMS sent to parent."
 
@@ -347,8 +361,8 @@ async def approve_bank_transfer(
         )
         message = "Transfer rejected."
 
-    updated = db.select("payments", "*").eq("id", str(body.payment_id)).maybe_single().execute()
-    return APIResponse(data=updated.data, message=message)
+    updated = db.select("payments", "*").eq("id", str(body.payment_id)).limit(1).execute()
+    return APIResponse(data=updated.data[0], message=message)
 
 
 @router.get("/transfer/pending", response_model=APIResponse[List[PendingTransferItem]])
@@ -396,7 +410,8 @@ async def record_cash_payment(
 ):
     """Bursar records cash at the counter. Immediate success — no approval needed."""
     db = SchoolDB(str(user.school_id))
-    invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id")
+    invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id, payment_token")
+    payment_token = invoice.get("payment_token")
     receipt_number = generate_receipt_number()
 
     row = db.insert("payments", {
@@ -429,6 +444,7 @@ async def record_cash_payment(
         amount=float(body.amount),
         receipt_number=receipt_number,
         payment_method="cash",
+        payment_token=payment_token,
     )
     return APIResponse(
         data=row,
@@ -452,7 +468,7 @@ async def void_payment(
         db.select("payments", "id, amount")
         .eq("id", str(body.payment_id))
         .eq("is_voided", False)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not payment.data:
@@ -468,10 +484,10 @@ async def void_payment(
     await log_activity(
         school_id=str(user.school_id), user_id=str(user.user_id),
         action="payment.voided", entity_type="payment", entity_id=str(body.payment_id),
-        metadata={"reason": body.reason, "original_amount": payment.data["amount"]},
+        metadata={"reason": body.reason, "original_amount": payment.data[0]["amount"]},
     )
-    updated = db.select("payments", "*").eq("id", str(body.payment_id)).maybe_single().execute()
-    return APIResponse(data=updated.data, message="Payment voided")
+    updated = db.select("payments", "*").eq("id", str(body.payment_id)).limit(1).execute()
+    return APIResponse(data=updated.data[0], message="Payment voided")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -514,6 +530,8 @@ async def recent_payments(
         })
 
     return APIResponse(data=payments)
+
+
 @router.get("/history/{invoice_id}", response_model=APIResponse[List[PaymentResponse]])
 async def get_payment_history(
     invoice_id: str,
@@ -522,7 +540,7 @@ async def get_payment_history(
     """All payments (including voided) for a specific invoice."""
     db = SchoolDB(str(user.school_id))
     result = (
-        db.select("payments", "*, users(full_name)")
+        db.select("payments", "*, users!payments_recorded_by_fkey(full_name)")
         .eq("invoice_id", invoice_id)
         .order("payment_date", desc=True)
         .execute()
@@ -552,8 +570,7 @@ async def download_receipt_pdf(
     - Attaching to a school's accounting records
     - Sending a copy to a parent who lost theirs
     """
-    from fastapi.responses import StreamingResponse
-    from app.utils.pdf_receipt import generate_receipt_pdf
+    
 
     db = SchoolDB(str(user.school_id))
 
@@ -567,12 +584,12 @@ async def download_receipt_pdf(
             "  terms(name, academic_sessions(name)), "
             "  invoice_line_items(*)"
             "), "
-            "users(full_name)"
+            "users!payments_recorded_by_fkey(full_name)"
         )
         .eq("id", payment_id)
         .eq("status", "success")
         .eq("is_voided", False)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
 
@@ -582,7 +599,7 @@ async def download_receipt_pdf(
             detail="Payment not found, not yet confirmed, or has been voided."
         )
 
-    pay     = payment.data
+    pay     = payment.data[0]
     inv     = pay.get("invoices") or {}
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}
@@ -593,10 +610,10 @@ async def download_receipt_pdf(
         supabase_admin.table("schools")
         .select("name, address, phone")
         .eq("id", str(user.school_id))
-        .maybe_single()
+        .limit(1)
         .execute()
     )
-    school = school_result.data or {}
+    school = school_result.data[0] if school_result.data else {}
 
     # Amount paid BEFORE this payment (for balance history)
     previous_payments = (
@@ -653,185 +670,8 @@ async def download_receipt_pdf(
 # Accessed from the receipt link in SMS/WhatsApp
 # ═══════════════════════════════════════════════════════════
 
-@router.get("/pay/{payment_id}/receipt")
-async def download_receipt_public(payment_id: str):
-    """
-    Public endpoint — no JWT required.
-    Parents access this from the receipt link sent via SMS/WhatsApp.
-    The payment_id is not guessable (UUID), which is the security model.
-    Mirrors the staff endpoint but uses supabase_admin directly.
-    """
-    payment = (
-        supabase_admin.table("payments")
-        .select(
-            "*, "
-            "invoices(total_amount, amount_paid, term_id, "
-            "  students(first_name, last_name, admission_number), "
-            "  terms(name, academic_sessions(name)), "
-            "  invoice_line_items(*)"
-            "), "
-            "users(full_name)"
-        )
-        .eq("id", payment_id)
-        .eq("status", "success")
-        .eq("is_voided", False)
-        .maybe_single()
-        .execute()
-    )
-
-    if not payment.data:
-        raise HTTPException(
-            status_code=404,
-            detail="Receipt not found. The payment may still be pending or has been voided."
-        )
-
-    pay     = payment.data
-    inv     = pay.get("invoices") or {}
-    student = inv.get("students") or {}
-    term    = inv.get("terms") or {}
-    session = (term.get("academic_sessions") or {})
-
-    school_result = (
-        supabase_admin.table("schools")
-        .select("name, address, phone")
-        .eq("id", pay["school_id"])
-        .maybe_single()
-        .execute()
-    )
-    school = school_result.data or {}
-
-    previous_payments = (
-        supabase_admin.table("payments")
-        .select("amount")
-        .eq("invoice_id", pay["invoice_id"])
-        .eq("status", "success")
-        .eq("is_voided", False)
-        .lt("payment_date", pay["payment_date"])
-        .execute()
-    )
-    paid_before = sum(Decimal(str(p["amount"])) for p in (previous_payments.data or []))
-
-    outstanding_after = (
-        Decimal(str(inv.get("total_amount", 0))) -
-        Decimal(str(inv.get("amount_paid", 0)))
-    )
-
-    buf = generate_receipt_pdf(
-        receipt_number=pay.get("receipt_number") or "—",
-        school_name=school.get("name", "School"),
-        student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
-        student_admission=student.get("admission_number", ""),
-        class_name="",
-        term_name=term.get("name", ""),
-        session_name=session.get("name", ""),
-        payment_method=pay.get("payment_method", ""),
-        payment_date=pay.get("payment_date"),
-        amount_paid=Decimal(str(pay["amount"])),
-        total_amount=Decimal(str(inv.get("total_amount", 0))),
-        amount_paid_before=paid_before,
-        outstanding_after=outstanding_after,
-        line_items=inv.get("invoice_line_items") or [],
-        recorded_by=(pay.get("users") or {}).get("full_name", ""),
-        reference=pay.get("reference", ""),
-        narration=pay.get("narration", ""),
-        school_address=school.get("address", ""),
-        school_phone=school.get("phone", ""),
-    )
-
-    receipt_no = pay.get("receipt_number") or payment_id[:8]
-    filename   = f"{receipt_no.replace('/', '-')}.pdf"
-
-    return StreamingResponse(
-        buf,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename={filename}"},
-    )
 
 
-@public_router.get("/{payment_id}/receipt")
-async def download_receipt_public(payment_id: str):
-    """Public receipt download for parents — no JWT, UUID is the security."""
-    payment = (
-        supabase_admin.table("payments")
-        .select(
-            "*, "
-            "invoices(total_amount, amount_paid, "
-            "  students(first_name, last_name, admission_number), "
-            "  terms(name, academic_sessions(name)), "
-            "  invoice_line_items(*)"
-            "), "
-            "users(full_name)"
-        )
-        .eq("id", payment_id)
-        .eq("status", "success")
-        .eq("is_voided", False)
-        .maybe_single()
-        .execute()
-    )
-
-    if not payment.data:
-        raise HTTPException(status_code=404, detail="Receipt not found or payment still pending.")
-
-    pay     = payment.data
-    inv     = pay.get("invoices") or {}
-    student = inv.get("students") or {}
-    term    = inv.get("terms") or {}
-    session = (term.get("academic_sessions") or {})
-
-    school_result = (
-        supabase_admin.table("schools")
-        .select("name, address, phone")
-        .eq("id", pay["school_id"])
-        .maybe_single()
-        .execute()
-    )
-    school = school_result.data or {}
-
-    previous_payments = (
-        supabase_admin.table("payments")
-        .select("amount")
-        .eq("invoice_id", pay["invoice_id"])
-        .eq("status", "success")
-        .eq("is_voided", False)
-        .lt("payment_date", pay["payment_date"])
-        .execute()
-    )
-    paid_before = sum(Decimal(str(p["amount"])) for p in (previous_payments.data or []))
-    outstanding_after = (
-        Decimal(str(inv.get("total_amount", 0))) -
-        Decimal(str(inv.get("amount_paid", 0)))
-    )
-
-    buf = generate_receipt_pdf(
-        receipt_number=pay.get("receipt_number") or "—",
-        school_name=school.get("name", "School"),
-        student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
-        student_admission=student.get("admission_number", ""),
-        class_name="",
-        term_name=term.get("name", ""),
-        session_name=session.get("name", ""),
-        payment_method=pay.get("payment_method", ""),
-        payment_date=pay.get("payment_date"),
-        amount_paid=Decimal(str(pay["amount"])),
-        total_amount=Decimal(str(inv.get("total_amount", 0))),
-        amount_paid_before=paid_before,
-        outstanding_after=outstanding_after,
-        line_items=inv.get("invoice_line_items") or [],
-        recorded_by=(pay.get("users") or {}).get("full_name", ""),
-        reference=pay.get("reference", ""),
-        narration=pay.get("narration", ""),
-        school_address=school.get("address", ""),
-        school_phone=school.get("phone", ""),
-    )
-
-    receipt_no = pay.get("receipt_number") or payment_id[:8]
-    filename = f"{receipt_no.replace('/', '-')}.pdf"
-
-    return StreamingResponse(
-        buf,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename={filename}"},
-    )
 
 
 
@@ -865,14 +705,14 @@ async def payment_callback(reference: str = Query(...)):
             "schools(name)"
         )
         .eq("reference", reference)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
 
     if not payment.data:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
-    pay     = payment.data
+    pay     = payment.data[0]
     inv     = pay.get("invoices") or {}
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}

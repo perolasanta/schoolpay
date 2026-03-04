@@ -173,6 +173,18 @@ export default function Invoices() {
               <tbody>
                 {pageSlice.map(inv => {
                   const balance = Number(inv.total_amount) - Number(inv.amount_paid)
+                  const downloadReceipt = async (paymentId) => {
+  try {
+    const response = await api.get(`/payments/receipt/${paymentId}/pdf`, {
+      responseType: 'blob'
+    })
+    const url = window.URL.createObjectURL(new Blob([response.data]))
+    window.open(url)
+    setTimeout(() => window.URL.revokeObjectURL(url), 10000)
+  } catch (err) {
+    toast.error('Could not download receipt. Please try again.')
+  }
+}
                   return (
                     <tr key={inv.id}>
                       <td style={{ fontWeight: 500 }}>{inv.student_name || `${inv.first_name} ${inv.last_name}`}</td>
@@ -185,15 +197,25 @@ export default function Invoices() {
                       <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>{formatDate(inv.due_date)}</td>
                       <td><span className={`badge ${STATUS_COLORS[inv.status] || 'badge-pending'}`}>{inv.status}</span></td>
                       <td>
-                        <a
-                          href={`/api/v1/payments/receipt/${inv.latest_payment_id}/pdf`}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{ color: 'var(--text-muted)', display: inv.latest_payment_id ? 'inline-flex' : 'none', alignItems: 'center', gap: 4, fontSize: 12 }}
-                        >
-                          <Download size={13} /> PDF
-                        </a>
-                      </td>
+  {inv.latest_payment_id && (
+    <button
+      onClick={() => downloadReceipt(inv.latest_payment_id)}
+      style={{
+        background: 'none',
+        border: 'none',
+        cursor: 'pointer',
+        color: 'var(--text-muted)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        fontSize: 12,
+        padding: 0,
+      }}
+    >
+      <Download size={13} /> PDF
+    </button>
+  )}
+</td>
                     </tr>
                   )
                 })}

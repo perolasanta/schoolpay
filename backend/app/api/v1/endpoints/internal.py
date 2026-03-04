@@ -70,20 +70,20 @@ async def get_student_contact(
         .select("id, first_name, last_name, guardian_phone, school_id")
         .eq("id", student_id)
         .eq("school_id", x_school_id)          # Tenant isolation
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not student.data:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    s = student.data
+    s = student.data[0]
 
     # Fetch school name
     school = (
         supabase_admin.table("schools")
         .select("name")
         .eq("id", x_school_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     school_name = school.data["name"] if school.data else "Your School"

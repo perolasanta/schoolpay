@@ -30,7 +30,7 @@ async def create_student(school_id: str, data: StudentCreate, created_by: str) -
     existing = (
         db.select("students", "id")
         .eq("admission_number", data.admission_number)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if existing.data:
@@ -68,9 +68,9 @@ async def create_student(school_id: str, data: StudentCreate, created_by: str) -
 
     if data.class_id and data.session_id:
         await enroll_student(school_id, student["id"], str(data.session_id), str(data.class_id))
-        cls = db.select("classes", "name").eq("id", str(data.class_id)).maybe_single().execute()
+        cls = db.select("classes", "name").eq("id", str(data.class_id)).limit(1).execute()
         if cls.data:
-            current_class    = cls.data["name"]
+            current_class    = cls.data[0]["name"]
             current_class_id = str(data.class_id)
 
     await log_activity(
@@ -96,13 +96,13 @@ async def get_student(school_id: str, student_id: str) -> StudentResponse:
             .eq("student_id", student_id)
             .eq("session_id", active_session["id"])
             .eq("is_active", True)
-            .maybe_single()
+            .limit(1)
             .execute()
         )
         if enroll.data:
-            current_class    = (enroll.data.get("classes") or {}).get("name")
-            current_class_id = enroll.data.get("class_id")
-            current_session  = (enroll.data.get("academic_sessions") or {}).get("name")
+            current_class    = (enroll.data[0].get("classes") or {}).get("name")
+            current_class_id = enroll.data[0].get("class_id")
+            current_session  = (enroll.data[0].get("academic_sessions") or {}).get("name")
 
     return _to_response(student, current_class, current_class_id, current_session)
 
@@ -255,10 +255,10 @@ def _get_active_session(db: SchoolDB) -> Optional[dict]:
     result = (
         db.select("academic_sessions", "id, name")
         .eq("is_active", True)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
-    return result.data
+    return result.data[0]
 
 
 def _to_response(

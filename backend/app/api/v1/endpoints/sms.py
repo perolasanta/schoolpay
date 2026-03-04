@@ -61,12 +61,12 @@ async def sms_blast(
     term_result = (
         db.select("terms", "id, name")
         .eq("id", body.term_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
-    if not (term_result.data):
+    if not (term_result.data[0]):
         raise HTTPException(status_code=404, detail="Term not found")
-    term = term_result.data
+    term = term_result.data[0]
 
     # 2. Count debtors so UI gets a useful number back
     debtors_result = (

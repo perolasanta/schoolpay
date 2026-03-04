@@ -128,6 +128,7 @@ async def _log_notification(
                 "school_id": school_id,
                 "student_id": student_id,
                 "payment_id": payment_id,
+                "recipient": phone,
                 "phone": phone,
                 "notification_type": notification_type,
                 "sms_status": sms_status,
@@ -150,13 +151,14 @@ async def send_payment_success_notifications(
     amount: float,
     receipt_number: str,
     payment_method: str,
+    payment_token: str | None = None,
 ) -> None:
     student = (
         supabase_admin.table("students")
         .select("id, first_name, last_name, guardian_phone")
         .eq("id", student_id)
         .eq("school_id", school_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not student.data:
@@ -167,10 +169,10 @@ async def send_payment_success_notifications(
         supabase_admin.table("schools")
         .select("name")
         .eq("id", school_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
-    school_name = _extract_school_name(school.data)
+    school_name = _extract_school_name(school.data[0] if school.data else None)
 
     invoices = (
         supabase_admin.table("invoices")
@@ -186,9 +188,9 @@ async def send_payment_success_notifications(
             bal = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
             outstanding += max(bal, Decimal("0"))
 
-    raw_phone = student.data.get("guardian_phone")
+    raw_phone = student.data[0].get("guardian_phone")
     phone = normalize_phone(raw_phone)
-    student_name = f"{student.data.get('first_name', '').strip()} {student.data.get('last_name', '').strip()}".strip()
+    student_name = f"{student.data[0].get('first_name', '').strip()} {student.data[0].get('last_name', '').strip()}".strip()
     first_name = (student_name.split(" ")[0] if student_name else "Parent").strip()
     if not phone:
         await _log_notification(
@@ -210,7 +212,12 @@ async def send_payment_success_notifications(
     }.get(payment_method, payment_method)
 
     # Build receipt URL for this payment
-    receipt_url = f"{settings.PAYMENT_PAGE_URL}/pay/{payment_id}/receipt"
+    receipt_url = (
+    f"{settings.PAYMENT_PAGE_URL}/pay/{payment_token}/receipt"
+    if payment_token
+    else None
+    )
+    logger.info("Receipt URL for SMS: %s", receipt_url)
 
     balance_text = (
         f"Outstanding: {_format_amount(outstanding)}."

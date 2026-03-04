@@ -102,7 +102,7 @@ async def platform_login(body: PlatformLoginRequest):
         .select("id, full_name, email, role, is_active")
         .eq("email", body.email)
         .eq("is_active", True)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not admin.data:
@@ -111,7 +111,7 @@ async def platform_login(body: PlatformLoginRequest):
             detail="This account does not have platform admin access."
         )
 
-    a = admin.data
+    a = admin.data[0]
 
     admin_role = _normalize_platform_role(a.get("role"))
 
@@ -164,13 +164,13 @@ async def platform_refresh(body: PlatformRefreshRequest):
         .select("id, full_name, email, role, is_active")
         .eq("id", user_id)
         .eq("is_active", True)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not admin.data:
         raise HTTPException(status_code=401, detail="Platform user not found")
 
-    a = admin.data
+    a = admin.data[0]
     admin_role = _normalize_platform_role(a.get("role"))
     token = create_access_token(TokenData(
         user_id=str(a["id"]),
@@ -323,7 +323,7 @@ async def get_school_detail(
         supabase_admin.table("schools")
         .select("*")
         .eq("id", school_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not school.data:
@@ -471,7 +471,7 @@ async def mark_subscription_paid(
         supabase_admin.table("platform_subscriptions")
         .select("school_id, status")
         .eq("id", sub_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not sub.data:
@@ -486,7 +486,7 @@ async def mark_subscription_paid(
     }).eq("id", sub_id).execute()
 
     # Re-activate the school if it was suspended due to this subscription
-    school = supabase_admin.table("schools").select("subscription_status").eq("id", sub.data["school_id"]).maybe_single().execute()
+    school = supabase_admin.table("schools").select("subscription_status").eq("id", sub.data["school_id"]).limit(1).execute()
     if school.data and school.data["subscription_status"] == "suspended":
         supabase_admin.table("schools").update({
             "subscription_status": "active",

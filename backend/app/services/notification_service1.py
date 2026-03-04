@@ -148,7 +148,7 @@ new file mode 100644
 +        .select("id, first_name, last_name, guardian_phone")
 +        .eq("id", student_id)
 +        .eq("school_id", school_id)
-+        .maybe_single()
++        .limit(1)
 +        .execute()
 +    )
 +    if not student.data:
@@ -159,7 +159,7 @@ new file mode 100644
 +        supabase_admin.table("schools")
 +        .select("name")
 +        .eq("id", school_id)
-+        .maybe_single()
++        .limit(1)
 +        .execute()
 +    )
 +    school_name = _extract_school_name(school.data)

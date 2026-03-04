@@ -76,7 +76,7 @@ async def download_receipt(
             "users(full_name)"
         )
         .eq("id", payment_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
 
@@ -96,7 +96,7 @@ async def download_receipt(
     school_result = (
         db.select("schools", "name, address, phone")
         .eq("id", str(user.school_id))
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     school = school_result.data or {}
@@ -198,13 +198,13 @@ async def upload_proof(
     payment = (
         db.select("payments", "id, payment_method, status, approval_status")
         .eq("id", payment_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not payment.data:
         raise HTTPException(status_code=404, detail="Payment not found")
 
-    p = payment.data
+    p = payment.data[0]
     if p["payment_method"] != "bank_transfer":
         raise HTTPException(
             status_code=400,
@@ -245,13 +245,13 @@ async def upload_proof_public(
         supabase_admin.table("invoices")
         .select("id, school_id")
         .eq("payment_token", payment_token)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not invoice_result.data:
         raise HTTPException(status_code=404, detail="Invalid payment link.")
 
-    inv = invoice_result.data
+    inv = invoice_result.data[0]
 
     # Find the most recent pending bank transfer for this invoice
     payment_result = (
@@ -262,7 +262,7 @@ async def upload_proof_public(
         .eq("approval_status", "pending_approval")
         .order("created_at", desc=True)
         .limit(1)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not payment_result.data:
@@ -272,7 +272,7 @@ async def upload_proof_public(
                    "Please submit the transfer details first."
         )
 
-    p = payment_result.data
+    p = payment_result.data[0]
     storage_path = await upload_transfer_proof(file, inv["school_id"], p["id"])
 
     supabase_admin.table("payments").update(
@@ -307,13 +307,13 @@ async def get_proof_url(
     payment = (
         db.select("payments", "id, proof_url, payment_method")
         .eq("id", payment_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not payment.data:
         raise HTTPException(status_code=404, detail="Payment not found")
 
-    proof_path = payment.data.get("proof_url")
+    proof_path = payment.data[0].get("proof_url")
     if not proof_path:
         raise HTTPException(
             status_code=404,
@@ -365,13 +365,13 @@ async def submit_public_transfer(
         supabase_admin.table("invoices")
         .select("id, school_id, student_id, total_amount, amount_paid, status, currency")
         .eq("payment_token", payment_token)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not invoice_result.data:
         raise HTTPException(status_code=404, detail="Invalid payment link.")
 
-    inv = invoice_result.data
+    inv = invoice_result.data[0]
 
     if inv["status"] == "paid":
         raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
@@ -391,7 +391,7 @@ async def submit_public_transfer(
         .select("id")
         .eq("school_id", inv["school_id"])
         .eq("reference", reference.strip())
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if existing.data:

@@ -42,13 +42,13 @@ async def generate_term_invoices(
     term_result = (
         db.select("terms", "id, name, session_id, academic_sessions(name)")
         .eq("id", term_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not term_result.data:
         raise HTTPException(status_code=404, detail="Term not found")
 
-    term        = term_result.data
+    term        = term_result.data[0]
     session_id  = term["session_id"]
     term_name   = term["name"]
     session_name = (term.get("academic_sessions") or {}).get("name", "")
@@ -223,7 +223,7 @@ async def get_invoice_by_token(payment_token: str) -> dict:
             "invoice_line_items(*)"
         )
         .eq("payment_token", payment_token)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not result.data:
@@ -232,7 +232,7 @@ async def get_invoice_by_token(payment_token: str) -> dict:
             detail="Invoice not found. This link may be invalid.",
         )
 
-    inv      = result.data
+    inv      = result.data[0]
     student  = inv.get("students") or {}
     term     = inv.get("terms") or {}
     session  = (term.get("academic_sessions") or {})
@@ -374,13 +374,13 @@ async def _get_student_arrears(
         .eq("student_id", student_id)
         .eq("term_id", prev_term_id)
         .in_("status", ["unpaid", "partial"])
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not inv.data:
         return Decimal("0")
 
-    balance = Decimal(str(inv.data["total_amount"])) - Decimal(str(inv.data["amount_paid"]))
+    balance = Decimal(str(inv.data[0]["total_amount"])) - Decimal(str(inv.data[0]["amount_paid"]))
     return max(balance, Decimal("0"))
 
 
@@ -400,7 +400,7 @@ async def _generate_platform_subscription(
         .select("id")
         .eq("school_id", school_id)
         .eq("term_label", term_label)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if existing.data:
@@ -414,7 +414,7 @@ async def _generate_platform_subscription(
         supabase_admin.table("schools")
         .select("referral_discount")
         .eq("id", school_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     referral_pct = Decimal(str((school.data or {}).get("referral_discount", 0)))

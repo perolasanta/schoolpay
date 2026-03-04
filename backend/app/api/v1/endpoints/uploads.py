@@ -156,13 +156,13 @@ async def upload_proof_public(
         .select("id, school_id, invoice_id, status, approval_status, invoices(payment_token)")
         .eq("id", payment_id)
         .eq("payment_method", "bank_transfer")
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not payment.data:
         raise HTTPException(status_code=404, detail="Payment not found")
 
-    pay = payment.data
+    pay = payment.data[0]
     invoice_token = (pay.get("invoices") or {}).get("payment_token", "")
 
     if str(invoice_token) != payment_token:

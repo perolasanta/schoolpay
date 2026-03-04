@@ -30,7 +30,18 @@ export default function Payments() {
 
   const handleSelect = (inv) => { setSelected(inv); setMode(null); setSearch(''); setResults([]) }
   const handlePaymentDone = (receipt) => { setSuccess(receipt); setSelected(null); setMode(null) }
-
+const downloadReceipt = async (paymentId) => {
+  try {
+    const response = await api.get(`/payments/receipt/${paymentId}/pdf`, {
+      responseType: 'blob'
+    })
+    const url = window.URL.createObjectURL(new Blob([response.data]))
+    window.open(url)
+    setTimeout(() => window.URL.revokeObjectURL(url), 10000)
+  } catch (err) {
+    toast.error('Could not download receipt. Please try again.')
+  }
+}
   return (
     <div className="animate-in">
       <PageHeader title="Record Payment" subtitle="Cash and bank transfer payments" />
@@ -44,9 +55,9 @@ export default function Payments() {
               Receipt: <strong style={{ color: 'var(--gold-400)' }}>{success.receipt_number}</strong> — {formatNaira(success.amount)} received
             </div>
           </div>
-          <a href={`/api/v1/payments/receipt/${success.id}/pdf`} target="_blank" rel="noreferrer">
-            <Button variant="secondary" size="sm">Download Receipt PDF</Button>
-          </a>
+          <Button variant="secondary" size="sm" onClick={() => downloadReceipt(success.id)}>
+  Download Receipt PDF
+</Button>
           <button onClick={() => setSuccess(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={16} /></button>
         </div>
       )}

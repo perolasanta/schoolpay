@@ -113,12 +113,12 @@ async def get_active_term(user: CurrentUser = Depends(get_active_user)):
     result = (
         db.select("terms", "*, academic_sessions(name)")
         .eq("is_active", True)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
     if not result.data:
         raise HTTPException(status_code=404, detail="No active term. Please set one.")
-    term = result.data
+    term = result.data[0]
     term["session_name"] = (term.get("academic_sessions") or {}).get("name")
     return APIResponse(data=term)
 
@@ -173,11 +173,11 @@ async def list_classes(
         active_session_result = (
             db.select("academic_sessions", "id")
             .eq("is_active", True)
-            .maybe_single()
+            .limit(1)
             .execute()
         )
         if active_session_result.data:
-            session_id = active_session_result.data["id"]
+            session_id = active_session_result.data[0]["id"]
             for cls in classes:
                 count = (
                     db.select("student_enrollments", "id")
