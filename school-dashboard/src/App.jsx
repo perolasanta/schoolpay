@@ -45,6 +45,7 @@ export default function App() {
           {/* Public */}
           <Route path="/login"      element={<Login />} />
           <Route path="/pay/:token" element={<PayPage />} />
+          <Route path="/pay/:token/callback" element={<PayPage />} />
 
           {/* Protected — all logged-in users */}
           <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
