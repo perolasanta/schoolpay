@@ -26,9 +26,10 @@ from datetime import datetime, timezone, date, timedelta
 from decimal import Decimal
 from uuid import UUID
 from typing import Optional
+import secrets, string
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from jose import JWTError, jwt
 from supabase import create_client
 from supabase.lib.client_options import SyncClientOptions
@@ -58,6 +59,37 @@ class PlatformLoginResponse(BaseModel):
 
 class PlatformRefreshRequest(BaseModel):
     refresh_token: str
+    
+class OnboardSchoolRequest(BaseModel):
+    # School info
+    name: str
+    subdomain: str
+    email: EmailStr
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    state: Optional[str] = None
+    minimum_billing_floor: int = 100
+
+    # First admin account
+    admin_name: str
+    admin_email: EmailStr
+    admin_password: str
+
+    # Subscription
+    start_trial: bool = True          # True = 30-day trial, False = active immediately
+    referred_by_subdomain: Optional[str] = None   # for referral tracking
+
+
+class OnboardSchoolResponse(BaseModel):
+    school_id: str
+    school_name: str
+    subdomain: str
+    admin_user_id: str
+    subscription_status: str
+    trial_ends_at: Optional[str] = None
+    message: str
+
+
 
 
 def _normalize_platform_role(raw_role: Optional[str]) -> str:
@@ -495,6 +527,211 @@ async def mark_subscription_paid(
 
     return {"success": True, "message": "Subscription marked as paid. School re-activated if suspended."}
 
+
+@router.post("/schools", response_model=OnboardSchoolResponse, status_code=201)
+async def onboard_school(
+    body: OnboardSchoolRequest,
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """
+    Onboard a new school in one transaction:
+    1. Create school record
+    2. Create Supabase Auth user for school admin
+    3. Create school users table record
+    4. Create initial platform_subscription record
+
+    Only platform_admin can do this (not platform_support).
+    """
+    # ── 1. Check subdomain is unique ─────────────────────────
+    existing = (
+        supabase_admin.table("schools")
+        .select("id")
+        .eq("subdomain", body.subdomain.lower().strip())
+        .limit(1)
+        .execute()
+    )
+    if existing.data:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Subdomain '{body.subdomain}' is already taken."
+        )
+
+    # ── 2. Check admin email not already registered ──────────
+    existing_email = (
+        supabase_admin.table("schools")
+        .select("id")
+        .eq("email", body.email.lower().strip())
+        .limit(1)
+        .execute()
+    )
+    if existing_email.data:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A school with email '{body.email}' already exists."
+        )
+
+    # ── 3. Resolve referral ──────────────────────────────────
+    referred_by_id = None
+    referral_discount = 0
+    if body.referred_by_subdomain:
+        ref_school = (
+            supabase_admin.table("schools")
+            .select("id, referral_discount")
+            .eq("subdomain", body.referred_by_subdomain.lower().strip())
+            .limit(1)
+            .execute()
+        )
+        if ref_school.data:
+            referred_by_id = ref_school.data[0]["id"]
+            referral_discount = ref_school.data[0].get("referral_discount") or 0
+
+    # ── 4. Create school record ──────────────────────────────
+    now = datetime.now(timezone.utc)
+    trial_ends_at = None
+    subscription_status = "active"
+
+    if body.start_trial:
+        subscription_status = "trial"
+        trial_ends_at = (now + timedelta(days=30)).isoformat()
+
+    school_row = supabase_admin.table("schools").insert({
+        "name":                   body.name.strip(),
+        "subdomain":              body.subdomain.lower().strip(),
+        "email":                  body.email.lower().strip(),
+        "phone":                  body.phone,
+        "address":                body.address,
+        "state":                  body.state,
+        "subscription_status":    subscription_status,
+        "is_active":              True,
+        "trial_ends_at":          trial_ends_at,
+        "referred_by":            referred_by_id,
+        "referral_discount":      referral_discount,
+        "minimum_billing_floor":  body.minimum_billing_floor,
+    }).execute()
+
+    if not school_row.data:
+        raise HTTPException(status_code=500, detail="Failed to create school record.")
+
+    school = school_row.data[0]
+    school_id = school["id"]
+
+    # ── 5. Create Supabase Auth user for school admin ────────
+    try:
+        auth_response = supabase_admin.auth.admin.create_user({
+            "email":            body.admin_email.lower().strip(),
+            "password":         body.admin_password,
+            "email_confirm":    True,   # skip email confirmation
+            "user_metadata": {
+                "full_name":    body.admin_name.strip(),
+                "school_id":    school_id,
+                "role":         "school_admin",
+            }
+        })
+        auth_user = auth_response.user
+        if not auth_user:
+            raise Exception("Auth user creation returned no user")
+    except Exception as exc:
+        # Rollback school if auth fails
+        supabase_admin.table("schools").delete().eq("id", school_id).execute()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not create admin account: {str(exc)}"
+        )
+
+    # ── 6. Create school users table record ─────────────────
+    try:
+        user_row = supabase_admin.table("users").insert({
+            "school_id":  school_id,
+            "auth_id":    str(auth_user.id),
+            "full_name":  body.admin_name.strip(),
+            "email":      body.admin_email.lower().strip(),
+            "role":       "school_admin",
+            "is_active":  True,
+            "created_by": None,
+        }).execute()
+
+        if not user_row.data:
+            raise Exception("User row insert returned no data")
+
+        admin_user_id = user_row.data[0]["id"]
+
+    except Exception as exc:
+        # Rollback auth user and school
+        try:
+            supabase_admin.auth.admin.delete_user(str(auth_user.id))
+        except Exception:
+            pass
+        supabase_admin.table("schools").delete().eq("id", school_id).execute()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not create admin user record: {str(exc)}"
+        )
+
+    # ── 7. Log the action ────────────────────────────────────
+    try:
+        supabase_admin.table("activity_logs").insert({
+            "school_id":   school_id,
+            "action":      "school.onboarded",
+            "entity_type": "school",
+            "entity_id":   school_id,
+            "metadata": {
+                "onboarded_by":    str(admin.user_id),
+                "admin_email":     body.admin_email,
+                "subscription":    subscription_status,
+                "trial_ends_at":   trial_ends_at,
+            }
+        }).execute()
+    except Exception:
+        pass  # logging failure should never block onboarding
+
+    return OnboardSchoolResponse(
+        school_id=school_id,
+        school_name=school["name"],
+        subdomain=school["subdomain"],
+        admin_user_id=admin_user_id,
+        subscription_status=subscription_status,
+        trial_ends_at=trial_ends_at,
+        message=(
+            f"School '{school['name']}' onboarded successfully. "
+            f"Admin account created for {body.admin_email}. "
+            + (f"Trial ends {trial_ends_at[:10]}." if trial_ends_at else "Subscription active.")
+        ),
+    )
+
+
+# ── Also add this EDIT endpoint for updating school details ──
+class UpdateSchoolRequest(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    state: Optional[str] = None
+    minimum_billing_floor: Optional[int] = None
+
+
+@router.patch("/schools/{school_id}")
+async def update_school(
+    school_id: str,
+    body: UpdateSchoolRequest,
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """Update school details. Platform admin only."""
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update.")
+
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    result = (
+        supabase_admin.table("schools")
+        .update(updates)
+        .eq("id", school_id)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="School not found.")
+
+    return {"data": result.data[0], "message": "School updated."}
 
 # ── Revenue chart data ────────────────────────────────────────
 

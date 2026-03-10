@@ -8,10 +8,10 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.security import CurrentUser, get_active_user, require_roles
-from app.core.database import SchoolDB
+from app.core.database import SchoolDB, supabase_admin
 from app.core.config import settings
 from app.schemas.fees import (
-    FeeStructureCreate, FeeStructureResponse,
+    FeeStructureCreate, FeeStructureUpdate, FeeStructureResponse,
     GenerateInvoicesRequest, GenerateInvoicesResponse,
     InvoiceResponse, InvoiceListItem, PublicInvoiceResponse,
 )
@@ -60,6 +60,8 @@ async def create_fee_structure(
         "term_id":  str(body.term_id),
         "name":     body.name,
         "due_date": body.due_date.isoformat(),
+        "created_by": str(user.user_id),
+
     })
 
     line_items = db.insert_many("fee_line_items", [
@@ -71,6 +73,8 @@ async def create_fee_structure(
             "is_mandatory": li.is_mandatory,
             "is_one_time":  li.is_one_time,
             "sort_order":   li.sort_order,
+            
+
         }
         for li in body.line_items
     ])
@@ -110,8 +114,10 @@ async def list_fee_structures(
         fs["class_name"]      = (fs.get("classes") or {}).get("name")
         fs["term_name"]       = (fs.get("terms") or {}).get("name")
         items                 = fs.get("fee_line_items") or []
-        fs["total_mandatory"] = sum(li["amount"] for li in items if li["is_mandatory"])
-        fs["total_optional"]  = sum(li["amount"] for li in items if not li["is_mandatory"])
+        fs["line_items"]      = items                         
+
+        fs["total_mandatory"] = sum(float(li["amount"]) for li in items if li["is_mandatory"])
+        fs["total_optional"]  = sum(float(li["amount"]) for li in items if not li["is_mandatory"])
         structures.append(fs)
     return APIResponse(data=structures)
 
@@ -135,7 +141,59 @@ async def get_fee_structure(
     fs["term_name"]  = (fs.get("terms")   or {}).get("name")
     return APIResponse(data=fs)
 
+@router.patch("/fee-structures/{structure_id}", response_model=APIResponse[FeeStructureResponse])
+async def update_fee_structure(
+    structure_id: str,
+    body: FeeStructureUpdate,
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    db = SchoolDB(str(user.school_id))
+    fs = db.require_one("fee_structures", structure_id, "id, class_id, term_id, name")
 
+    # Update the structure header fields
+    updates = {k: v for k, v in body.model_dump().items()
+               if v is not None and k != "line_items"}
+    if updates:
+        if "due_date" in updates:
+            updates["due_date"] = updates["due_date"].isoformat()
+        db.select("fee_structures", "id").eq("id", structure_id)  # verify exists
+        supabase_admin.table("fee_structures").update(updates).eq("id", structure_id).execute()
+
+    # Replace line items if provided
+    if body.line_items is not None:
+        # Delete all existing line items for this structure
+        supabase_admin.table("fee_line_items").delete().eq("fee_structure_id", structure_id).execute()
+        # Insert new ones
+        if body.line_items:
+            supabase_admin.table("fee_line_items").insert([
+                {
+                    "fee_structure_id": structure_id,
+                    "school_id":    str(user.school_id),
+                    "name":         li.name,
+                    "category":     li.category,
+                    "amount":       float(li.amount),
+                    "is_mandatory": li.is_mandatory,
+                    "is_one_time":  li.is_one_time,
+                    "sort_order":   li.sort_order,
+                    
+                }
+                for li in body.line_items
+                    ]).execute()
+
+    # Return updated structure
+    result = (
+        db.select("fee_structures", "*, fee_line_items(*), classes(name), terms(name)")
+        .eq("id", structure_id)
+        .limit(1)
+        .execute()
+    )
+    fs = result.data[0]
+    fs["class_name"] = (fs.get("classes") or {}).get("name")
+    fs["term_name"]  = (fs.get("terms")   or {}).get("name")
+    fs["line_items"] = fs.get("fee_line_items") or []
+    return APIResponse(data=fs, message="Fee structure updated.")
+    
+    
 # ═══════════════════════════════════════════════════════════
 # INVOICE GENERATION
 # ═══════════════════════════════════════════════════════════
@@ -286,6 +344,11 @@ async def list_invoices_endpoint(
         status_filter=status,
         class_id=class_id,
     )
+    items = [
+        i for i in items
+        if i.get("id") is not None and i.get("status") is not None
+    ]
+
     total_pages = (total + page_size - 1) // page_size if total else 0
     return PaginatedResponse(data=items, total=total, page=page,
                              page_size=page_size, total_pages=total_pages)

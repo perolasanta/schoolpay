@@ -17,6 +17,11 @@ import Debtors   from './pages/Debtors'
 import Approvals from './pages/Approvals'
 import Users     from './pages/Users'
 import PayPage   from './pages/PayPage'
+import Setup        from './pages/Setup'
+import FeeStructure from './pages/FeeStructure'
+import Promote from './pages/Promote'
+
+
 
 // Requires login
 function Protected({ children }) {
@@ -52,11 +57,15 @@ export default function App() {
 
           {/* Role-guarded routes */}
           <Route path="/students"  element={<RoleGuard routeId="students"><Students /></RoleGuard>} />
+          <Route path="/setup"         element={<RoleGuard routeId="setup"><Setup /></RoleGuard>} />
+<Route path="/fee-structure" element={<RoleGuard routeId="fee-structure"><FeeStructure /></RoleGuard>} />
+
           <Route path="/invoices"  element={<RoleGuard routeId="invoices"><Invoices /></RoleGuard>} />
           <Route path="/payments"  element={<RoleGuard routeId="payments"><Payments /></RoleGuard>} />
           <Route path="/debtors"   element={<RoleGuard routeId="debtors"><Debtors /></RoleGuard>} />
           <Route path="/approvals" element={<RoleGuard routeId="approvals"><Approvals /></RoleGuard>} />
           <Route path="/users"     element={<RoleGuard routeId="users"><Users /></RoleGuard>} />
+          <Route path="/promote" element={<RoleGuard routeId="promote"><Promote /></RoleGuard>} />
 
           {/* Default */}
           <Route path="/"  element={<Navigate to="/dashboard" replace />} />

@@ -13,7 +13,8 @@ export const SCHOOL_PERMISSIONS = {
     label: 'Administrator',
     description: 'Full access. Manages staff, fees, and all settings.',
     color: '#e8c97a',         // gold
-    nav: ['dashboard', 'students', 'invoices', 'payments', 'debtors', 'approvals', 'users'],
+    nav: ['dashboard', 'students', 'invoices', 'payments', 'debtors', 'approvals', 'users', 'setup', 'fee-structure', 'promote'],
+
     can: {
       view_dashboard:       true,
       view_students:        true,
@@ -30,6 +31,9 @@ export const SCHOOL_PERMISSIONS = {
       manage_users:         true,   // only admin can invite/deactivate staff
       view_activity_logs:   true,
       void_payment:         true,
+      manage_academic_setup: true,
+
+
     },
   },
 

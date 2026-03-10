@@ -18,6 +18,7 @@ class FeeCategory(str, Enum):
     exam        = "exam"
     pta         = "pta"
     sport       = "sport"
+    lesson      = "lesson"
     other       = "other"
 
 
@@ -62,7 +63,7 @@ class FeeStructureUpdate(BaseModel):
     name: Optional[str] = None
     due_date: Optional[date] = None
     is_active: Optional[bool] = None
-
+    line_items: Optional[List[FeeLineItemCreate]] = None
 
 class FeeStructureResponse(BaseModel):
     id: UUID
@@ -131,15 +132,15 @@ class InvoiceResponse(BaseModel):
 class InvoiceListItem(BaseModel):
     """Lighter version for list/table views."""
     id: UUID
-    student_name: str
-    admission_number: str
+    student_name: Optional[str]
+    admission_number: Optional[str]
     class_name: Optional[str]
     total_amount: Decimal
     amount_paid: Decimal
     balance: Decimal
     status: str
     due_date: Optional[date]
-    guardian_phone: str
+    guardian_phone: Optional[str]
 
 
 # ── Public payment page (no auth) ────────────────────────────

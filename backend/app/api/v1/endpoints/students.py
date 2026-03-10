@@ -13,17 +13,19 @@
 # ============================================================
 
 import logging
-from typing import Optional
+from typing import Optional, List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile
 from pydantic import BaseModel
+import openpyxl
+import io
 
-from app.core.database import SchoolDB, make_query_client
+from app.core.database import SchoolDB, make_query_client, supabase_admin
 from app.core.security import TokenData, get_current_user, CurrentUser, require_roles, get_active_user
 from app.schemas.students import (
     StudentCreate, StudentUpdate,
-    EnrollmentCreate, BulkEnrollRequest,
+    EnrollmentCreate, BulkEnrollRequest, 
 )
 from app.schemas.common import APIResponse
 from app.services.activity_service import log_activity
@@ -499,6 +501,407 @@ async def enroll_student(
 
 
 # ── Bulk Enroll ────────────────────────────────────────────────────────────
+#
+# Add BulkImportResponse to schemas import or define inline
+# ============================================================
+
+
+# ── Bulk Import from Excel ────────────────────────────────────
+@router.post("/bulk-import", status_code=201)
+async def bulk_import_students(
+    file: UploadFile = File(...),
+    session_id: Optional[str] = None,
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    """
+    Import students from a filled SchoolPay Excel template.
+    - Creates students that don't exist (matched by admission_number)
+    - Skips students that already exist
+    - Auto-enrolls into class if class_name matches and session_id provided
+    - Returns summary: created, skipped, errors
+    """
+   
+    if not file.filename.endswith(".xlsx"):
+        raise HTTPException(status_code=400, detail="Only .xlsx files are accepted.")
+
+    db = SchoolDB(str(user.school_id))
+
+    # Read file into memory
+    contents = await file.read()
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(contents), read_only=True, data_only=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Could not read file. Make sure it is a valid .xlsx file.")
+
+    # Find the import sheet
+    sheet = None
+    for name in wb.sheetnames:
+        if "import" in name.lower() or "student" in name.lower():
+            sheet = wb[name]
+            break
+    if sheet is None:
+        sheet = wb.active
+
+    # Read headers from row 4 (our template puts headers there)
+    # Also support row 1 for simple uploads without the title block
+    headers = {}
+    for row_num in [4, 1]:
+        for col, cell in enumerate(next(sheet.iter_rows(min_row=row_num, max_row=row_num)), 1):
+            val = str(cell.value or "").strip().lower()
+            # Strip display labels — map to field names
+            field_map = {
+                "admission_number": "admission_number",
+                "admission no.*":   "admission_number",
+                "admission no*":    "admission_number",
+                "first_name":       "first_name",
+                "first name*":      "first_name",
+                "last_name":        "last_name",
+                "last name*":       "last_name",
+                "middle_name":      "middle_name",
+                "middle name":      "middle_name",
+                "guardian_phone":   "guardian_phone",
+                "guardian phone*":  "guardian_phone",
+                "guardian_name":    "guardian_name",
+                "guardian name":    "guardian_name",
+                "guardian_relationship": "guardian_relationship",
+                "relationship":     "guardian_relationship",
+                "gender":           "gender",
+                "date_of_birth":    "date_of_birth",
+                "date of birth":    "date_of_birth",
+                "class_name":       "class_name",
+                "class name*":      "class_name",
+                "scholarship_percent": "scholarship_percent",
+                "scholarship %":    "scholarship_percent",
+                "state_of_origin":  "state_of_origin",
+                "state of origin":  "state_of_origin",
+            }
+            if val in field_map:
+                headers[field_map[val]] = col
+        if headers:
+            data_start_row = row_num + 2 if row_num == 4 else row_num + 1
+            break
+
+    required = ["admission_number", "first_name", "last_name", "guardian_phone", "class_name"]
+    missing = [f for f in required if f not in headers]
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Required columns not found: {', '.join(missing)}. "
+                   "Make sure you are using the SchoolPay import template."
+        )
+
+    # Load all classes for this school (for name → id mapping)
+    classes_res = db.select("classes", "id, name").execute()
+    class_map = {c["name"].strip().lower(): c["id"] for c in (classes_res.data or [])}
+
+    # Resolve session_id — use provided or fall back to active session
+    resolved_session_id = session_id
+    if not resolved_session_id:
+        active_session = (
+            db.select("academic_sessions", "id")
+            .eq("is_active", True)
+            .limit(1)
+            .execute()
+        )
+        if active_session.data:
+            resolved_session_id = active_session.data[0]["id"]
+
+    created_count = 0
+    skipped_count = 0
+    error_count   = 0
+    errors        = []
+
+    def get_cell(row_cells, field):
+        col = headers.get(field)
+        if not col:
+            return None
+        cells = list(row_cells)
+        if col - 1 >= len(cells):
+            return None
+        val = cells[col - 1].value
+        return str(val).strip() if val is not None else None
+
+    for row_num, row in enumerate(
+        sheet.iter_rows(min_row=data_start_row, values_only=False), start=data_start_row
+    ):
+        # Skip empty rows
+        admission = get_cell(row, "admission_number")
+        if not admission or admission.lower() in ("admission_number", "admission no.*", ""):
+            continue
+
+        first_name  = get_cell(row, "first_name")
+        last_name   = get_cell(row, "last_name")
+        guardian_phone = get_cell(row, "guardian_phone")
+
+        # Skip sample/header rows
+        if first_name and first_name.lower() in ("first_name", "first name*"):
+            continue
+
+        # Validate required fields
+        row_errors = []
+        if not first_name:  row_errors.append("first_name missing")
+        if not last_name:   row_errors.append("last_name missing")
+        if not guardian_phone: row_errors.append("guardian_phone missing")
+
+        if row_errors:
+            error_count += 1
+            errors.append({"row": row_num, "admission": admission, "errors": row_errors})
+            continue
+
+        # Check if student already exists
+        existing = (
+            db.select("students", "id")
+            .eq("admission_number", admission)
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            skipped_count += 1
+            continue
+
+        # Resolve class
+        class_name = get_cell(row, "class_name") or ""
+        class_id   = class_map.get(class_name.strip().lower())
+        if not class_id and class_name:
+            # Try partial match
+            for k, v in class_map.items():
+                if class_name.lower() in k or k in class_name.lower():
+                    class_id = v
+                    break
+
+        # Build student data
+        dob_raw = get_cell(row, "date_of_birth")
+        dob = None
+        if dob_raw:
+            try:
+                from datetime import date as dt_date
+                if isinstance(dob_raw, str):
+                    dob = dob_raw[:10]  # take YYYY-MM-DD
+                else:
+                    dob = str(dob_raw)[:10]
+            except Exception:
+                dob = None
+
+        scholarship_raw = get_cell(row, "scholarship_percent")
+        try:
+            scholarship = float(scholarship_raw) if scholarship_raw else 0.0
+            scholarship = max(0.0, min(100.0, scholarship))
+        except (ValueError, TypeError):
+            scholarship = 0.0
+
+        gender_raw = get_cell(row, "gender") or ""
+        gender = gender_raw.lower() if gender_raw.lower() in ("male", "female") else None
+
+        # Validate phone
+        phone = guardian_phone.strip()
+        if not phone.startswith("+"):
+            phone = phone.replace(" ", "").replace("-", "")
+            if phone.startswith("0"):
+                phone = "+234" + phone[1:]
+
+        student_data = {
+            "admission_number":      admission,
+            "first_name":            first_name,
+            "last_name":             last_name,
+            "middle_name":           get_cell(row, "middle_name"),
+            "guardian_name":         get_cell(row, "guardian_name") or f"Guardian of {first_name}",
+            "guardian_phone":        phone,
+            "guardian_relationship": get_cell(row, "guardian_relationship") or "parent",
+            "gender":                gender,
+            "date_of_birth":         dob,
+            "scholarship_percent":   scholarship,
+            "state_of_origin":       get_cell(row, "state_of_origin"),
+            "created_by":            str(user.user_id),
+        }
+        # Remove None values
+        student_data = {k: v for k, v in student_data.items() if v is not None}
+
+        try:
+            student = db.insert("students", student_data)
+            student_id = student["id"]
+
+            # Auto-enroll if class and session are resolved
+            if class_id and resolved_session_id:
+                try:
+                    db.insert("student_enrollments", {
+                        "student_id": student_id,
+                        "session_id": resolved_session_id,
+                        "class_id":   class_id,
+                    })
+                except Exception:
+                    pass  # enrollment failure doesn't block student creation
+
+            created_count += 1
+        except Exception as e:
+            error_count += 1
+            errors.append({"row": row_num, "admission": admission, "errors": [str(e)]})
+
+    await log_activity(
+        school_id=str(user.school_id),
+        user_id=str(user.user_id),
+        action="student.bulk_imported",
+        entity_type="school",
+        entity_id=str(user.school_id),
+        metadata={
+            "created": created_count,
+            "skipped": skipped_count,
+            "errors":  error_count,
+            "file":    file.filename,
+        },
+    )
+
+    return APIResponse(
+        data={
+            "created_count": created_count,
+            "skipped_count": skipped_count,
+            "error_count":   error_count,
+            "errors":        errors[:20],  # cap at 20 to avoid huge response
+        },
+        message=f"Import complete. {created_count} created, {skipped_count} skipped, {error_count} errors.",
+    )
+
+
+# ── Promote Class ─────────────────────────────────────────────
+class PromoteClassRequest(BaseModel):
+    from_class_id:  UUID
+    to_class_id:    UUID
+    from_session_id: UUID
+    to_session_id:  UUID
+    # Per-student overrides — students NOT to promote
+    repeat_student_ids:   List[UUID] = []   # stay in same class
+    withdraw_student_ids: List[UUID] = []   # mark as withdrawn, don't enroll
+
+
+@router.post("/promote", status_code=200)
+async def promote_class(
+    body: PromoteClassRequest,
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    """
+    Promote all students in from_class (from_session) to to_class (to_session).
+
+    Handles three cases:
+    - Normal students    → enrolled in to_class for to_session
+    - repeat_student_ids → enrolled in from_class for to_session (repeat year)
+    - withdraw_student_ids → status set to 'withdrawn', not enrolled
+
+    Skips students already enrolled in to_session (safe to re-run).
+    """
+    db = SchoolDB(str(user.school_id))
+
+    # Verify all classes and sessions belong to this school
+    db.require_one("classes",           str(body.from_class_id))
+    db.require_one("classes",           str(body.to_class_id))
+    db.require_one("academic_sessions", str(body.from_session_id))
+    db.require_one("academic_sessions", str(body.to_session_id))
+
+    # Get all active students enrolled in from_class for from_session
+    enrollments = (
+        db.select("student_enrollments", "student_id, students(status)")
+        .eq("class_id",   str(body.from_class_id))
+        .eq("session_id", str(body.from_session_id))
+        .eq("is_active",  True)
+        .execute()
+    )
+    if not enrollments.data:
+        raise HTTPException(
+            status_code=404,
+            detail="No active students found in this class for the selected session."
+        )
+
+    promoted_count  = 0
+    repeated_count  = 0
+    withdrawn_count = 0
+    skipped_count   = 0
+    errors          = []
+
+    repeat_ids   = {str(sid) for sid in body.repeat_student_ids}
+    withdraw_ids = {str(sid) for sid in body.withdraw_student_ids}
+
+    for enr in enrollments.data:
+        student_id = str(enr["student_id"])
+        student_status = (enr.get("students") or {}).get("status", "active")
+
+        # Skip already withdrawn/graduated students
+        if student_status in ("withdrawn", "graduated", "deceased"):
+            skipped_count += 1
+            continue
+
+        # Check if already enrolled in to_session
+        already = (
+            db.select("student_enrollments", "id")
+            .eq("student_id", student_id)
+            .eq("session_id", str(body.to_session_id))
+            .limit(1)
+            .execute()
+        )
+        if already.data:
+            skipped_count += 1
+            continue
+
+        try:
+            if student_id in withdraw_ids:
+                # Mark as withdrawn
+                supabase_admin.table("students").update({
+                    "status":     "withdrawn",
+                    "is_active":  False,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }).eq("id", student_id).execute()
+                withdrawn_count += 1
+
+            elif student_id in repeat_ids:
+                # Enroll in SAME class for new session
+                db.insert("student_enrollments", {
+                    "student_id": student_id,
+                    "session_id": str(body.to_session_id),
+                    "class_id":   str(body.from_class_id),
+                })
+                repeated_count += 1
+
+            else:
+                # Normal promotion — enroll in next class
+                db.insert("student_enrollments", {
+                    "student_id": student_id,
+                    "session_id": str(body.to_session_id),
+                    "class_id":   str(body.to_class_id),
+                })
+                promoted_count += 1
+
+        except Exception as e:
+            errors.append({"student_id": student_id, "error": str(e)})
+
+    await log_activity(
+        school_id=str(user.school_id),
+        user_id=str(user.user_id),
+        action="student.class_promoted",
+        entity_type="class",
+        entity_id=str(body.from_class_id),
+        metadata={
+            "from_class":  str(body.from_class_id),
+            "to_class":    str(body.to_class_id),
+            "promoted":    promoted_count,
+            "repeated":    repeated_count,
+            "withdrawn":   withdrawn_count,
+            "skipped":     skipped_count,
+        },
+    )
+
+    return APIResponse(
+        data={
+            "promoted_count":  promoted_count,
+            "repeated_count":  repeated_count,
+            "withdrawn_count": withdrawn_count,
+            "skipped_count":   skipped_count,
+            "errors":          errors,
+        },
+        message=(
+            f"Promotion complete. "
+            f"{promoted_count} promoted, "
+            f"{repeated_count} repeating, "
+            f"{withdrawn_count} withdrawn, "
+            f"{skipped_count} skipped."
+        ),
+    )
 
 @router.patch("/{student_id}/enrollment")
 async def update_enrollment(

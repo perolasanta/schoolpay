@@ -325,6 +325,8 @@ async def list_invoices(
     items = []
     for row in paginated:
         invoice_id = row.get("invoice_id")
+        if not invoice_id:         # skip students with no invoice
+            continue
         items.append({
             "id":               invoice_id,
             "student_id":       row.get("student_id"),
@@ -345,7 +347,7 @@ async def list_invoices(
             "latest_payment_id": payment_map.get(invoice_id),
         })
 
-    return items, total
+    return items, len(items)
 
 
 # ── Internal helpers ─────────────────────────────────────────
@@ -417,7 +419,7 @@ async def _generate_platform_subscription(
         .limit(1)
         .execute()
     )
-    referral_pct = Decimal(str((school.data or {}).get("referral_discount", 0)))
+    referral_pct = Decimal(str((school.data[0] if school.data else {}).get("referral_discount", 0)))
     discount     = (total * referral_pct / 100).quantize(Decimal("0.01"))
     amount_due   = total - discount
 

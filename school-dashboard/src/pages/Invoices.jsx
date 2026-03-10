@@ -50,13 +50,14 @@ export default function Invoices() {
     if (!termId) return
     setLoading(true)
     try {
-      const params = new URLSearchParams({ term_id: termId, page_size: 500 })
+      const params = new URLSearchParams({ term_id: termId, page_size: '200' })
       if (classId) params.set('class_id', classId)
       if (statusFilter) params.set('status', statusFilter)
       const res = await api.get(`/fees/invoices?${params}`)
-      setInvoices(res.data.data?.items || res.data.data || [])
+      setInvoices(Array.isArray(res.data?.data) ? res.data.data : [])
     } catch {
       setInvoices([])
+      toast.error('Failed to load invoices')
     } finally {
       setLoading(false)
     }

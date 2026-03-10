@@ -214,11 +214,15 @@ async def paystack_webhook(request: Request):
 
     pay = payment.data[0]
     receipt_number = generate_receipt_number()
+    
+    # Paystack returns amount in kobo — convert to naira
+    actual_amount = Decimal(str(data.get("amount", 0))) / 100
 
     updated = supabase_admin.table("payments").update({
         "status":         "success",
         "approval_status": "approved",
         "receipt_number": receipt_number,
+        "amount": float(actual_amount),
         "payment_date":   datetime.now(timezone.utc).isoformat(),
     }).eq("id", pay["id"]).eq("status", "pending").execute()
     if not updated.data:
@@ -237,7 +241,7 @@ async def paystack_webhook(request: Request):
             payment_id=pay["id"],
             school_id=pay["school_id"],
             student_id=pay["student_id"],
-            amount=pay["amount"],
+            amount=float(actual_amount),
             receipt_number=receipt_number,
             payment_method="paystack",
             payment_token=payment_token,
@@ -581,7 +585,7 @@ async def download_receipt_pdf(
             "*, "
             "invoices(total_amount, amount_paid, term_id, "
             "  students(first_name, last_name, admission_number), "
-            "  terms(name, academic_sessions(name)), "
+            "  terms(name, session_id, academic_sessions(name)), "
             "  invoice_line_items(*)"
             "), "
             "users!payments_recorded_by_fkey(full_name)"
@@ -604,7 +608,22 @@ async def download_receipt_pdf(
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}
     session = (term.get("academic_sessions") or {})
+    session_id = term.get("session_id")
 
+    class_name = ""
+    if session_id:
+        enrollment = (
+            db.select("student_enrollments", "classes(name)")
+            .eq("student_id", pay["student_id"])
+            .eq("session_id", session_id)
+            .limit(1)
+            .execute()
+        )
+        if enrollment.data:
+            class_name = (enrollment.data[0].get("classes") or {}).get("name", "")
+    
+            
+            
     # Fetch school details for the receipt header
     school_result = (
         supabase_admin.table("schools")
@@ -638,7 +657,7 @@ async def download_receipt_pdf(
         school_name=school.get("name", "School"),
         student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
         student_admission=student.get("admission_number", ""),
-        class_name="",
+        class_name=class_name,
         term_name=term.get("name", ""),
         session_name=session.get("name", ""),
         payment_method=pay.get("payment_method", ""),

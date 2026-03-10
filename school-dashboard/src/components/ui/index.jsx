@@ -123,10 +123,8 @@ export function Modal({ title, children, onClose, width = 480 }) {
         position: 'fixed', inset: 0, zIndex: 50,
         background: 'rgba(8,14,26,0.85)',
         backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 16,
-        paddingBottom: '216px',
-      }}
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
+padding: '40px 16px 16px',     }}
     >
       <div
         onClick={e => e.stopPropagation()}

@@ -7,7 +7,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, FileText, CreditCard,
   AlertCircle, Clock, LogOut, Menu, UserCog,
-  ShieldCheck,
+  ShieldCheck, Settings, Banknote, ArrowRight,
 } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { allowedNav, roleInfo } from '../../lib/permissions'
@@ -16,6 +16,8 @@ import api from '../../lib/api'
 // All possible nav items — filtered by allowedNav(role)
 const ALL_NAV = [
   { id: 'dashboard',  to: '/dashboard',  icon: LayoutDashboard, label: 'Dashboard' },
+  
+
   { id: 'students',   to: '/students',   icon: Users,           label: 'Students' },
   { id: 'invoices',   to: '/invoices',   icon: FileText,        label: 'Invoices' },
   { id: 'payments',   to: '/payments',   icon: CreditCard,      label: 'Record Payment' },
@@ -24,6 +26,9 @@ const ALL_NAV = [
     badge: true },
   { id: 'users',      to: '/users',      icon: UserCog,         label: 'Manage Staff',
     adminOnly: true },
+  { id: 'promote', to: '/promote', icon: ArrowRight, label: 'Promote Class' },
+  { id: 'setup',         to: '/setup',         icon: Settings,  label: 'Academic Setup' },
+  { id: 'fee-structure', to: '/fee-structure',  icon: Banknote,  label: 'Fee Structure' },
 ]
 
 export default function AppLayout({ children }) {

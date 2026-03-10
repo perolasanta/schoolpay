@@ -43,6 +43,7 @@ from app.core.config import settings
 from fastapi import HTTPException
 import logging
 
+
 logger = logging.getLogger(__name__)
 
 

@@ -27,6 +27,7 @@ export default function PayPage() {
   const [screen, setScreen]     = useState('main') // 'main' | 'processing' | 'success' | 'failed'
   const [receipt, setReceipt]   = useState(null)
   const pollRef = useRef(null)
+  const [lastRef, setLastRef] = useState(null)   // to detect if we just returned from Paystack redirect
 
   // Load invoice on mount
   useEffect(() => {
@@ -37,17 +38,15 @@ export default function PayPage() {
   }, [token])
 
   // On mount — detect if Paystack just redirected back (has ?reference= or ?trxref=)
-  useEffect(() => {
-    const params  = new URLSearchParams(window.location.search)
-    const ref     = params.get('reference') || params.get('trxref') || params.get('ref')
-    if (!ref) return
-
-    // Clean the URL so refreshing doesn't re-trigger
-    window.history.replaceState({}, '', window.location.pathname)
-
-    setScreen('processing')
-    startPolling(ref)
-  }, [token])
+ useEffect(() => {
+  const params = new URLSearchParams(window.location.search)
+  const ref    = params.get('reference') || params.get('trxref') || params.get('ref')
+  if (!ref) return
+  setLastRef(ref)   // save before wiping
+  window.history.replaceState({}, '', window.location.pathname)
+  setScreen('processing')
+  startPolling(ref)
+}, [token])
 
   // Cleanup on unmount
   useEffect(() => () => clearPolling(), [])
@@ -57,39 +56,41 @@ export default function PayPage() {
   }
 
   const startPolling = (ref) => {
-    clearPolling()
-    let attempts = 0
-    const maxAttempts = 20  // 60 seconds total
+  clearPolling()
+  let attempts = 0
+  const maxAttempts = 40  // 2 minutes total
 
-    const check = async () => {
-      attempts++
-      try {
-        const res = await pubApi.get(`/pay/${token}/status?reference=${ref}`)
-        const { payment, invoice_status } = res.data
+  const check = async () => {
+    attempts++
+    try {
+      const res = await pubApi.get(`/pay/${token}/status?reference=${ref}`)
+      const { payment, invoice_status } = res.data
 
-        if (payment?.status === 'success' || invoice_status === 'paid') {
-          clearPolling()
-          setReceipt(payment)
-          setScreen('success')
-          // Refresh invoice data
-          pubApi.get(`/pay/${token}`).then(r => setInvoice(r.data)).catch(() => {})
-          return
-        }
-        if (attempts >= maxAttempts) {
-          clearPolling()
-          setScreen('failed')
-        }
-      } catch {
-        if (attempts >= maxAttempts) {
-          clearPolling()
-          setScreen('failed')
-        }
+      if (payment?.status === 'success' || invoice_status === 'paid') {
+        clearPolling()
+        setReceipt(payment)
+        setScreen('success')
+        pubApi.get(`/pay/${token}`).then(r => setInvoice(r.data)).catch(() => {})
+        return
+      }
+      // Only give up after max attempts — never give up on network errors
+      if (attempts >= maxAttempts) {
+        clearPolling()
+        setScreen('failed')
+      }
+    } catch {
+      // Network error — keep trying, don't increment failure count
+      // Only stop if we've hit the absolute maximum
+      if (attempts >= maxAttempts) {
+        clearPolling()
+        setScreen('failed')
       }
     }
-
-    check() // immediate first check
-    pollRef.current = setInterval(check, 3000)
   }
+
+  check()
+  pollRef.current = setInterval(check, 3000)
+}
 
   // ── Render states ──
   if (loading) return (
@@ -127,7 +128,12 @@ export default function PayPage() {
 
   if (screen === 'failed') return (
     <Shell invoice={invoice}>
-      <FailedScreen token={token} onRetry={() => { setScreen('main'); setMode(null) }} />
+      <FailedScreen
+  token={token}
+  lastRef={lastRef}
+  onRetry={() => { setScreen('main'); setMode(null) }}
+  onSuccess={(pay) => { setReceipt(pay); setScreen('success') }}
+/>
     </Shell>
   )
 
@@ -624,7 +630,27 @@ function AlreadyPaidScreen({ invoice, token }) {
 // ─────────────────────────────────────────────────────────────
 // FAILED SCREEN
 // ─────────────────────────────────────────────────────────────
-function FailedScreen({ token, onRetry }) {
+function FailedScreen({ token, onRetry, lastRef, onSuccess }) {
+  const [checking, setChecking] = useState(false)
+
+  const checkAgain = async () => {
+    if (!lastRef) return
+    setChecking(true)
+    try {
+      const res = await pubApi.get(`/pay/${token}/status?reference=${lastRef}`)
+      const { payment, invoice_status } = res.data
+      if (payment?.status === 'success' || invoice_status === 'paid') {
+        onSuccess(payment)
+        return
+      }
+      toast.error('Payment not yet confirmed. Please wait a few minutes and try again.')
+    } catch {
+      toast.error('Could not check status. Please try again.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
   return (
     <div style={{ padding: '40px 28px', textAlign: 'center' }}>
       <div style={{ width: 80, height: 80, background: 'rgba(239,68,68,0.08)', border: '2px solid rgba(239,68,68,0.2)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
@@ -633,10 +659,21 @@ function FailedScreen({ token, onRetry }) {
       <h2 style={{ fontSize: 24, fontWeight: 700, color: '#f0f4f8', marginBottom: 8 }}>Payment Not Confirmed</h2>
       <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 24, lineHeight: 1.7 }}>
         We could not confirm your payment automatically.<br />
-        If money was deducted from your account, please contact the school with your bank reference — it will be confirmed manually.
+        If money was deducted from your account, tap "Check Again" — your payment may still be processing.
       </p>
-      <button onClick={onRetry}
-        style={{ background: 'rgba(255,255,255,0.06)', color: '#f0f4f8', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '12px 20px', fontSize: 14, fontWeight: 600, cursor: 'pointer', width: '100%', marginBottom: 12 }}>
+      {lastRef && (
+        <button
+          onClick={checkAgain}
+          disabled={checking}
+          style={{ background: 'linear-gradient(135deg, #d4a843, #f0c060)', color: '#0d1526', border: 'none', borderRadius: 10, padding: '13px 20px', fontSize: 15, fontWeight: 700, cursor: 'pointer', width: '100%', marginBottom: 12, opacity: checking ? 0.7 : 1 }}
+        >
+          {checking ? 'Checking...' : '🔄 Check Again'}
+        </button>
+      )}
+      <button
+        onClick={onRetry}
+        style={{ background: 'rgba(255,255,255,0.06)', color: '#f0f4f8', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '12px 20px', fontSize: 14, fontWeight: 600, cursor: 'pointer', width: '100%', marginBottom: 12 }}
+      >
         Try Again
       </button>
       <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.25)' }}>

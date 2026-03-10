@@ -218,7 +218,7 @@ async def get_payment_status(token: str, reference: str | None = None):
             .limit(1)
             .execute()
         )
-        payment_data = pay.data[0]
+        payment_data = pay.data[0] if pay.data else None
 
     balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
 
@@ -301,7 +301,7 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
             "id, school_id, student_id, total_amount, amount_paid, "
             "status, currency, term_id, "
             "students(first_name, last_name, admission_number), "
-            "terms(name, academic_sessions(name)), "
+            "terms(name, session_id, academic_sessions(name)), "
             "schools(name, address, phone), "
             "invoice_line_items(*)"
         )
@@ -316,8 +316,24 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}
     session = (term.get("academic_sessions") or {})
-    school  = inv.get("schools") or {}
+    session_id = term.get("session_id")
 
+    # Fetch student's class for this session
+    class_name = ""
+    if session_id:
+        enrollment = (
+            supabase_admin.table("student_enrollments")
+            .select("classes(name)")
+            .eq("student_id", inv["student_id"])
+            .eq("session_id", session_id)
+            .limit(1)
+            .execute()
+        )
+        if enrollment.data:
+            class_name = (enrollment.data[0].get("classes") or {}).get("name", "")
+    school  = inv.get("schools") or {}
+    
+    
     # Get the specific payment
     pay_query = (
         supabase_admin.table("payments")
@@ -361,7 +377,7 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
         school_name=school.get("name", "School"),
         student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
         student_admission=student.get("admission_number", ""),
-        class_name="",      # class data not on invoice; can enrich later
+        class_name=class_name,      # class data not on invoice; can enrich later
         term_name=term.get("name", ""),
         session_name=session.get("name", ""),
         payment_method=pay.get("payment_method", ""),
