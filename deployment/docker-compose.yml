@@ -1,0 +1,111 @@
+# docker-compose.yml
+# Place at project root: ~/schoolpay/docker-compose.yml
+#
+# Services:
+#   backend   — FastAPI (gunicorn + uvicorn workers)
+#   frontend  — React SPA (nginx:alpine)
+#   n8n       — Automation workflows
+#
+# Supabase is NOT self-hosted — it runs on supabase.com.
+# Only your application containers live here.
+#
+# Usage:
+#   docker compose up -d          # start all
+#   docker compose pull           # pull latest images from GHCR
+#   docker compose up -d --no-build  # deploy new images without rebuilding
+#   docker compose logs -f backend   # tail backend logs
+
+version: "3.9"
+
+services:
+
+  # ── FastAPI Backend ─────────────────────────────────────────
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-backend:${IMAGE_TAG:-latest}
+    container_name: schoolpay_backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"   # only localhost — NGINX proxies externally
+    env_file:
+      - .env
+    environment:
+      - ENVIRONMENT=production
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - schoolpay
+
+  # ── React Frontend ──────────────────────────────────────────
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-frontend:${IMAGE_TAG:-latest}
+    container_name: schoolpay_frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:80"     # NGINX proxies 443 → 127.0.0.1:3000
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay
+
+  # ── n8n Automation ──────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: schoolpay_n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      - N8N_HOST=n8n.schoolpay.ng
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - WEBHOOK_URL=https://n8n.schoolpay.ng/
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - DB_TYPE=sqlite
+      - GENERIC_TIMEZONE=Africa/Lagos
+      - TZ=Africa/Lagos
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5678/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - schoolpay
+
+# ── Volumes ──────────────────────────────────────────────────
+volumes:
+  n8n_data:
+    driver: local
+
+# ── Networks ─────────────────────────────────────────────────
+networks:
+  schoolpay:
+    driver: bridge

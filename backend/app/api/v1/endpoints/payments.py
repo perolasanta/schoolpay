@@ -22,6 +22,7 @@ import hmac
 import json
 import asyncio
 from decimal import Decimal
+from operator import inv
 from typing import Optional, List
 from datetime import datetime, timezone
 
@@ -29,11 +30,12 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Query, status, BackgroundTasks
 from fastapi.responses import StreamingResponse
 
+
 # We import generate_receipt_pdf inside the endpoint function to avoid circular imports,
 # since it also imports some of the same database models.
 
 from app.core.config import settings
-from app.core.database import SchoolDB, supabase_admin
+from app.core.database import SchoolDB, supabase_admin, make_query_client
 from app.core.security import CurrentUser, get_active_user, require_roles
 from app.schemas.payments import (
     InitializePaymentRequest, InitializePaymentResponse,
@@ -51,6 +53,7 @@ from app.utils.idempotency import (
     remember_init_replay,
     mark_webhook_event_seen,
 )
+from app.services.pricing_service import build_paystack_charge
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
 public_router = APIRouter(prefix="/pay", tags=["Public Payment"])
@@ -97,23 +100,48 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
         raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
 
     balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
+    charge  = build_paystack_charge(float(balance))
+
+    # Fetch the school's Paystack subaccount for split payment routing.
+    # Every kobo goes to the school's account; your platform fee is
+    # automatically split by Paystack based on PAYSTACK_PLATFORM_FEE_PERCENT.
+    subaccount_result = (
+        make_query_client().table("school_bank_accounts")
+        .select("paystack_subaccount_code, is_verified")
+        .eq("school_id", inv["school_id"])
+        .limit(1)
+        .execute()
+    )
+    
+
+    subaccount_code: str | None = None
+    if subaccount_result.data and subaccount_result.data[0].get("is_verified"):
+        subaccount_code = subaccount_result.data[0].get("paystack_subaccount_code")
+
+    # Build Paystack payload — subaccount is optional (graceful if not set up yet)
+    paystack_payload: dict = {
+        "email":    body.email,
+        "amount":   charge["paystack_kobo"],  # kobo — includes convenience fee
+        "currency": inv.get("currency", "NGN"),
+        "metadata": {
+            "invoice_id":    str(body.invoice_id),
+            "school_id":     inv["school_id"],
+            "student_id":    inv["student_id"],
+            "payment_token": str(body.payment_token),
+        },
+        "callback_url": f"{settings.FRONTEND_URL}/payment/callback",
+    }
+    if subaccount_code:
+        paystack_payload["subaccount"] = subaccount_code
+        # "subaccount" bearer = school pays Paystack's transaction fee.
+        # Your platform fee % is automatically split to your account.
+        paystack_payload["bearer"] = "subaccount"
 
     async with httpx.AsyncClient() as client:
         resp = await client.post(
             f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
             headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
-            json={
-                "email":    body.email,
-                "amount":   int(balance * 100),       # kobo
-                "currency": inv.get("currency", "NGN"),
-                "metadata": {
-                    "invoice_id":    str(body.invoice_id),
-                    "school_id":     inv["school_id"],
-                    "student_id":    inv["student_id"],
-                    "payment_token": str(body.payment_token),
-                },
-                "callback_url": f"{settings.FRONTEND_URL}/payment/callback",
-            },
+            json=paystack_payload,
         )
 
     if resp.status_code != 200:
@@ -122,12 +150,14 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
     data = resp.json()["data"]
 
     # Record a pending payment row so the webhook can find it by reference
-    supabase_admin.table("invoices").select("school_id").eq("id", str(body.invoice_id)).execute()
     supabase_admin.table("payments").insert({
         "school_id":      inv["school_id"],
         "invoice_id":     str(body.invoice_id),
         "student_id":     inv["student_id"],
         "amount":         float(balance),
+        "convenience_fee":    charge["convenience_fee"],   
+        "total_charged":      charge["total_charged"],     
+        "paystack_deduction": charge["paystack_deduction"],
         "payment_method": "paystack",
         "reference":      data["reference"],
         "status":         "pending",
@@ -222,7 +252,9 @@ async def paystack_webhook(request: Request):
         "status":         "success",
         "approval_status": "approved",
         "receipt_number": receipt_number,
-        "amount": float(actual_amount),
+        # Keep original invoice portion in amount; store charged total separately
+        "amount":        float(pay["amount"]),
+        "total_charged": float(actual_amount),
         "payment_date":   datetime.now(timezone.utc).isoformat(),
     }).eq("id", pay["id"]).eq("status", "pending").execute()
     if not updated.data:
@@ -583,11 +615,12 @@ async def download_receipt_pdf(
         db.select(
             "payments",
             "*, "
-            "invoices(total_amount, amount_paid, term_id, "
-            "  students(first_name, last_name, admission_number), "
-            "  terms(name, session_id, academic_sessions(name)), "
+            "invoices("
+            "  total_amount, amount_paid, payment_token, "
+            "  terms(id, name, session_id, academic_sessions(name)), "
             "  invoice_line_items(*)"
             "), "
+            "students(first_name, last_name, admission_number), "
             "users!payments_recorded_by_fkey(full_name)"
         )
         .eq("id", payment_id)
@@ -598,16 +631,18 @@ async def download_receipt_pdf(
     )
 
     if not payment.data:
-        raise HTTPException(
-            status_code=404,
-            detail="Payment not found, not yet confirmed, or has been voided."
-        )
+        raise HTTPException(status_code=404, detail="Payment not found.")
 
     pay     = payment.data[0]
     inv     = pay.get("invoices") or {}
-    student = inv.get("students") or {}
-    term    = inv.get("terms") or {}
-    session = (term.get("academic_sessions") or {})
+    student = pay.get("students") or {}  # Student is now a direct child of Payment
+    term    = inv.get("terms") or {}     # Term is now inside Invoice
+    session = term.get("academic_sessions") or {}
+    
+    # Extract line items from the nested invoice
+    line_items = inv.get("invoice_line_items") or []
+    
+    # session_id for the class lookup
     session_id = term.get("session_id")
 
     class_name = ""
@@ -672,6 +707,7 @@ async def download_receipt_pdf(
         narration=pay.get("narration", ""),
         school_address=school.get("address", ""),
         school_phone=school.get("phone", ""),
+        verify_url=f"{settings.PAYMENT_PAGE_URL}/pay/{inv.get('payment_token', '')}",
     )
 
     receipt_no = pay.get("receipt_number") or payment_id[:8]

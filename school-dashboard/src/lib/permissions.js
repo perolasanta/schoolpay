@@ -7,110 +7,116 @@
 // Platform roles: platform_admin | platform_support
 // ============================================================
 
-// What each school role can do
 export const SCHOOL_PERMISSIONS = {
   school_admin: {
     label: 'Administrator',
     description: 'Full access. Manages staff, fees, and all settings.',
-    color: '#e8c97a',         // gold
-    nav: ['dashboard', 'students', 'invoices', 'payments', 'debtors', 'approvals', 'users', 'setup', 'fee-structure', 'promote'],
-
+    color: '#e8c97a',
+    nav: [
+      'dashboard', 'students', 'invoices', 'subscriptions', 'payments', 'debtors',
+      'approvals', 'users', 'setup', 'fee-structure', 'promote',
+      'daily-collection', 'reports', 'settings',
+    ],
     can: {
-      view_dashboard:       true,
-      view_students:        true,
-      add_student:          true,
-      edit_student:         true,
-      view_invoices:        true,
-      generate_invoices:    true,
-      record_cash:          true,
-      record_transfer:      true,
-      approve_transfers:    true,
-      view_debtors:         true,
-      send_sms_blast:       true,
-      manage_fee_structure: true,
-      manage_users:         true,   // only admin can invite/deactivate staff
-      view_activity_logs:   true,
-      void_payment:         true,
+      view_dashboard:        true,
+      view_students:         true,
+      add_student:           true,
+      edit_student:          true,
+      view_invoices:         true,
+      generate_invoices:     true,
+      record_cash:           true,
+      record_transfer:       true,
+      approve_transfers:     true,
+      view_debtors:          true,
+      send_sms_blast:        true,
+      manage_fee_structure:  true,
+      manage_users:          true,
+      view_activity_logs:    true,
+      void_payment:          true,
       manage_academic_setup: true,
-
-
     },
   },
 
   bursar: {
     label: 'Bursar',
     description: 'Records and approves payments. Cannot manage staff or fee structures.',
-    color: '#60a5fa',         // blue
-    nav: ['dashboard', 'students', 'invoices', 'payments', 'debtors', 'approvals'],
+    color: '#60a5fa',
+    nav: [
+      'dashboard', 'students', 'invoices', 'payments', 'debtors',
+      'approvals', 'daily-collection', 'reports',
+    ],
     can: {
-      view_dashboard:       true,
-      view_students:        true,
-      add_student:          false,
-      edit_student:         false,
-      view_invoices:        true,
-      generate_invoices:    false,
-      record_cash:          true,
-      record_transfer:      true,
-      approve_transfers:    true,
-      view_debtors:         true,
-      send_sms_blast:       true,
-      manage_fee_structure: false,
-      manage_users:         false,
-      view_activity_logs:   false,
-      void_payment:         false,
+      view_dashboard:        true,
+      view_students:         true,
+      add_student:           false,
+      edit_student:          false,
+      view_invoices:         true,
+      generate_invoices:     false,
+      record_cash:           true,
+      record_transfer:       true,
+      approve_transfers:     true,
+      view_debtors:          true,
+      send_sms_blast:        true,
+      manage_fee_structure:  false,
+      manage_users:          false,
+      view_activity_logs:    false,
+      void_payment:          false,
+      manage_academic_setup: false,
     },
   },
 
   teacher: {
     label: 'Teacher',
-    description: 'View-only access to students and fee status. Cannot record payments.',
-    color: '#4ade80',         // green
-    nav: ['dashboard', 'students'],
+    description: 'View-only access to student list. No financial access.',
+    color: '#4ade80',
+    // No dashboard — teachers land on /students
+    nav: ['students'],
     can: {
-      view_dashboard:       true,
-      view_students:        true,
-      add_student:          false,
-      edit_student:         false,
-      view_invoices:        false,
-      generate_invoices:    false,
-      record_cash:          false,
-      record_transfer:      false,
-      approve_transfers:    false,
-      view_debtors:         false,
-      send_sms_blast:       false,
-      manage_fee_structure: false,
-      manage_users:         false,
-      view_activity_logs:   false,
-      void_payment:         false,
+      view_dashboard:        false,
+      view_students:         true,
+      add_student:           false,
+      edit_student:          false,
+      view_invoices:         false,
+      generate_invoices:     false,
+      record_cash:           false,
+      record_transfer:       false,
+      approve_transfers:     false,
+      view_debtors:          false,
+      send_sms_blast:        false,
+      manage_fee_structure:  false,
+      manage_users:          false,
+      view_activity_logs:    false,
+      void_payment:          false,
+      manage_academic_setup: false,
     },
   },
 
   accountant: {
     label: 'Accountant',
     description: 'Read-only financial reports. Cannot record or approve payments.',
-    color: '#f472b6',         // pink
-    nav: ['dashboard', 'invoices', 'debtors'],
+    color: '#f472b6',
+    nav: ['dashboard', 'invoices', 'debtors', 'daily-collection', 'reports'],
     can: {
-      view_dashboard:       true,
-      view_students:        false,
-      add_student:          false,
-      edit_student:         false,
-      view_invoices:        true,
-      generate_invoices:    false,
-      record_cash:          false,
-      record_transfer:      false,
-      approve_transfers:    false,
-      view_debtors:         true,
-      send_sms_blast:       false,
-      manage_fee_structure: false,
-      manage_users:         false,
-      view_activity_logs:   false,
-      void_payment:         false,
+      view_dashboard:        true,
+      view_students:         false,
+      add_student:           false,
+      edit_student:          false,
+      view_invoices:         true,
+      generate_invoices:     false,
+      record_cash:           false,
+      record_transfer:       false,
+      approve_transfers:     false,
+      view_debtors:          true,
+      send_sms_blast:        false,
+      manage_fee_structure:  false,
+      manage_users:          false,
+      view_activity_logs:    false,
+      void_payment:          false,
+      manage_academic_setup: false,
     },
   },
 }
 
-// What each platform role can do
 export const PLATFORM_PERMISSIONS = {
   platform_admin: {
     label: 'Platform Admin',
@@ -147,28 +153,17 @@ export const PLATFORM_PERMISSIONS = {
 
 // ── Helpers ────────────────────────────────────────────────
 
-/**
- * Check if a user can perform an action.
- * Usage: can(user, 'record_cash')
- */
 export function can(user, action) {
   if (!user?.role) return false
   const perms = SCHOOL_PERMISSIONS[user.role] ?? PLATFORM_PERMISSIONS[user.role]
   return perms?.can?.[action] ?? false
 }
 
-/**
- * Get nav items for a role.
- * Returns array of route strings the role is allowed to see.
- */
 export function allowedNav(role) {
   const perms = SCHOOL_PERMISSIONS[role] ?? PLATFORM_PERMISSIONS[role]
   return perms?.nav ?? ['dashboard']
 }
 
-/**
- * Get role metadata (label, description, color).
- */
 export function roleInfo(role) {
   return SCHOOL_PERMISSIONS[role] ?? PLATFORM_PERMISSIONS[role] ?? {
     label: role, description: '', color: '#64748b',
@@ -176,15 +171,17 @@ export function roleInfo(role) {
 }
 
 /**
- * All school roles as options for a <select>.
+ * Returns the correct home route for a role.
+ * Teachers land on /students. Everyone else lands on /dashboard.
  */
+export function homeRoute(role) {
+  return allowedNav(role).includes('dashboard') ? '/dashboard' : '/students'
+}
+
 export const SCHOOL_ROLE_OPTIONS = Object.entries(SCHOOL_PERMISSIONS).map(([value, meta]) => ({
   value, label: meta.label, description: meta.description, color: meta.color,
 }))
 
-/**
- * All platform roles as options for a <select>.
- */
 export const PLATFORM_ROLE_OPTIONS = Object.entries(PLATFORM_PERMISSIONS).map(([value, meta]) => ({
   value, label: meta.label, description: meta.description, color: meta.color,
 }))

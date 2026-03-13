@@ -1,29 +1,28 @@
 // src/App.jsx
-// Central router with role-based route guards.
-// RoleGuard prevents a teacher from navigating to /approvals even via URL bar.
-
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { AuthProvider, useAuth } from './lib/auth'
 import AppLayout from './components/layout/AppLayout'
-import { can, allowedNav } from './lib/permissions'
+import { allowedNav, homeRoute } from './lib/permissions'
 
-import Login     from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Students  from './pages/Students'
-import Invoices  from './pages/Invoices'
-import Payments  from './pages/Payments'
-import Debtors   from './pages/Debtors'
-import Approvals from './pages/Approvals'
-import Users     from './pages/Users'
-import PayPage   from './pages/PayPage'
-import Setup        from './pages/Setup'
-import FeeStructure from './pages/FeeStructure'
-import Promote from './pages/Promote'
+import Login           from './pages/Login'
+import Dashboard       from './pages/Dashboard'
+import Students        from './pages/Students'
+import Invoices        from './pages/Invoices'
+import Subscriptions   from './pages/Subscriptions'
+import Payments        from './pages/Payments'
+import Debtors         from './pages/Debtors'
+import Approvals       from './pages/Approvals'
+import Users           from './pages/Users'
+import PayPage         from './pages/PayPage'
+import Setup           from './pages/Setup'
+import FeeStructure    from './pages/FeeStructure'
+import Promote         from './pages/Promote'
+import DailyCollection from './pages/DailyCollection'
+import Reports         from './pages/Reports'
+import Settings        from './pages/Settings'
 
-
-
-// Requires login
+// Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
   const { user, loading } = useAuth()
   if (loading) return null
@@ -31,15 +30,24 @@ function Protected({ children }) {
   return <AppLayout>{children}</AppLayout>
 }
 
-// Requires login + specific nav permission
-// routeId must match an id in allowedNav()
+// Requires login + nav permission for routeId.
+// If the role doesn't have access, redirects to their home route.
 function RoleGuard({ routeId, children }) {
   const { user, loading } = useAuth()
   if (loading) return null
   if (!user) return <Navigate to="/login" replace />
-  const allowed = allowedNav(user.role)
-  if (!allowed.includes(routeId)) return <Navigate to="/dashboard" replace />
+  if (!allowedNav(user.role).includes(routeId)) {
+    return <Navigate to={homeRoute(user.role)} replace />
+  }
   return <AppLayout>{children}</AppLayout>
+}
+
+// Used for the root / and * fallback — sends each role to their correct home.
+function HomeRedirect() {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  if (!user) return <Navigate to="/login" replace />
+  return <Navigate to={homeRoute(user.role)} replace />
 }
 
 export default function App() {
@@ -48,28 +56,33 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           {/* Public */}
-          <Route path="/login"      element={<Login />} />
-          <Route path="/pay/:token" element={<PayPage />} />
+          <Route path="/login"               element={<Login />} />
+          <Route path="/pay/:token"          element={<PayPage />} />
           <Route path="/pay/:token/callback" element={<PayPage />} />
 
-          {/* Protected — all logged-in users */}
-          <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
+          {/* Dashboard — guarded: teachers get redirected to /students */}
+          <Route path="/dashboard" element={
+            <RoleGuard routeId="dashboard"><Dashboard /></RoleGuard>
+          } />
 
           {/* Role-guarded routes */}
-          <Route path="/students"  element={<RoleGuard routeId="students"><Students /></RoleGuard>} />
-          <Route path="/setup"         element={<RoleGuard routeId="setup"><Setup /></RoleGuard>} />
-<Route path="/fee-structure" element={<RoleGuard routeId="fee-structure"><FeeStructure /></RoleGuard>} />
+          <Route path="/students"        element={<RoleGuard routeId="students"><Students /></RoleGuard>} />
+          <Route path="/invoices"        element={<RoleGuard routeId="invoices"><Invoices /></RoleGuard>} />
+          <Route path="/subscriptions"  element={<RoleGuard routeId="subscriptions"><Subscriptions /></RoleGuard>} />
+          <Route path="/payments"        element={<RoleGuard routeId="payments"><Payments /></RoleGuard>} />
+          <Route path="/debtors"         element={<RoleGuard routeId="debtors"><Debtors /></RoleGuard>} />
+          <Route path="/approvals"       element={<RoleGuard routeId="approvals"><Approvals /></RoleGuard>} />
+          <Route path="/users"           element={<RoleGuard routeId="users"><Users /></RoleGuard>} />
+          <Route path="/setup"           element={<RoleGuard routeId="setup"><Setup /></RoleGuard>} />
+          <Route path="/fee-structure"   element={<RoleGuard routeId="fee-structure"><FeeStructure /></RoleGuard>} />
+          <Route path="/promote"         element={<RoleGuard routeId="promote"><Promote /></RoleGuard>} />
+          <Route path="/settings"        element={<RoleGuard routeId="settings"><Settings /></RoleGuard>} />
+          <Route path="/daily-collection"element={<RoleGuard routeId="daily-collection"><DailyCollection /></RoleGuard>} />
+          <Route path="/reports"         element={<RoleGuard routeId="reports"><Reports /></RoleGuard>} />
 
-          <Route path="/invoices"  element={<RoleGuard routeId="invoices"><Invoices /></RoleGuard>} />
-          <Route path="/payments"  element={<RoleGuard routeId="payments"><Payments /></RoleGuard>} />
-          <Route path="/debtors"   element={<RoleGuard routeId="debtors"><Debtors /></RoleGuard>} />
-          <Route path="/approvals" element={<RoleGuard routeId="approvals"><Approvals /></RoleGuard>} />
-          <Route path="/users"     element={<RoleGuard routeId="users"><Users /></RoleGuard>} />
-          <Route path="/promote" element={<RoleGuard routeId="promote"><Promote /></RoleGuard>} />
-
-          {/* Default */}
-          <Route path="/"  element={<Navigate to="/dashboard" replace />} />
-          <Route path="*"  element={<Navigate to="/dashboard" replace />} />
+          {/* Default — each role goes to their correct home */}
+          <Route path="/"  element={<HomeRedirect />} />
+          <Route path="*"  element={<HomeRedirect />} />
         </Routes>
       </BrowserRouter>
 

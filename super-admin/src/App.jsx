@@ -14,6 +14,7 @@ import Dashboard     from './pages/Dashboard'
 import Schools       from './pages/Schools'
 import Subscriptions from './pages/Subscriptions'
 import Revenue       from './pages/Revenue'
+import Settings      from './pages/Settings'
 import Team          from './pages/Team'
 
 function Protected({ children }) {
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/schools"       element={<RoleGuard routeId="schools"><Schools /></RoleGuard>} />
           <Route path="/subscriptions" element={<RoleGuard routeId="subscriptions"><Subscriptions /></RoleGuard>} />
           <Route path="/revenue"       element={<RoleGuard routeId="revenue"><Revenue /></RoleGuard>} />
+          <Route path="/settings"      element={<RoleGuard routeId="settings"><Settings /></RoleGuard>} />
           <Route path="/team"          element={<RoleGuard routeId="team"><Team /></RoleGuard>} />
           <Route path="/"  element={<Navigate to="/dashboard" replace />} />
           <Route path="*"  element={<Navigate to="/dashboard" replace />} />

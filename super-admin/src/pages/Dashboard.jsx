@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, Users, DollarSign, AlertTriangle, TrendingUp, ArrowRight } from 'lucide-react'
 import { StatCard, PageHeader, Spinner } from '../components/ui'
+import SmsBalanceWidget from '../components/SmsBalanceWidget'
 import api, { fmt, fmtShort } from '../lib/api'
 
 export default function Dashboard() {
@@ -36,10 +37,11 @@ export default function Dashboard() {
             <StatCard label="Revenue Collected" value={fmtShort(r.total_collected)} sub={`of ${fmtShort(r.total_billed)} billed`} icon={DollarSign} color="var(--success)" />
             <StatCard label="Overdue Subs"      value={r.overdue_count || 0}  sub={`${fmt(r.pending)} pending`}                          icon={AlertTriangle}  color="var(--danger)" />
             <StatCard label="Collection Rate"   value={`${r.collection_rate || 0}%`} sub="subscriptions paid"                           icon={TrendingUp}     color={r.collection_rate >= 70 ? 'var(--success)' : 'var(--warning)'} />
+            <SmsBalanceWidget compact />
           </div>
 
           {/* ── School status breakdown ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
             {/* Status donut-style breakdown */}
             <div className="card">
               <h3 style={{ fontSize: 15, marginBottom: 18 }}>Schools by Status</h3>

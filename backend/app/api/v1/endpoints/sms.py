@@ -9,13 +9,19 @@
 
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.core.security import CurrentUser, require_roles
-from app.core.database import SchoolDB
+from app.core.database import SchoolDB, supabase_admin
 from app.services.notification_service import trigger_fee_reminder_blast
 from app.services.activity_service import log_activity
 from app.schemas.common import APIResponse
+import httpx
+from app.core.config import settings
+
+
+
 
 router = APIRouter(prefix="/sms", tags=["SMS & Notifications"])
 
@@ -32,6 +38,60 @@ class SmsBlastResponse(BaseModel):
     term_name:        str
     message_template: str    # the template that will be used
 
+# app/api/v1/endpoints/sms.py  (ADD this route to your existing sms.py)
+#
+# GET /sms/balance
+# Fetches the school's Termii wallet balance using their own API key.
+# Falls back to platform key if school hasn't configured their own.
+
+
+# ── add this route inside your existing sms.py router ────────
+
+@router.get("/balance")
+async def get_sms_balance(
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant")),
+):
+    """
+    Returns the school's Termii wallet balance.
+    Uses the school's own API key if configured, else platform key.
+    """
+    school_id = str(user.school_id)
+
+    # Resolve credentials (same logic as notification_service.py)
+    api_key = settings.TERMII_API_KEY   # platform fallback
+
+    try:
+        result = (
+            supabase_admin.table("schools")
+            .select("termii_api_key")
+            .eq("id", school_id)
+            .limit(1)
+            .execute()
+        )
+        row = (result.data or [{}])[0]
+        if row.get("termii_api_key"):
+            api_key = row["termii_api_key"].strip()
+    except Exception:
+        pass  # fall back to platform key silently
+
+    # Call Termii balance endpoint
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                f"{settings.TERMII_BASE_URL}/get-balance",
+                params={"api_key": api_key},
+            )
+            data = resp.json()
+            balance = float(data.get("balance", 0))
+            return APIResponse(
+                data={"balance": balance, "currency": "NGN"},
+                message="Balance fetched successfully",
+            )
+    except Exception as exc:
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "message": "Could not reach Termii", "data": None},
+        )
 
 # ── POST /sms/blast ───────────────────────────────────────────
 

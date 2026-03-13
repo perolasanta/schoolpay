@@ -14,6 +14,7 @@ from fastapi import HTTPException, status
 
 from app.core.database import SchoolDB, supabase_admin
 from app.core.config import settings
+from app.services.pricing_service import calculate_subscription_quote, BillingCycle
 from app.schemas.fees import GenerateInvoicesRequest, GenerateInvoicesResponse
 from app.schemas.common import PaginationParams
 from app.services.activity_service import log_activity
@@ -214,7 +215,7 @@ async def get_invoice_by_token(payment_token: str) -> dict:
     result = (
         supabase_admin.table("invoices")
         .select(
-            "id, student_id, term_id, subtotal, discount_amount, "
+            "id, school_id, student_id, term_id, subtotal, discount_amount, "
             "arrears_amount, late_fee_amount, total_amount, amount_paid, "
             "status, due_date, currency, payment_token, "
             "students(first_name, last_name), "
@@ -255,6 +256,8 @@ async def get_invoice_by_token(payment_token: str) -> dict:
         "currency":     inv.get("currency", "NGN"),
         "line_items":   inv.get("invoice_line_items") or [],
         "paystack_public_key": "",
+        "school_id":       inv["school_id"],
+        "school_id":       inv["school_id"],
     }
 
 
@@ -408,20 +411,53 @@ async def _generate_platform_subscription(
     if existing.data:
         return
 
-    billable = max(active_student_count, settings.MINIMUM_BILLABLE_STUDENTS)
-    price    = Decimal(str(settings.PLATFORM_FEE_PER_STUDENT))
-    total    = price * billable
-
     school = (
         supabase_admin.table("schools")
-        .select("referral_discount")
+        .select("referral_discount, onboarding_fee_paid, created_at")
         .eq("id", school_id)
         .limit(1)
         .execute()
     )
     referral_pct = Decimal(str((school.data[0] if school.data else {}).get("referral_discount", 0)))
-    discount     = (total * referral_pct / 100).quantize(Decimal("0.01"))
-    amount_due   = total - discount
+    created_at = (school.data[0] if school.data else {}).get("created_at")
+    is_renewal = False
+    if created_at:
+        created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+        is_renewal = (datetime.now(timezone.utc) - created).days >= 365
+
+    quote = calculate_subscription_quote(
+        school_id=school_id,
+        student_count=active_student_count,
+        billing_cycle=BillingCycle.TERMLY,
+        is_renewal=is_renewal,
+    )
+
+    # Onboarding fee (editable in platform settings)
+    settings_row = (
+        supabase_admin.table("platform_settings")
+        .select("onboarding_fee_small, onboarding_fee_medium, onboarding_fee_large")
+        .eq("id", 1)
+        .maybe_single()
+        .execute()
+    )
+    s = settings_row.data or {}
+    onboarding_small = Decimal(str(s.get("onboarding_fee_small", 75000)))
+    onboarding_medium = Decimal(str(s.get("onboarding_fee_medium", 100000)))
+    onboarding_large = Decimal(str(s.get("onboarding_fee_large", 150000)))
+    onboarding_fee = Decimal("0")
+    includes_onboarding_fee = False
+    if not (school.data[0] if school.data else {}).get("onboarding_fee_paid"):
+        if active_student_count <= 200:
+            onboarding_fee = onboarding_small
+        elif active_student_count <= 500:
+            onboarding_fee = onboarding_medium
+        else:
+            onboarding_fee = onboarding_large
+        includes_onboarding_fee = True
+
+    # Apply referral discount on base subscription only
+    discount = (Decimal(str(quote.base_amount)) * referral_pct / 100).quantize(Decimal("0.01"))
+    amount_due = quote.final_amount - discount + onboarding_fee
 
     due_date          = date.today() + timedelta(days=14)
     grace_period_ends = due_date + timedelta(days=settings.GRACE_PERIOD_DAYS)
@@ -429,11 +465,18 @@ async def _generate_platform_subscription(
     supabase_admin.table("platform_subscriptions").insert({
         "school_id":          school_id,
         "term_label":         term_label,
-        "student_count":      billable,
-        "price_per_student":  float(price),
-        "total_amount":       float(total),
+        "student_count":      quote.student_count,
+        "price_per_student":  float(quote.rate_per_student),
+        "total_amount":       float(quote.base_amount),
         "discount_amount":    float(discount),
         "amount_due":         float(amount_due),
+        "tier_label":         quote.tier_label,
+        "rate_per_student":   float(quote.rate_per_student),
+        "billing_cycle":      quote.billing_cycle,
+        "terms_covered":      quote.terms_covered,
+        "includes_renewal_fee": quote.includes_renewal_fee,
+        "onboarding_fee_amount": float(onboarding_fee),
+        "includes_onboarding_fee": includes_onboarding_fee,
         "status":             "pending",
         "due_date":           due_date.isoformat(),
         "grace_period_ends":  grace_period_ends.isoformat(),

@@ -124,7 +124,8 @@ export function Modal({ title, children, onClose, width = 480 }) {
         background: 'rgba(8,14,26,0.85)',
         backdropFilter: 'blur(4px)',
         display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-padding: '40px 16px 16px',     }}
+        padding: '72px 16px 24px',
+      }}
     >
       <div
         onClick={e => e.stopPropagation()}
@@ -136,7 +137,7 @@ padding: '40px 16px 16px',     }}
           width: '100%', maxWidth: width,
           boxShadow: 'var(--shadow-lg)',
           display: 'flex', flexDirection: 'column',
-          maxHeight: 'calc(100vh - 48px)',
+          maxHeight: 'calc(100vh - 96px)',
           overflow: 'hidden',
         }}
       >

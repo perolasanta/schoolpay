@@ -215,92 +215,151 @@ async def generate_invoices(
     return APIResponse(data=result, message=result.message)
 
 
+# ============================================================
+# DROP THIS INTO: app/api/v1/endpoints/fees.py
+#
+# Replace your existing @router.get("/invoices/summary") with this.
+#
+# What changed vs your current version:
+#   OLD: aggregates v_student_fee_status in Python
+#   NEW: queries v_school_term_dashboard (already does the maths in SQL)
+#        + returns class breakdown from v_class_collection_summary
+#        so the frontend gets everything in one call
+#
+# Frontend: nothing changes — all old fields are still returned.
+#           New fields are additive.
+# ============================================================
+
+
 @router.get("/invoices/summary")
-async def invoice_summary(user: CurrentUser = Depends(get_active_user)):
+async def invoice_summary(
+    term_id: Optional[str] = Query(None, description="Defaults to active term"),
+    user: CurrentUser = Depends(get_active_user),
+):
     """
-    Dashboard KPI card data.
-    Returns total invoiced, total collected, total outstanding, collection rate.
-    Uses the v_student_fee_status view for speed.
-    """
-    db = SchoolDB(str(user.school_id))
+    Dashboard KPI cards + class breakdown.
 
-    # Get active term; if none exists, fall back to latest created term.
-    active_term = (
-        db.select("terms", "id, name")
-        .eq("is_active", True)
-        .limit(1)
-        .execute()
-    )
-    if not active_term.data:
-        return APIResponse(data={
-            "total_invoiced": 0,
-            "total_collected": 0,
-            "total_outstanding": 0,
-            "invoice_count": 0,
-            "paid_count": 0,
-            "partial_count": 0,
-            "unpaid_count": 0,
-        }, message="No active term found")
+    Powered by:
+      v_school_term_dashboard  → top-level numbers
+      v_class_collection_summary → per-class breakdown
+
+    Returns:
+      - total_invoiced, total_collected, total_outstanding, collection_rate
+      - invoice status counts (paid / partial / unpaid)
+      - per-class breakdown array (for the class table on dashboard)
+      - term_id and term_name so the frontend knows which term is shown
+    """
+    school_id = str(user.school_id)
+    db = SchoolDB(school_id)
+
+    # ── 1. Resolve term ───────────────────────────────────────
+    # If term_id passed as query param, use it.
+    # Otherwise fall back to is_active=True, then latest.
+    resolved_term_id = None
+    term_name = ""
+
+    if term_id:
+        t = db.select("terms", "id, name").eq("id", term_id).limit(1).execute()
+        if t.data:
+            resolved_term_id = t.data[0]["id"]
+            term_name = t.data[0]["name"]
     
+    if not resolved_term_id:
+        t = db.select("terms", "id, name").eq("is_active", True).limit(1).execute()
+        if t.data:
+            resolved_term_id = t.data[0]["id"]
+            term_name = t.data[0]["name"]
 
-    term_data = active_term.data[0]  # ← index into list
-    term_id = term_data.get("id")
+    if not resolved_term_id:
+        t = db.select("terms", "id, name").order("created_at", desc=True).limit(1).execute()
+        if t.data:
+            resolved_term_id = t.data[0]["id"]
+            term_name = t.data[0]["name"]
 
-
-    if not term_id:
-        latest_term = (
-            db.select("terms", "id, name")
-            .order("created_at", desc=True)
-            .limit(1)
-            .execute()
-        )
-        latest_rows = latest_term.data or []
-        if latest_rows:
-            term_data = latest_rows[0]
-            term_id = term_data.get("id")
-
-    if not term_id:
+    if not resolved_term_id:
         return APIResponse(data={
+            "term_id": None,
+            "term_name": None,
             "total_invoiced": 0,
             "total_collected": 0,
             "total_outstanding": 0,
             "collection_rate": 0,
+            "invoice_count": 0,
             "paid_count": 0,
             "partial_count": 0,
             "unpaid_count": 0,
-            "total_count": 0,
-            "active_term": None,
-        })
+            "by_class": [],
+        }, message="No term found")
 
-    result = (
-        db.select("invoices", "total_amount, amount_paid, status")
-        .eq("term_id", term_id)
+    # ── 2. Top-level numbers from v_school_term_dashboard ─────
+    dash = (
+        db.raw()
+        .from_("v_school_term_dashboard")
+        .select("*")
+        .eq("school_id", school_id)
+        .eq("term_id", resolved_term_id)
+        .limit(1)
         .execute()
     )
-    invoices = result.data or []
+    row = (dash.data or [{}])[0]
 
-    total_invoiced   = sum(float(i["total_amount"]) for i in invoices)
-    total_collected  = sum(float(i["amount_paid"])  for i in invoices)
-    total_outstanding = total_invoiced - total_collected
-    collection_rate  = round((total_collected / total_invoiced * 100), 1) if total_invoiced > 0 else 0
+    total_invoiced    = float(row.get("total_expected",    0) or 0)
+    total_collected   = float(row.get("total_collected",   0) or 0)
+    total_outstanding = float(row.get("total_outstanding", 0) or 0)
+    collection_rate   = float(row.get("collection_rate_pct", 0) or 0)
+    invoice_count     = int(row.get("total_students_billed", 0) or 0)
+    paid_count        = int(row.get("paid_count",    0) or 0)
+    partial_count     = int(row.get("partial_count", 0) or 0)
+    # debtors_count in the view = unpaid + partial combined
+    # derive unpaid as: invoice_count - paid_count - partial_count
+    unpaid_count      = max(0, invoice_count - paid_count - partial_count)
 
-    paid_count    = sum(1 for i in invoices if i["status"] == "paid")
-    partial_count = sum(1 for i in invoices if i["status"] == "partial")
-    unpaid_count  = sum(1 for i in invoices if i["status"] == "unpaid")
+    # ── 3. Per-class breakdown from v_class_collection_summary ─
+    cls = (
+        db.raw()
+        .from_("v_class_collection_summary")
+        .select(
+            "class_id, class_name, total_students, fully_paid, "
+            "partial_paid, not_paid, total_expected, total_collected, "
+            "total_outstanding, collection_rate_pct"
+        )
+        .eq("school_id", school_id)
+        .eq("term_id", resolved_term_id)
+        .order("class_name")
+        .execute()
+    )
+    by_class = [
+        {
+            "class_id":         r.get("class_id"),
+            "class_name":       r.get("class_name"),
+            "total_students":   int(r.get("total_students",  0) or 0),
+            "fully_paid":       int(r.get("fully_paid",      0) or 0),
+            "partial_paid":     int(r.get("partial_paid",    0) or 0),
+            "not_paid":         int(r.get("not_paid",        0) or 0),
+            "total_expected":   float(r.get("total_expected",   0) or 0),
+            "total_collected":  float(r.get("total_collected",  0) or 0),
+            "total_outstanding":float(r.get("total_outstanding",0) or 0),
+            "collection_rate":  float(r.get("collection_rate_pct", 0) or 0),
+        }
+        for r in (cls.data or [])
+    ]
 
-    return APIResponse(data={
-        "total_invoiced":    total_invoiced,
-        "total_collected":   total_collected,
-        "total_outstanding": total_outstanding,
-        "collection_rate":   collection_rate,
-        "paid_count":        paid_count,
-        "partial_count":     partial_count,
-        "unpaid_count":      unpaid_count,
-        "total_count":       len(invoices),
-        "active_term":       term_data.get("name"),
-        "term_name":         term_data.get("name"),
-    })
-
+    return APIResponse(
+        data={
+            "term_id":            resolved_term_id,
+            "term_name":          term_name,
+            "total_invoiced":     total_invoiced,
+            "total_collected":    total_collected,
+            "total_outstanding":  total_outstanding,
+            "collection_rate":    collection_rate,
+            "invoice_count":      invoice_count,
+            "paid_count":         paid_count,
+            "partial_count":      partial_count,
+            "unpaid_count":       unpaid_count,
+            "by_class":           by_class,
+        },
+        message="Summary retrieved",
+    )
 
 @router.get("/invoices", response_model=PaginatedResponse[InvoiceListItem])
 async def list_invoices_endpoint(

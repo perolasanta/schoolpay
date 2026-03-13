@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Building2, CreditCard,
-  TrendingUp, Users, LogOut, ShieldCheck,
+  TrendingUp, Users, LogOut, ShieldCheck, Settings,
 } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { allowedNav, roleInfo } from '../../lib/permissions'
@@ -17,6 +17,7 @@ const ALL_NAV = [
   { id: 'schools',       to: '/schools',       icon: Building2,       label: 'Schools' },
   { id: 'subscriptions', to: '/subscriptions', icon: CreditCard,      label: 'Subscriptions' },
   { id: 'revenue',       to: '/revenue',       icon: TrendingUp,      label: 'Revenue' },
+  { id: 'settings',      to: '/settings',      icon: Settings,        label: 'Settings' },
   { id: 'team',          to: '/team',          icon: Users,           label: 'Platform Team' },
 ]
 

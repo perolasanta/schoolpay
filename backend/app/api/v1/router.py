@@ -20,9 +20,16 @@ from app.api.v1.endpoints import (
     users, 
     platform_team,
     sms,          # Session 5 — SMS blast for debtors
+    bank_account,
+    subscriptions,
+    daily_collection,
+    report_pdfs,
+    schools,
 )
 from app.core.config import settings
 from app.api.v1.endpoints.payments import router as payments_router, public_router as payments_public_router
+
+
 
 api_router = APIRouter()
 
@@ -90,6 +97,8 @@ api_router.include_router(platform_admin.router, dependencies=[Depends(login_rat
 api_router.include_router(users.router)
 api_router.include_router(platform_team.router)
 api_router.include_router(sms.router)
-
-
-
+api_router.include_router(bank_account.router)
+api_router.include_router(subscriptions.router)
+api_router.include_router(daily_collection.router, prefix="/reports", tags=["Reports"])
+api_router.include_router(report_pdfs.router, prefix="/reports", tags=["Report PDFs"])
+api_router.include_router(schools.router)

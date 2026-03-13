@@ -112,7 +112,7 @@ export const PLATFORM_PERMISSIONS = {
     label: 'Platform Admin',
     description: 'Full platform access. Can activate/suspend schools, see all revenue.',
     color: '#e8c97a',
-    nav: ['dashboard', 'schools', 'subscriptions', 'revenue', 'team'],
+    nav: ['dashboard', 'schools', 'subscriptions', 'revenue', 'settings', 'team'],
     can: {
       view_all_schools:     true,
       activate_school:      true,

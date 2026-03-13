@@ -85,6 +85,14 @@ class Settings(BaseSettings):
     PAYSTACK_PUBLIC_KEY: str                # pk_live_xxx or pk_test_xxx
     PAYSTACK_WEBHOOK_SECRET: str            # Set in Paystack dashboard → Webhooks
     PAYSTACK_BASE_URL: str = "https://api.paystack.co"
+    # Platform fee percentage taken from each online payment via Paystack split.
+    # 1.0 = 1%. School receives (100 - this) percent of the charged amount,
+    # minus Paystack's own transaction fee (which they deduct from the school
+    # settlement when bearer = "subaccount").
+    # Example: school charges ₦50,000. Platform fee = 1% = ₦500 → your account.
+    # School receives ₦49,500 minus Paystack's fee (~1.5% + ₦100 cap).
+    PAYSTACK_PLATFORM_FEE_PERCENT: float = 1.0   # Override in .env
+
 
     # ── Termii (SMS + WhatsApp) ──────────────────────────────
     TERMII_API_KEY: str                     # From Termii dashboard

@@ -7,7 +7,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.security import CurrentUser, get_active_user, require_roles
-from app.core.database import SchoolDB
+from app.core.database import SchoolDB, supabase_admin
 from app.schemas.academic import (
     SessionCreate, SessionUpdate, SessionResponse,
     TermCreate, TermUpdate, TermResponse,
@@ -15,6 +15,7 @@ from app.schemas.academic import (
 )
 from app.schemas.common import APIResponse
 from app.services.activity_service import log_activity
+from app.services.referral_service import send_referral_nudge
 
 router = APIRouter(tags=["Academic Structure"])
 
@@ -130,12 +131,45 @@ async def update_term(
     user: CurrentUser = Depends(require_roles("school_admin")),
 ):
     db = SchoolDB(str(user.school_id))
+    current = db.require_one("terms", term_id, "id, name, is_active")
     payload = body.model_dump(exclude_none=True)
     if not payload:
         raise HTTPException(status_code=400, detail="Nothing to update")
+    # If activating this term, deactivate all others for this school first
+    if payload.get("is_active"):
+        supabase_admin.table("terms").update({"is_active": False}).eq(
+            "school_id", str(user.school_id)
+        ).neq("id", term_id).execute()
     row = db.update("terms", payload, record_id=term_id)
-    return APIResponse(data=row, message="Term updated")
 
+    # Term close → send referral nudge if collection rate >= 90%
+    if current.get("is_active") and payload.get("is_active") is False:
+        dash = (
+            db.raw()
+            .from_("v_school_term_dashboard")
+            .select("collection_rate_pct")
+            .eq("school_id", str(user.school_id))
+            .eq("term_id", term_id)
+            .limit(1)
+            .execute()
+        )
+        rate_pct = float((dash.data or [{}])[0].get("collection_rate_pct", 0) or 0)
+        school_row = (
+            supabase_admin.table("schools")
+            .select("name, referral_code")
+            .eq("id", str(user.school_id))
+            .limit(1)
+            .execute()
+        )
+        school = (school_row.data or [{}])[0]
+        await send_referral_nudge(
+            school_id=str(user.school_id),
+            school_name=school.get("name") or "Your School",
+            referral_code=school.get("referral_code") or "",
+            collection_rate=rate_pct / 100,
+            term_name=current.get("name") or "this term",
+        )
+    return APIResponse(data=row, message="Term updated")
 
 # ═══════════════════════════════════════════════════════════
 # CLASSES

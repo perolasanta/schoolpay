@@ -26,6 +26,7 @@ from app.api.v1.router import api_router
 
 import asyncio
 from app.services.notification_service import overdue_scheduler_loop, get_http_client
+from app.services.subscription_service import subscription_scheduler_loop
 
 # Configure logging
 logging.basicConfig(
@@ -59,6 +60,7 @@ async def lifespan(app: FastAPI):
     stop_event = asyncio.Event()
     scheduler_task = asyncio.create_task(overdue_scheduler_loop(stop_event))
     logger.info("✅ Overdue scheduler started (weekdays 8AM Lagos time)")
+    asyncio.create_task(subscription_scheduler_loop(stop_event))
 
     yield
 

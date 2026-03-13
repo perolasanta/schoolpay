@@ -18,6 +18,9 @@ const EMPTY_FORM = {
   minimum_billing_floor: 100,
   admin_name: '', admin_email: '', admin_password: '',
   start_trial: true, referred_by_subdomain: '',
+  bank_code: '', account_number: '',
+  termii_api_key: '', termii_sender_id: '',
+  referral_code: '',
 }
 
 function slugify(name) {
@@ -123,6 +126,7 @@ export default function Schools() {
       const payload = { ...form }
       delete payload.subdomain_manually_set
       if (!payload.referred_by_subdomain) delete payload.referred_by_subdomain
+      if (!payload.referral_code) delete payload.referral_code
 
       const res = await api.post('/platform/schools', payload)
       const data = res.data
@@ -296,6 +300,10 @@ export default function Schools() {
                 <input style={iStyle} value={form.referred_by_subdomain} onChange={e => handleFormChange('referred_by_subdomain', e.target.value)} placeholder="e.g. referringschool" />
               </div>
             </div>
+            <div>
+              <label style={lStyle}>Referral Code <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
+              <input style={iStyle} value={form.referral_code} onChange={e => handleFormChange('referral_code', e.target.value)} placeholder="e.g. ABC-1234" />
+            </div>
 
             {/* Admin Account */}
             <div style={{ ...sectionHead, marginTop: 4 }}>👤 First Admin Account</div>
@@ -351,6 +359,38 @@ export default function Schools() {
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{opt.desc}</div>
                 </div>
               ))}
+            </div>
+
+            {/* Payment setup */}
+            <div style={{ ...sectionHead, marginTop: 4 }}>🏦 Bank Details (Optional)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6 }}>
+              Provide bank details now to auto-create Paystack subaccount during onboarding.
+            </div>
+            <div style={rowStyle}>
+              <div>
+                <label style={lStyle}>Bank Code</label>
+                <input style={iStyle} value={form.bank_code} onChange={e => handleFormChange('bank_code', e.target.value)} placeholder="e.g. 058 (GTBank)" />
+              </div>
+              <div>
+                <label style={lStyle}>Account Number</label>
+                <input style={iStyle} value={form.account_number} onChange={e => handleFormChange('account_number', e.target.value)} placeholder="10-digit account number" />
+              </div>
+            </div>
+
+            {/* SMS setup */}
+            <div style={{ ...sectionHead, marginTop: 4 }}>✉️ SMS (Termii)</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6 }}>
+              Optional. If left blank, the platform key will be used.
+            </div>
+            <div style={rowStyle}>
+              <div>
+                <label style={lStyle}>Termii API Key</label>
+                <input style={iStyle} value={form.termii_api_key} onChange={e => handleFormChange('termii_api_key', e.target.value)} placeholder="TERMII API key" />
+              </div>
+              <div>
+                <label style={lStyle}>Termii Sender ID</label>
+                <input style={iStyle} value={form.termii_sender_id} onChange={e => handleFormChange('termii_sender_id', e.target.value)} placeholder="e.g. SchoolPay" />
+              </div>
             </div>
 
             {/* Preview */}

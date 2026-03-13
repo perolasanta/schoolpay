@@ -1,0 +1,106 @@
+# app/api/v1/endpoints/schools.py
+#
+# School profile + referral endpoints.
+
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, EmailStr
+
+from app.core.security import CurrentUser, get_active_user, require_roles
+from app.core.database import supabase_admin
+from app.schemas.common import APIResponse
+
+router = APIRouter(prefix="/schools", tags=["Schools"])
+
+
+class SchoolProfileUpdate(BaseModel):
+    name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    state: Optional[str] = None
+
+
+@router.get("/profile")
+async def get_school_profile(
+    user: CurrentUser = Depends(get_active_user),
+):
+    school_id = str(user.school_id)
+    result = (
+        supabase_admin.table("schools")
+        .select("id, name, email, phone, address, state")
+        .eq("id", school_id)
+        .limit(1)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="School not found")
+    return APIResponse(data=result.data[0])
+
+
+@router.patch("/profile")
+async def update_school_profile(
+    body: SchoolProfileUpdate,
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    school_id = str(user.school_id)
+    res = (
+        supabase_admin.table("schools")
+        .update(updates)
+        .eq("id", school_id)
+        .execute()
+    )
+    if not res.data:
+        raise HTTPException(status_code=404, detail="School not found")
+    return APIResponse(data=res.data[0], message="Profile updated")
+
+
+# GET /schools/referral
+# Returns the school's referral code and credit status.
+# School admin and bursar can see this.
+@router.get("/referral")
+async def get_referral_info(
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+):
+    """
+    Returns referral code and current credit balance for the school.
+    Used by the ReferralCard component on Dashboard and Settings pages.
+    """
+    school_id = str(user.school_id)
+
+    result = (
+        supabase_admin.table("schools")
+        .select(
+            "referral_code, total_referrals_made, "
+            "referral_credit_students, referral_free_terms, "
+            "referral_credit_expires_at"
+        )
+        .eq("id", school_id)
+        .limit(1)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="School not found")
+
+    school = result.data[0]
+
+    # Count pending referrals (referred but not yet qualified)
+    pending = (
+        supabase_admin.table("referrals")
+        .select("id", count="exact")
+        .eq("referring_school_id", school_id)
+        .eq("status", "pending")
+        .execute()
+    )
+
+    return APIResponse(data={
+        "referral_code":              school.get("referral_code"),
+        "total_referrals_made":       school.get("total_referrals_made") or 0,
+        "pending_referrals":          pending.count or 0,
+        "referral_credit_students":   school.get("referral_credit_students") or 0,
+        "referral_free_terms":        school.get("referral_free_terms") or 0,
+        "referral_credit_expires_at": school.get("referral_credit_expires_at"),
+    })

@@ -26,6 +26,7 @@ from datetime import datetime, timezone, date, timedelta
 from decimal import Decimal
 from uuid import UUID
 from typing import Optional
+import httpx
 import secrets, string
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -37,6 +38,7 @@ from supabase.lib.client_options import SyncClientOptions
 from app.core.config import settings
 from app.core.database import supabase_admin, make_query_client
 from app.core.security import require_platform_admin, CurrentUser, create_access_token, create_refresh_token, TokenData
+from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 
 router = APIRouter(prefix="/platform", tags=["Platform Admin"])
 
@@ -78,6 +80,15 @@ class OnboardSchoolRequest(BaseModel):
     # Subscription
     start_trial: bool = True          # True = 30-day trial, False = active immediately
     referred_by_subdomain: Optional[str] = None   # for referral tracking
+    referral_code: Optional[str] = None           # referral code entered during onboarding
+
+    # Optional: create Paystack subaccount during onboarding
+    bank_code: Optional[str] = None
+    account_number: Optional[str] = None
+
+    # Optional: Termii credentials for SMS
+    termii_api_key: Optional[str] = None
+    termii_sender_id: Optional[str] = None
 
 
 class OnboardSchoolResponse(BaseModel):
@@ -99,6 +110,81 @@ def _normalize_platform_role(raw_role: Optional[str]) -> str:
     if role == "platform_support":
         return "platform_support"
     raise HTTPException(status_code=403, detail="Invalid platform role configuration.")
+
+
+async def _resolve_account(bank_code: str, account_number: str) -> dict:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            f"{settings.PAYSTACK_BASE_URL}/bank/resolve",
+            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            params={"account_number": account_number, "bank_code": bank_code},
+        )
+    if resp.status_code == 422:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not verify this account. Check the account number and bank, then try again.",
+        )
+    if resp.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail="Bank verification service is temporarily unavailable. Please try again shortly.",
+        )
+    data = resp.json().get("data", {})
+    if not data.get("account_name"):
+        raise HTTPException(
+            status_code=422,
+            detail="Account not found. Please check the account number and bank.",
+        )
+    return data
+
+
+async def _get_bank_name(bank_code: str) -> str:
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                f"{settings.PAYSTACK_BASE_URL}/bank",
+                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+                params={"country": "nigeria", "perPage": 100},
+            )
+        if resp.status_code == 200:
+            banks = resp.json().get("data", [])
+            for bank in banks:
+                if str(bank.get("code", "")) == str(bank_code):
+                    return bank["name"]
+    except Exception:
+        pass
+    return bank_code
+
+
+async def _create_paystack_subaccount(
+    *,
+    business_name: str,
+    bank_code: str,
+    account_number: str,
+    school_id: str,
+) -> dict:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.post(
+            f"{settings.PAYSTACK_BASE_URL}/subaccount",
+            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            json={
+                "business_name":      business_name,
+                "settlement_bank":    bank_code,
+                "account_number":     account_number,
+                "percentage_charge":  0,
+                "description":        f"SchoolPay school account — {school_id}",
+                "metadata": {
+                    "school_id": school_id,
+                    "platform":  "schoolpay",
+                },
+            },
+        )
+    if resp.status_code not in (200, 201):
+        raise HTTPException(
+            status_code=502,
+            detail="Could not register school with payment provider. Please try again.",
+        )
+    return resp.json().get("data", {})
 
 
 @router.post("/auth/login", response_model=PlatformLoginResponse)
@@ -223,6 +309,75 @@ async def platform_refresh(body: PlatformRefreshRequest):
         admin_email=a["email"],
         admin_role=admin_role,
     )
+
+
+@router.get("/sms/balance")
+async def get_platform_sms_balance(
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """
+    Returns platform Termii wallet balance (uses platform API key).
+    """
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                f"{settings.TERMII_BASE_URL}/get-balance",
+                params={"api_key": settings.TERMII_API_KEY},
+            )
+            data = resp.json()
+            balance = float(data.get("balance", 0))
+            return {"success": True, "data": {"balance": balance, "currency": "NGN"}}
+    except Exception:
+        return {"success": False, "data": None, "message": "Could not reach Termii"}
+
+
+@router.get("/settings")
+async def get_platform_settings(
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    row = (
+        supabase_admin.table("platform_settings")
+        .select("*")
+        .eq("id", 1)
+        .maybe_single()
+        .execute()
+    )
+    if row.data:
+        return {"success": True, "data": row.data}
+    created = supabase_admin.table("platform_settings").insert({"id": 1}).execute()
+    return {"success": True, "data": (created.data or [{}])[0]}
+
+
+class UpdatePlatformSettingsRequest(BaseModel):
+    onboarding_fee_small: Optional[float] = None
+    onboarding_fee_medium: Optional[float] = None
+    onboarding_fee_large: Optional[float] = None
+    sms_unit_price: Optional[float] = None
+    bank_name: Optional[str] = None
+    bank_account_name: Optional[str] = None
+    bank_account_number: Optional[str] = None
+    paystack_payment_link: Optional[str] = None
+
+
+@router.patch("/settings")
+async def update_platform_settings(
+    body: UpdatePlatformSettingsRequest,
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update.")
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+    res = (
+        supabase_admin.table("platform_settings")
+        .update(updates)
+        .eq("id", 1)
+        .execute()
+    )
+    if not res.data:
+        # if settings row doesn't exist, create it
+        res = supabase_admin.table("platform_settings").insert({"id": 1, **updates}).execute()
+    return {"success": True, "data": res.data[0] if res.data else updates}
 
 
 # ── Dashboard KPIs ────────────────────────────────────────────
@@ -501,7 +656,7 @@ async def mark_subscription_paid(
     # Get the subscription to find the school
     sub = (
         supabase_admin.table("platform_subscriptions")
-        .select("school_id, status")
+        .select("school_id, status, includes_onboarding_fee")
         .eq("id", sub_id)
         .limit(1)
         .execute()
@@ -517,14 +672,23 @@ async def mark_subscription_paid(
         "notes": body.notes,
     }).eq("id", sub_id).execute()
 
+    # If onboarding fee was included, mark it as paid on the school
+    if sub.data[0].get("includes_onboarding_fee"):
+        supabase_admin.table("schools").update({
+            "onboarding_fee_paid": True,
+        }).eq("id", sub.data[0]["school_id"]).execute()
+        mark_onboarding_paid(sub.data[0]["school_id"])
+
+    # Gate 2: first subscription paid
+    mark_first_subscription_paid(sub.data[0]["school_id"], sub_id)
+
     # Re-activate the school if it was suspended due to this subscription
-    school = supabase_admin.table("schools").select("subscription_status").eq("id", sub.data["school_id"]).limit(1).execute()
-    if school.data and school.data["subscription_status"] == "suspended":
+    school = supabase_admin.table("schools").select("subscription_status").eq("id", sub.data[0]["school_id"]).limit(1).execute()
+    if school.data and school.data[0]["subscription_status"] == "suspended":
         supabase_admin.table("schools").update({
             "subscription_status": "active",
             "is_active": True,
-        }).eq("id", sub.data["school_id"]).execute()
-
+        }).eq("id", sub.data[0]["school_id"]).execute()
     return {"success": True, "message": "Subscription marked as paid. School re-activated if suspended."}
 
 
@@ -570,10 +734,10 @@ async def onboard_school(
             detail=f"A school with email '{body.email}' already exists."
         )
 
-    # ── 3. Resolve referral ──────────────────────────────────
+    # ── 3. Resolve referral (legacy subdomain field) ─────────
     referred_by_id = None
     referral_discount = 0
-    if body.referred_by_subdomain:
+    if body.referred_by_subdomain and not body.referral_code:
         ref_school = (
             supabase_admin.table("schools")
             .select("id, referral_discount")
@@ -601,6 +765,8 @@ async def onboard_school(
         "phone":                  body.phone,
         "address":                body.address,
         "state":                  body.state,
+        "termii_api_key":         body.termii_api_key,
+        "termii_sender_id":       body.termii_sender_id,
         "subscription_status":    subscription_status,
         "is_active":              True,
         "trial_ends_at":          trial_ends_at,
@@ -614,6 +780,42 @@ async def onboard_school(
 
     school = school_row.data[0]
     school_id = school["id"]
+
+    # ── 4a. Generate referral code for this school ───────────
+    try:
+        generate_referral_code(school["name"], school_id)
+    except Exception:
+        pass
+
+    # ── 4b. Record referral if code provided ─────────────────
+    if body.referral_code:
+        record_referral(school_id, body.referral_code)
+
+    # ── 4b. Optional: Create Paystack subaccount during onboarding ──
+    if body.bank_code and body.account_number:
+        try:
+            resolved = await _resolve_account(body.bank_code, body.account_number)
+            account_name = resolved["account_name"]
+            bank_name = await _get_bank_name(body.bank_code)
+            subaccount = await _create_paystack_subaccount(
+                business_name=school["name"],
+                bank_code=body.bank_code,
+                account_number=body.account_number,
+                school_id=school_id,
+            )
+            supabase_admin.table("school_bank_accounts").insert({
+                "school_id":                school_id,
+                "bank_name":                bank_name,
+                "bank_code":                body.bank_code,
+                "account_number":           body.account_number,
+                "account_name":             account_name,
+                "paystack_subaccount_code": subaccount.get("subaccount_code"),
+                "paystack_subaccount_id":   subaccount.get("id"),
+                "is_verified":              True,
+            }).execute()
+        except Exception as exc:
+            supabase_admin.table("schools").delete().eq("id", school_id).execute()
+            raise exc
 
     # ── 5. Create Supabase Auth user for school admin ────────
     try:

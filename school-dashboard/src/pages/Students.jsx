@@ -6,6 +6,9 @@ import {
 import { PageHeader, Button, Select, EmptyState, Spinner, Modal } from '../components/ui'
 import api, { formatNaira } from '../lib/api'
 import toast from 'react-hot-toast'
+import { can } from '../lib/permissions'
+import { useAuth } from '../lib/auth'
+
 
 const fmt = (n) => formatNaira(n ?? 0)
 
@@ -63,6 +66,7 @@ function StatusDots({ paid, partial, unpaid }) {
 
 export default function Students() {
   const [view, setView]                   = useState('classes')
+  const { user }                          = useAuth()
   const [selectedClass, setSelectedClass] = useState(null)
   const [selectedArm, setSelectedArm]     = useState(null)
 
@@ -358,9 +362,11 @@ export default function Students() {
 
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
               <Button variant="ghost" onClick={() => setShowAdd(false)}>Cancel</Button>
-              <Button variant="primary" loading={addSaving} onClick={handleAddStudent}>
-                <UserPlus size={14} /> Add Student
-              </Button>
+              {can(user, 'add_student') && (
+                <Button variant="primary" loading={addSaving} onClick={handleAddStudent}>
+                  <UserPlus size={14} /> Add Student
+                </Button>
+              )}
             </div>
           </div>
         </Modal>
@@ -416,9 +422,11 @@ export default function Students() {
 
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <Button variant="ghost" onClick={() => { setShowImport(false); setImportFile(null); setImportResult(null) }}>Close</Button>
-              <Button variant="primary" loading={importing} onClick={handleImport} disabled={!importFile}>
-                <Upload size={14} /> Import Students
-              </Button>
+              {can(user, 'generate_invoices') && (
+                <Button variant="primary" loading={importing} onClick={handleImport} disabled={!importFile}>
+                  <Upload size={14} /> Import Students
+                </Button>
+              )}
             </div>
           </div>
         </Modal>
@@ -433,12 +441,16 @@ export default function Students() {
                 <Select value={sessionId} onChange={e => setSessionId(e.target.value)} style={{ minWidth: 160 }}>
                   {sessions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </Select>
-                <Button variant="ghost" size="sm" onClick={() => { setImportFile(null); setImportResult(null); setShowImport(true) }}>
-                  <Upload size={13} /> Bulk Import
-                </Button>
-                <Button variant="primary" size="sm" onClick={() => setShowAdd(true)}>
-                  <UserPlus size={13} /> Add Student
-                </Button>
+                {can(user, 'add_student') && (
+                  <Button variant="ghost" size="sm" onClick={() => { setImportFile(null); setImportResult(null); setShowImport(true) }}>
+                    <Upload size={13} /> Bulk Import
+                  </Button>
+                )}
+                {can(user, 'add_student') && (
+                  <Button variant="primary" size="sm" onClick={() => setShowAdd(true)}>
+                    <UserPlus size={13} /> Add Student
+                  </Button>
+                )}
               </div>
             }
           />
@@ -450,6 +462,7 @@ export default function Students() {
               description="No students are enrolled for this session yet. Add students or use Bulk Import." />
           ) : (
             <>
+            {can (user, 'view_dashboard') && ( 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 28 }}>
                 {[
                   { label: 'Total Students', value: classSummary.reduce((s, c) => s + c.student_count, 0),          color: 'var(--gold-500)' },
@@ -463,6 +476,7 @@ export default function Students() {
                   </div>
                 ))}
               </div>
+            )}
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
                 {classSummary.map(cls => (

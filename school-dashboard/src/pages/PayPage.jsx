@@ -15,6 +15,18 @@ import toast from 'react-hot-toast'
 const pubApi = axios.create({ baseURL: '/api/v1' })
 const formatNaira = (n) => '₦' + Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })
 
+const PAYSTACK_PERCENTAGE = 0.015
+const PAYSTACK_FLAT_FEE = 100
+const PAYSTACK_FEE_CAP = 2000
+const calcPaystackCharge = (amount) => {
+  const amt = Number(amount) || 0
+  if (amt <= 0) return { convenienceFee: 0, totalCharged: 0 }
+  const grossedUp = (amt + PAYSTACK_FLAT_FEE) / (1 - PAYSTACK_PERCENTAGE)
+  const rawFee = grossedUp - amt
+  const convenienceFee = Math.round(Math.min(rawFee, PAYSTACK_FEE_CAP))
+  return { convenienceFee, totalCharged: amt + convenienceFee }
+}
+
 // ─────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────
@@ -332,6 +344,9 @@ function PaystackForm({ invoice, token, onBack }) {
     }
   }
 
+  const amt = Math.min(Number(amount), balance)
+  const { convenienceFee, totalCharged } = calcPaystackCharge(amt)
+
   return (
     <div style={{ padding: '20px 24px 28px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
       <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6, color: '#f0f4f8' }}>Online Payment</h3>
@@ -346,6 +361,27 @@ function PaystackForm({ invoice, token, onBack }) {
             style={{ ...iStyle, fontSize: 22, fontWeight: 700 }} />
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 5 }}>
             Full balance: {formatNaira(balance)} · You can pay less for a part payment
+          </div>
+        </div>
+        <div style={{
+          background: 'rgba(212,168,67,0.10)',
+          border: '1px solid rgba(212,168,67,0.35)',
+          borderRadius: 10,
+          padding: '12px 14px',
+        }}>
+          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.04em', marginBottom: 8 }}>
+            PAYSTACK CONVENIENCE FEE
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#f0f4f8' }}>
+            <span>Fee (1.5% + ₦100, capped at ₦2,000)</span>
+            <strong>{formatNaira(convenienceFee)}</strong>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginTop: 6, color: '#f0f4f8' }}>
+            <span>Total charged</span>
+            <strong>{formatNaira(totalCharged)}</strong>
+          </div>
+          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 6 }}>
+            This fee is added by Paystack for online payments.
           </div>
         </div>
         <div>
@@ -365,7 +401,7 @@ function PaystackForm({ invoice, token, onBack }) {
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
             transition: 'all 0.15s',
           }}>
-          {loading ? <><Loader size={16} className="spin" /> Redirecting…</> : `Pay ${formatNaira(Number(amount) || 0)} Securely`}
+          {loading ? <><Loader size={16} className="spin" /> Redirecting…</> : `Pay ${formatNaira(totalCharged)} Securely`}
         </button>
         <button type="button" onClick={onBack}
           style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: 13, padding: 4 }}>
@@ -377,8 +413,9 @@ function PaystackForm({ invoice, token, onBack }) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// TRANSFER FORM
+// TRANSFER FORM 
 // ─────────────────────────────────────────────────────────────
+
 function TransferForm({ invoice, token, onBack }) {
   const [submitted, setSubmitted] = useState(false)
   const [form, setForm] = useState({ amount: Number(invoice?.balance || 0).toFixed(2), reference: '', narration: '' })
@@ -426,12 +463,46 @@ function TransferForm({ invoice, token, onBack }) {
     </div>
   )
 
+  const bank = invoice?.bank_account
+
   return (
     <div style={{ padding: '20px 24px 28px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-      <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6, color: '#f0f4f8' }}>Bank Transfer Details</h3>
-      <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginBottom: 20, lineHeight: 1.6 }}>
-        Already transferred to the school account? Submit your reference for confirmation.
+      <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6, color: '#f0f4f8' }}>Bank Transfer</h3>
+      <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginBottom: 16, lineHeight: 1.6 }}>
+        Transfer to the school's account below, then submit your reference.
       </p>
+
+      {/* ── Bank details box ── */}
+      {bank ? (
+        <div style={{
+          background: 'rgba(96,165,250,0.07)',
+          border: '1px solid rgba(96,165,250,0.25)',
+          borderRadius: 12,
+          padding: '16px 18px',
+          marginBottom: 20,
+        }}>
+          <div style={{ fontSize: 11, color: 'rgba(96,165,250,0.7)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
+            Transfer To
+          </div>
+          <BankRow label="Bank" value={bank.bank_name} />
+          <BankRow label="Account Number" value={bank.account_number} copyable />
+          <BankRow label="Account Name" value={bank.account_name} last />
+        </div>
+      ) : (
+        <div style={{
+          background: 'rgba(255,255,255,0.03)',
+          border: '1px solid rgba(255,255,255,0.08)',
+          borderRadius: 12,
+          padding: '14px 18px',
+          marginBottom: 20,
+          fontSize: 13,
+          color: 'rgba(255,255,255,0.35)',
+          textAlign: 'center',
+        }}>
+          Contact the school for bank account details.
+        </div>
+      )}
+
       <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
           <label style={lStyle}>Amount Transferred (₦)</label>
@@ -463,6 +534,48 @@ function TransferForm({ invoice, token, onBack }) {
           ← Back to payment options
         </button>
       </form>
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────
+// BANK ROW — single line inside the bank details box
+// Add this as a new helper function near TransferForm
+// ─────────────────────────────────────────────────────────────
+function BankRow({ label, value, copyable, last }) {
+  const [copied, setCopied] = useState(false)
+
+  const copy = () => {
+    navigator.clipboard.writeText(value).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    })
+  }
+
+  return (
+    <div style={{
+      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      paddingBottom: last ? 0 : 10,
+      marginBottom: last ? 0 : 10,
+      borderBottom: last ? 'none' : '1px solid rgba(255,255,255,0.06)',
+    }}>
+      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>{label}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: 14, fontWeight: 600, color: '#f0f4f8', fontFamily: copyable ? 'monospace' : 'inherit', letterSpacing: copyable ? '0.05em' : 'normal' }}>
+          {value}
+        </span>
+        {copyable && (
+          <button onClick={copy} style={{
+            background: copied ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.08)',
+            border: `1px solid ${copied ? 'rgba(34,197,94,0.3)' : 'rgba(255,255,255,0.12)'}`,
+            borderRadius: 6, padding: '3px 8px', cursor: 'pointer',
+            fontSize: 11, color: copied ? '#22c55e' : 'rgba(255,255,255,0.5)',
+            transition: 'all 0.15s',
+          }}>
+            {copied ? '✓ Copied' : 'Copy'}
+          </button>
+        )}
+      </div>
     </div>
   )
 }

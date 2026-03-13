@@ -1,28 +1,35 @@
 // src/pages/Dashboard.jsx
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DollarSign, Users, AlertCircle, Clock, TrendingUp, ArrowRight } from 'lucide-react'
+import { DollarSign, Users, AlertCircle, Clock, TrendingUp, ArrowRight, CheckCircle, XCircle } from 'lucide-react'
 import { StatCard, Button, PageHeader } from '../components/ui'
 import api, { formatNaira, formatDate, methodLabel } from '../lib/api'
 import toast from 'react-hot-toast'
+import ClassBreakdown from '../components/ClassBreakdown'
+import SmsBalanceWidget from '../components/SmsBalanceWidget'
+import ReferralCard from '../components/ReferralCard'
+
 
 export default function Dashboard() {
   const navigate = useNavigate()
   const [stats, setStats]         = useState(null)
   const [recent, setRecent]       = useState([])
   const [loading, setLoading]     = useState(true)
+  const [subscription, setSubscription] = useState(null)
 
   // Load dashboard data — uses the v_student_fee_status view via internal endpoint
   useEffect(() => {
     const load = async () => {
       try {
         // Get active term invoices summary
-        const [invoicesRes, paymentsRes] = await Promise.all([
+        const [invoicesRes, paymentsRes, subRes] = await Promise.all([
           api.get('/fees/invoices/summary'),
           api.get('/payments/recent?limit=8'),
+          api.get('/subscriptions/current'),
         ])
         setStats(invoicesRes.data.data)
         setRecent(paymentsRes.data.data || [])
+        setSubscription(subRes.data?.data || null)
       } catch (err) {
         // If summary endpoint isn't ready yet, show placeholder stats
         setStats({
@@ -31,6 +38,7 @@ export default function Dashboard() {
           collection_rate: 0, term_name: 'Current Term',
         })
         setRecent([])
+        setSubscription(null)
       } finally {
         setLoading(false)
       }
@@ -40,16 +48,37 @@ export default function Dashboard() {
 
   const collectionRate = stats ? Math.round(stats.collection_rate || 0) : 0
 
+  const subStatus = subscription?.status || 'unpaid'
+  const isOverdue = subStatus === 'overdue'
+
   return (
     <div className="animate-in">
       <PageHeader
         title="Dashboard"
         subtitle={stats?.term_name ? `${stats.term_name} overview` : 'Current term overview'}
         action={
-          <Button onClick={() => navigate('/payments')}>
-            Record Payment
-          </Button>
-        }
+  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+    <SmsBalanceWidget compact />
+    <button
+      onClick={() => navigate('/subscriptions')}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 6,
+        padding: '8px 12px', borderRadius: 10,
+        border: `1px solid ${isOverdue ? 'rgba(239,68,68,0.5)' : 'rgba(34,197,94,0.35)'}`,
+        background: isOverdue ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.08)',
+        color: isOverdue ? 'var(--danger)' : 'var(--success)',
+        fontSize: 12, fontWeight: 600, cursor: 'pointer',
+      }}
+      title="View subscription"
+    >
+      {isOverdue ? <XCircle size={14} /> : <CheckCircle size={14} />}
+      {isOverdue ? 'Payment Overdue (Pay Now)' : 'Subscription: Active'}
+    </button>
+    <Button onClick={() => navigate('/payments')}>
+      Record Payment
+    </Button>
+  </div>
+}
       />
 
       {/* ── Stat Cards ── */}
@@ -82,6 +111,8 @@ export default function Dashboard() {
           icon={TrendingUp}
           color={collectionRate >= 70 ? 'var(--success)' : 'var(--warning)'}
         />
+        <SmsBalanceWidget />   {/* full card, no prop needed */}
+        <ReferralCard compact />
       </div>
 
       {/* ── Collection Progress Bar ── */}
@@ -151,6 +182,7 @@ export default function Dashboard() {
           </button>
         ))}
       </div>
+      <ClassBreakdown classes={stats?.by_class} loading={loading} />
 
       {/* ── Recent Payments ── */}
       <div className="card">

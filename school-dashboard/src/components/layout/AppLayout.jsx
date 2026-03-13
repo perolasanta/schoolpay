@@ -7,7 +7,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, FileText, CreditCard,
   AlertCircle, Clock, LogOut, Menu, UserCog,
-  ShieldCheck, Settings, Banknote, ArrowRight,
+  ShieldCheck, Settings, Banknote, ArrowRight, BarChart2, TrendingUp,
 } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { allowedNav, roleInfo } from '../../lib/permissions'
@@ -24,11 +24,16 @@ const ALL_NAV = [
   { id: 'debtors',    to: '/debtors',    icon: AlertCircle,     label: 'Debtors' },
   { id: 'approvals',  to: '/approvals',  icon: Clock,           label: 'Approvals',
     badge: true },
+  { id: 'reports', to: '/reports', icon: BarChart2, label: 'Reports' },
+  { id: 'daily-collection', to: '/daily-collection', icon: TrendingUp, label: 'Daily Collection' },
+  { id: 'subscriptions', to: '/subscriptions', icon: CreditCard, label: 'Subscription' },
   { id: 'users',      to: '/users',      icon: UserCog,         label: 'Manage Staff',
     adminOnly: true },
-  { id: 'promote', to: '/promote', icon: ArrowRight, label: 'Promote Class' },
+  { id: 'settings',     to: '/settings',     icon: Settings,  label: 'Settings', adminOnly: true },
   { id: 'setup',         to: '/setup',         icon: Settings,  label: 'Academic Setup' },
   { id: 'fee-structure', to: '/fee-structure',  icon: Banknote,  label: 'Fee Structure' },
+  { id: 'promote', to: '/promote', icon: ArrowRight, label: 'Promote Class' },
+  
 ]
 
 export default function AppLayout({ children }) {
@@ -49,10 +54,15 @@ useEffect(() => {
   return () => clearInterval(interval)
 }, [])
 
+
   const handleLogout = () => { logout(); navigate('/login') }
 
   const allowed = allowedNav(user?.role)
-  const visibleNav = ALL_NAV.filter(item => allowed.includes(item.id))
+  const visibleNav = ALL_NAV.filter(item => {
+    if (!allowed.includes(item.id)) return false
+    if (item.adminOnly && user?.role !== 'school_admin') return false
+    return true
+  })
   const info = roleInfo(user?.role)
 
   return (

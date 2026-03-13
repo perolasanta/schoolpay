@@ -28,8 +28,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr
 
 from app.core.config import settings
-from app.core.database import supabase_admin
+from app.core.database import supabase_admin, make_query_client
 from app.services.invoice_service import get_invoice_by_token
+from app.services.pricing_service import build_paystack_charge
 from app.utils.pdf_receipt import generate_receipt_pdf
 
 router = APIRouter(prefix="/pay", tags=["Parent Payment Page"])
@@ -52,6 +53,7 @@ async def get_payment_page(token: str):
     - Fee breakdown (line items)
     - Total, amount paid, balance due
     - Payment options available
+    - School bank account details (for manual transfer)
 
     What we NEVER return:
     - Other students' data
@@ -68,8 +70,29 @@ async def get_payment_page(token: str):
     balance = Decimal(str(inv["balance"]))
     inv["can_pay_online"] = balance > 0 and inv["status"] != "paid"
 
-    return inv
+    # Attach bank account details for the manual transfer option.
+    # Parents need account name, number, and bank name to make a transfer.
+    # We use school_id from the invoice — no cross-school data possible.
+    school_id = inv.get("school_id")
+    inv["bank_account"] = None
+    if school_id:
+        bank_result = (
+            make_query_client().table("school_bank_accounts")
+            .select("bank_name, account_number, account_name")
+            .eq("school_id", str(school_id))
+            .eq("is_verified", True)
+            .limit(1)
+            .execute()
+        )
+        if bank_result.data:
+            b = bank_result.data[0]
+            inv["bank_account"] = {
+                "bank_name":      b["bank_name"],
+                "account_number": b["account_number"],   # full number — parent needs this
+                "account_name":   b["account_name"],
+            }
 
+    return inv
 
 # ── POST /pay/{token}/paystack ────────────────────────────────
 # Parent clicks "Pay Online" → we call Paystack Initialize API
@@ -124,6 +147,23 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
     if balance <= 0:
         raise HTTPException(status_code=400, detail="No outstanding balance on this invoice.")
 
+    # Fetch school subaccount for Paystack split payment
+    _bank_qc = make_query_client()
+    _bank_result = (
+        _bank_qc.table("school_bank_accounts")
+        .select("paystack_subaccount_code, is_verified")
+        .eq("school_id", str(inv["school_id"]))
+        .limit(1)
+        .execute()
+    )
+    _subaccount_code = None
+    if _bank_result.data and _bank_result.data[0].get("is_verified"):
+        _subaccount_code = _bank_result.data[0].get("paystack_subaccount_code")
+
+    # Compute convenience fee (gross-up) so school receives full invoice amount
+    payable_amount = float(min(Decimal(str(body.amount)), balance)) if body.amount else float(balance)
+    charge = build_paystack_charge(payable_amount)
+
     # Initialize with Paystack
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post(
@@ -131,8 +171,7 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
             headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
             json={
                 "email":    body.email,
-                "amount":   int(min(Decimal(str(body.amount)), balance) * 100) if body.amount else int(balance * 100),
-     # Paystack uses kobo
+                "amount":   charge["paystack_kobo"],  # Paystack uses kobo
                 "currency": inv.get("currency", "NGN"),
                 "metadata": {
                     "invoice_id":    inv["id"],
@@ -149,6 +188,7 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
                     ],
                 },
                 "callback_url": f"{settings.PAYMENT_PAGE_URL}/pay/{token}/callback",
+                **({"subaccount": _subaccount_code, "bearer": "subaccount"} if _subaccount_code else {}),
             },
         )
 
@@ -165,7 +205,10 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
         "school_id":      inv["school_id"],
         "invoice_id":     inv["id"],
         "student_id":     inv["student_id"],
-        "amount":         float(balance),
+        "amount":             payable_amount,            # invoice portion
+        "convenience_fee":    charge["convenience_fee"],
+        "total_charged":      charge["total_charged"],
+        "paystack_deduction": charge["paystack_deduction"],
         "payment_method": "paystack",
         "reference":      data["reference"],
         "status":         "pending",
@@ -392,6 +435,7 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
         narration=pay.get("narration", ""),
         school_address=school.get("address", ""),
         school_phone=school.get("phone", ""),
+        verify_url=f"{settings.PAYMENT_PAGE_URL}/pay/{token}",
     )
 
     receipt_no = pay.get("receipt_number") or "receipt"

@@ -4,6 +4,7 @@ import { MessageSquare, AlertCircle, Send, ChevronLeft, ChevronRight } from 'luc
 import { PageHeader, Button, Select, EmptyState, Spinner, Modal } from '../components/ui'
 import api, { formatNaira } from '../lib/api'
 import toast from 'react-hot-toast'
+import SmsBalanceWidget from '../components/SmsBalanceWidget'
 
 const PAGE_SIZE = 15
 
@@ -78,12 +79,15 @@ export default function Debtors() {
         title="Debtors Report"
         subtitle="Students with outstanding fee balances"
         action={
-          debtors.length > 0 && (
-            <Button onClick={() => setShowBlastModal(true)}>
-              <Send size={15} /> SMS Blast ({debtors.length})
-            </Button>
-          )
-        }
+  debtors.length > 0 && (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <SmsBalanceWidget compact />
+      <Button onClick={() => setShowBlastModal(true)}>
+        <Send size={15} /> SMS Blast ({debtors.length})
+      </Button>
+    </div>
+  )
+}
       />
 
       {/* Filters */}
