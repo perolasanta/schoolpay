@@ -1,6 +1,7 @@
 // src/lib/auth.jsx
 import { createContext, useContext, useState, useEffect } from 'react'
 import api from './api'
+import { setSentryAdminContext, clearSentryContext } from './sentry'
 
 const AuthContext = createContext(null)
 const normalizeRole = (role) => {
@@ -28,6 +29,7 @@ export function AuthProvider({ children }) {
         }
         setAdmin(migrated)
         localStorage.setItem('sp_admin_user', JSON.stringify(migrated))
+        setSentryAdminContext(migrated.email, migrated.role)
       } catch {
         localStorage.removeItem('sp_admin_user')
       }
@@ -48,6 +50,7 @@ export function AuthProvider({ children }) {
     if (refresh_token) localStorage.setItem('sp_admin_refresh_token', refresh_token)
     localStorage.setItem('sp_admin_user', JSON.stringify(userData))
     setAdmin(userData)
+    setSentryAdminContext(userData.email, userData.role)
     return userData
   }
 
@@ -56,6 +59,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('sp_admin_refresh_token')
     localStorage.removeItem('sp_admin_user')
     setAdmin(null)
+    clearSentryContext()
   }
 
   return (

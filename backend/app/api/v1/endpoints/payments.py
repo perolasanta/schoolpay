@@ -37,6 +37,7 @@ from fastapi.responses import StreamingResponse
 from app.core.config import settings
 from app.core.database import SchoolDB, supabase_admin, make_query_client
 from app.core.security import CurrentUser, get_active_user, require_roles
+from app.core.sentry import capture_payment_error
 from app.schemas.payments import (
     InitializePaymentRequest, InitializePaymentResponse,
     CashPaymentRequest, BankTransferRequest,
@@ -70,114 +71,128 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
     No JWT — the payment_token is the credential (from the SMS link).
     Uses supabase_admin because there is no user session.
     """
-    ttl_seconds = settings.IDEMPOTENCY_TTL_SECONDS
+    school_id: str | None = None
+    invoice_id: str | None = str(body.invoice_id)
+    payment_id: str | None = None
+    try:
+        ttl_seconds = settings.IDEMPOTENCY_TTL_SECONDS
 
-    # Shared store-backed idempotency (works across gunicorn workers in one app instance).
-    idem_key = request.headers.get("x-idempotency-key") or f"{body.invoice_id}:{body.payment_token}:{body.email.strip().lower()}"
-    replay = get_init_replay(idem_key, ttl_seconds=ttl_seconds)
-    if replay:
-        return APIResponse(
-            data=InitializePaymentResponse(
-                authorization_url=replay["authorization_url"],
-                access_code=replay["access_code"],
-                reference=replay["reference"],
-            ),
-            message="Idempotent replay",
+        # Shared store-backed idempotency (works across gunicorn workers in one app instance).
+        idem_key = request.headers.get("x-idempotency-key") or f"{body.invoice_id}:{body.payment_token}:{body.email.strip().lower()}"
+        replay = get_init_replay(idem_key, ttl_seconds=ttl_seconds)
+        if replay:
+            return APIResponse(
+                data=InitializePaymentResponse(
+                    authorization_url=replay["authorization_url"],
+                    access_code=replay["access_code"],
+                    reference=replay["reference"],
+                ),
+                message="Idempotent replay",
+            )
+
+        invoice = (
+            supabase_admin.table("invoices")
+            .select("id, school_id, student_id, total_amount, amount_paid, status, currency")
+            .eq("payment_token", str(body.payment_token))
+            .limit(1)
+            .execute()
+        )
+        if not invoice.data:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+
+        inv = invoice.data[0]
+        school_id = str(inv["school_id"])
+        if inv["status"] == "paid":
+            raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
+
+        balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
+        charge  = build_paystack_charge(float(balance))
+
+        # Fetch the school's Paystack subaccount for split payment routing.
+        # Every kobo goes to the school's account; your platform fee is
+        # automatically split by Paystack based on PAYSTACK_PLATFORM_FEE_PERCENT.
+        subaccount_result = (
+            make_query_client().table("school_bank_accounts")
+            .select("paystack_subaccount_code, is_verified")
+            .eq("school_id", inv["school_id"])
+            .limit(1)
+            .execute()
+        )
+        
+
+        subaccount_code: str | None = None
+        if subaccount_result.data and subaccount_result.data[0].get("is_verified"):
+            subaccount_code = subaccount_result.data[0].get("paystack_subaccount_code")
+
+        # Build Paystack payload — subaccount is optional (graceful if not set up yet)
+        paystack_payload: dict = {
+            "email":    body.email,
+            "amount":   charge["paystack_kobo"],  # kobo — includes convenience fee
+            "currency": inv.get("currency", "NGN"),
+            "metadata": {
+                "invoice_id":    str(body.invoice_id),
+                "school_id":     inv["school_id"],
+                "student_id":    inv["student_id"],
+                "payment_token": str(body.payment_token),
+            },
+            "callback_url": f"{settings.FRONTEND_URL}/payment/callback",
+        }
+        if subaccount_code:
+            paystack_payload["subaccount"] = subaccount_code
+            # "subaccount" bearer = school pays Paystack's transaction fee.
+            # Your platform fee % is automatically split to your account.
+            paystack_payload["bearer"] = "subaccount"
+
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(
+                f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
+                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+                json=paystack_payload,
+            )
+
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail="Could not create payment. Try again.")
+
+        data = resp.json()["data"]
+
+        # Record a pending payment row so the webhook can find it by reference
+        supabase_admin.table("payments").insert({
+            "school_id":      inv["school_id"],
+            "invoice_id":     str(body.invoice_id),
+            "student_id":     inv["student_id"],
+            "amount":         float(balance),
+            "convenience_fee":    charge["convenience_fee"],   
+            "total_charged":      charge["total_charged"],     
+            "paystack_deduction": charge["paystack_deduction"],
+            "payment_method": "paystack",
+            "reference":      data["reference"],
+            "status":         "pending",
+            "currency":       inv.get("currency", "NGN"),
+        }).execute()
+
+        remember_init_replay(
+            idem_key,
+            {
+                "authorization_url": data["authorization_url"],
+                "access_code": data["access_code"],
+                "reference": data["reference"],
+            },
         )
 
-    invoice = (
-        supabase_admin.table("invoices")
-        .select("id, school_id, student_id, total_amount, amount_paid, status, currency")
-        .eq("payment_token", str(body.payment_token))
-        .limit(1)
-        .execute()
-    )
-    if not invoice.data:
-        raise HTTPException(status_code=404, detail="Invoice not found")
-
-    inv = invoice.data[0]
-    if inv["status"] == "paid":
-        raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
-
-    balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
-    charge  = build_paystack_charge(float(balance))
-
-    # Fetch the school's Paystack subaccount for split payment routing.
-    # Every kobo goes to the school's account; your platform fee is
-    # automatically split by Paystack based on PAYSTACK_PLATFORM_FEE_PERCENT.
-    subaccount_result = (
-        make_query_client().table("school_bank_accounts")
-        .select("paystack_subaccount_code, is_verified")
-        .eq("school_id", inv["school_id"])
-        .limit(1)
-        .execute()
-    )
-    
-
-    subaccount_code: str | None = None
-    if subaccount_result.data and subaccount_result.data[0].get("is_verified"):
-        subaccount_code = subaccount_result.data[0].get("paystack_subaccount_code")
-
-    # Build Paystack payload — subaccount is optional (graceful if not set up yet)
-    paystack_payload: dict = {
-        "email":    body.email,
-        "amount":   charge["paystack_kobo"],  # kobo — includes convenience fee
-        "currency": inv.get("currency", "NGN"),
-        "metadata": {
-            "invoice_id":    str(body.invoice_id),
-            "school_id":     inv["school_id"],
-            "student_id":    inv["student_id"],
-            "payment_token": str(body.payment_token),
-        },
-        "callback_url": f"{settings.FRONTEND_URL}/payment/callback",
-    }
-    if subaccount_code:
-        paystack_payload["subaccount"] = subaccount_code
-        # "subaccount" bearer = school pays Paystack's transaction fee.
-        # Your platform fee % is automatically split to your account.
-        paystack_payload["bearer"] = "subaccount"
-
-    async with httpx.AsyncClient() as client:
-        resp = await client.post(
-            f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
-            json=paystack_payload,
+        return APIResponse(data=InitializePaymentResponse(
+            authorization_url=data["authorization_url"],
+            access_code=data["access_code"],
+            reference=data["reference"],
+        ))
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="paystack_initialize",
+            school_id=school_id or "unknown",
+            invoice_id=invoice_id,
+            payment_id=payment_id,
         )
-
-    if resp.status_code != 200:
-        raise HTTPException(status_code=502, detail="Could not create payment. Try again.")
-
-    data = resp.json()["data"]
-
-    # Record a pending payment row so the webhook can find it by reference
-    supabase_admin.table("payments").insert({
-        "school_id":      inv["school_id"],
-        "invoice_id":     str(body.invoice_id),
-        "student_id":     inv["student_id"],
-        "amount":         float(balance),
-        "convenience_fee":    charge["convenience_fee"],   
-        "total_charged":      charge["total_charged"],     
-        "paystack_deduction": charge["paystack_deduction"],
-        "payment_method": "paystack",
-        "reference":      data["reference"],
-        "status":         "pending",
-        "currency":       inv.get("currency", "NGN"),
-    }).execute()
-
-    remember_init_replay(
-        idem_key,
-        {
-            "authorization_url": data["authorization_url"],
-            "access_code": data["access_code"],
-            "reference": data["reference"],
-        },
-    )
-
-    return APIResponse(data=InitializePaymentResponse(
-        authorization_url=data["authorization_url"],
-        access_code=data["access_code"],
-        reference=data["reference"],
-    ))
+        raise
 
 
 # ═══════════════════════════════════════════════════════════
@@ -194,92 +209,108 @@ async def paystack_webhook(request: Request):
       2. We still verify school ownership via the stored payment record
       3. The HMAC check ensures only Paystack can trigger this
     """
-    body_bytes = await request.body()
+    school_id: str | None = None
+    invoice_id: str | None = None
+    payment_id: str | None = None
+    try:
+        body_bytes = await request.body()
 
-    # Verify HMAC — reject immediately if wrong
-    expected = hmac.new(
-        settings.PAYSTACK_WEBHOOK_SECRET.encode(),
-        body_bytes,
-        hashlib.sha512,
-    ).hexdigest()
-    received = request.headers.get("x-paystack-signature", "")
+        # Verify HMAC — reject immediately if wrong
+        expected = hmac.new(
+            settings.PAYSTACK_WEBHOOK_SECRET.encode(),
+            body_bytes,
+            hashlib.sha512,
+        ).hexdigest()
+        received = request.headers.get("x-paystack-signature", "")
 
-    if not hmac.compare_digest(expected, received):
-        raise HTTPException(status_code=400, detail="Invalid signature")
+        if not hmac.compare_digest(expected, received):
+            raise HTTPException(status_code=400, detail="Invalid signature")
 
-    event = json.loads(body_bytes)
-    if event.get("event") != "charge.success":
-        return {"status": "ignored"}
+        event = json.loads(body_bytes)
+        if event.get("event") != "charge.success":
+            return {"status": "ignored"}
 
-    data      = event["data"]
-    if data.get("status") != "success":  
-        return {"status": "ignored"}
-    reference = data.get("reference")
-    event_id = str(data.get("id") or reference or "")
-    metadata  = data.get("metadata") or {}
-    invoice_id = metadata.get("invoice_id")
-    payment_token = metadata.get("payment_token")
+        data      = event["data"]
+        if data.get("status") != "success":  
+            return {"status": "ignored"}
+        reference = data.get("reference")
+        event_id = str(data.get("id") or reference or "")
+        metadata  = data.get("metadata") or {}
+        invoice_id = metadata.get("invoice_id")
+        payment_token = metadata.get("payment_token")
+        school_id = metadata.get("school_id")
 
 
-    if not reference or not invoice_id:
-        return {"status": "missing_data"}
+        if not reference or not invoice_id:
+            return {"status": "missing_data"}
 
-    ttl_seconds = settings.IDEMPOTENCY_TTL_SECONDS
+        ttl_seconds = settings.IDEMPOTENCY_TTL_SECONDS
 
-    # Shared store-backed replay protection across gunicorn workers.
-    if event_id and mark_webhook_event_seen(event_id, ttl_seconds=ttl_seconds):
-        return {"status": "duplicate_event"}
+        # Shared store-backed replay protection across gunicorn workers.
+        if event_id and mark_webhook_event_seen(event_id, ttl_seconds=ttl_seconds):
+            return {"status": "duplicate_event"}
 
-    # Find the pending payment we created during initialize
-    payment = (
-        supabase_admin.table("payments")
-        .select("id, school_id, student_id, amount")
-        .eq("reference", reference)
-        .eq("status", "pending")
-        .limit(1)
-        .execute()
-    )
-    if not payment.data:
-        return {"status": "already_processed"}
-
-    pay = payment.data[0]
-    receipt_number = generate_receipt_number()
-    
-    # Paystack returns amount in kobo — convert to naira
-    actual_amount = Decimal(str(data.get("amount", 0))) / 100
-
-    updated = supabase_admin.table("payments").update({
-        "status":         "success",
-        "approval_status": "approved",
-        "receipt_number": receipt_number,
-        # Keep original invoice portion in amount; store charged total separately
-        "amount":        float(pay["amount"]),
-        "total_charged": float(actual_amount),
-        "payment_date":   datetime.now(timezone.utc).isoformat(),
-    }).eq("id", pay["id"]).eq("status", "pending").execute()
-    if not updated.data:
-        return {"status": "already_processed"}
-    # DB trigger auto-updates invoice status
-
-    await log_activity(
-        school_id=pay["school_id"],
-        action="payment.paystack_confirmed",
-        entity_type="payment", entity_id=pay["id"],
-        metadata={"reference": reference, "amount": pay["amount"]},
-    )
-    # Do not block webhook acknowledgement on provider availability.
-    asyncio.create_task(
-        send_payment_success_notifications(
-            payment_id=pay["id"],
-            school_id=pay["school_id"],
-            student_id=pay["student_id"],
-            amount=float(actual_amount),
-            receipt_number=receipt_number,
-            payment_method="paystack",
-            payment_token=payment_token,
+        # Find the pending payment we created during initialize
+        payment = (
+            supabase_admin.table("payments")
+            .select("id, school_id, student_id, amount")
+            .eq("reference", reference)
+            .eq("status", "pending")
+            .limit(1)
+            .execute()
         )
-    )
-    return {"status": "processed"}
+        if not payment.data:
+            return {"status": "already_processed"}
+
+        pay = payment.data[0]
+        payment_id = str(pay.get("id") or "") or None
+        school_id = str(pay.get("school_id") or school_id or "unknown")
+        receipt_number = generate_receipt_number()
+        
+        # Paystack returns amount in kobo — convert to naira
+        actual_amount = Decimal(str(data.get("amount", 0))) / 100
+
+        updated = supabase_admin.table("payments").update({
+            "status":         "success",
+            "approval_status": "approved",
+            "receipt_number": receipt_number,
+            # Keep original invoice portion in amount; store charged total separately
+            "amount":        float(pay["amount"]),
+            "total_charged": float(actual_amount),
+            "payment_date":   datetime.now(timezone.utc).isoformat(),
+        }).eq("id", pay["id"]).eq("status", "pending").execute()
+        if not updated.data:
+            return {"status": "already_processed"}
+        # DB trigger auto-updates invoice status
+
+        await log_activity(
+            school_id=pay["school_id"],
+            action="payment.paystack_confirmed",
+            entity_type="payment", entity_id=pay["id"],
+            metadata={"reference": reference, "amount": pay["amount"]},
+        )
+        # Do not block webhook acknowledgement on provider availability.
+        asyncio.create_task(
+            send_payment_success_notifications(
+                payment_id=pay["id"],
+                school_id=pay["school_id"],
+                student_id=pay["student_id"],
+                amount=float(actual_amount),
+                receipt_number=receipt_number,
+                payment_method="paystack",
+                payment_token=payment_token,
+            )
+        )
+        return {"status": "processed"}
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="paystack_webhook",
+            school_id=school_id or "unknown",
+            invoice_id=str(invoice_id) if invoice_id else None,
+            payment_id=payment_id,
+        )
+        raise
 
 
 # ═══════════════════════════════════════════════════════════
@@ -292,31 +323,40 @@ async def record_bank_transfer(
     user: CurrentUser = Depends(get_active_user),
 ):
     """Record a bank transfer — stays pending until bursar approves."""
-    db = SchoolDB(str(user.school_id))
-    invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id")
+    try:
+        db = SchoolDB(str(user.school_id))
+        invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id")
 
-    row = db.insert("payments", {
-        "invoice_id":       str(body.invoice_id),
-        "student_id":       invoice["student_id"],
-        "amount":           float(body.amount),
-        "payment_method":   "bank_transfer",
-        "reference":        body.reference,
-        "narration":        body.narration,
-        "payment_date":     body.payment_date.isoformat() if body.payment_date else datetime.now(timezone.utc).isoformat(),
-        "branch":           body.branch,
-        "late_fee_amount":  float(body.late_fee_amount),
-        "status":           "pending",
-        "approval_status":  "pending_approval",
-        "currency":         "NGN",
-        "recorded_by":      str(user.user_id),
-    })
+        row = db.insert("payments", {
+            "invoice_id":       str(body.invoice_id),
+            "student_id":       invoice["student_id"],
+            "amount":           float(body.amount),
+            "payment_method":   "bank_transfer",
+            "reference":        body.reference,
+            "narration":        body.narration,
+            "payment_date":     body.payment_date.isoformat() if body.payment_date else datetime.now(timezone.utc).isoformat(),
+            "branch":           body.branch,
+            "late_fee_amount":  float(body.late_fee_amount),
+            "status":           "pending",
+            "approval_status":  "pending_approval",
+            "currency":         "NGN",
+            "recorded_by":      str(user.user_id),
+        })
 
-    await log_activity(
-        school_id=str(user.school_id), user_id=str(user.user_id),
-        action="payment.transfer_submitted", entity_type="payment", entity_id=row["id"],
-        metadata={"amount": float(body.amount), "reference": body.reference},
-    )
-    return APIResponse(data=row, message="Transfer recorded. Awaiting bursar approval.")
+        await log_activity(
+            school_id=str(user.school_id), user_id=str(user.user_id),
+            action="payment.transfer_submitted", entity_type="payment", entity_id=row["id"],
+            metadata={"amount": float(body.amount), "reference": body.reference},
+        )
+        return APIResponse(data=row, message="Transfer recorded. Awaiting bursar approval.")
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="bank_transfer_record",
+            school_id=str(user.school_id),
+            invoice_id=str(body.invoice_id),
+        )
+        raise
 
 
 @router.post("/transfer/approve", response_model=APIResponse[PaymentResponse])
@@ -326,79 +366,88 @@ async def approve_bank_transfer(
     user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
 ):
     """Bursar approves or rejects a pending bank transfer."""
-    db = SchoolDB(str(user.school_id))
+    try:
+        db = SchoolDB(str(user.school_id))
 
-    # Verify the payment exists and belongs to this school
-    payment = (
-        db.select("payments", "*")
-        .eq("id", str(body.payment_id))
-        .eq("approval_status", "pending_approval")
-        .limit(1)
-        .execute()
-    )
-    if not payment.data:
-        raise HTTPException(status_code=404, detail="Payment not found or already processed")
-
-    pay = payment.data[0]
-    
-
-    # Fetch payment_token from the invoice for the SMS receipt link
-    invoice_row = (
-        db.select("invoices", "payment_token")
-        .eq("id", pay["invoice_id"])
-        .limit(1)
-        .execute()
-    )
-    payment_token = invoice_row.data[0]["payment_token"] if invoice_row.data else None
-    now = datetime.now(timezone.utc).isoformat()
-
-    if body.action == "approved":
-        receipt_number = generate_receipt_number()
-        db.update("payments", {
-            "status":         "success",
-            "approval_status": "approved",
-            "receipt_number": receipt_number,
-            "approved_by":    str(user.user_id),
-            "approved_at":    now,
-        }, record_id=str(body.payment_id))
-
-        await log_activity(
-            school_id=str(user.school_id), user_id=str(user.user_id),
-            action="payment.transfer_approved", entity_type="payment",
-            entity_id=str(body.payment_id),
-            metadata={"amount": pay["amount"], "notes": body.notes},
+        # Verify the payment exists and belongs to this school
+        payment = (
+            db.select("payments", "*")
+            .eq("id", str(body.payment_id))
+            .eq("approval_status", "pending_approval")
+            .limit(1)
+            .execute()
         )
-        background_tasks.add_task(
-            send_payment_success_notifications,
-            payment_id=str(body.payment_id),
+        if not payment.data:
+            raise HTTPException(status_code=404, detail="Payment not found or already processed")
+
+        pay = payment.data[0]
+        
+
+        # Fetch payment_token from the invoice for the SMS receipt link
+        invoice_row = (
+            db.select("invoices", "payment_token")
+            .eq("id", pay["invoice_id"])
+            .limit(1)
+            .execute()
+        )
+        payment_token = invoice_row.data[0]["payment_token"] if invoice_row.data else None
+        now = datetime.now(timezone.utc).isoformat()
+
+        if body.action == "approved":
+            receipt_number = generate_receipt_number()
+            db.update("payments", {
+                "status":         "success",
+                "approval_status": "approved",
+                "receipt_number": receipt_number,
+                "approved_by":    str(user.user_id),
+                "approved_at":    now,
+            }, record_id=str(body.payment_id))
+
+            await log_activity(
+                school_id=str(user.school_id), user_id=str(user.user_id),
+                action="payment.transfer_approved", entity_type="payment",
+                entity_id=str(body.payment_id),
+                metadata={"amount": pay["amount"], "notes": body.notes},
+            )
+            background_tasks.add_task(
+                send_payment_success_notifications,
+                payment_id=str(body.payment_id),
+                school_id=str(user.school_id),
+                student_id=pay["student_id"],
+                amount=pay["amount"],
+                receipt_number=receipt_number,
+                payment_method="bank_transfer",
+                payment_token=payment_token,
+            )
+            message = "Transfer approved. SMS sent to parent."
+
+        else:
+            db.update("payments", {
+                "status":         "failed",
+                "approval_status": "rejected",
+                "void_reason":    body.notes,
+                "approved_by":    str(user.user_id),
+                "approved_at":    now,
+            }, record_id=str(body.payment_id))
+
+            await log_activity(
+                school_id=str(user.school_id), user_id=str(user.user_id),
+                action="payment.transfer_rejected", entity_type="payment",
+                entity_id=str(body.payment_id),
+                metadata={"reason": body.notes},
+            )
+            message = "Transfer rejected."
+
+        updated = db.select("payments", "*").eq("id", str(body.payment_id)).limit(1).execute()
+        return APIResponse(data=updated.data[0], message=message)
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="bank_transfer_approve",
             school_id=str(user.school_id),
-            student_id=pay["student_id"],
-            amount=pay["amount"],
-            receipt_number=receipt_number,
-            payment_method="bank_transfer",
-            payment_token=payment_token,
+            payment_id=str(body.payment_id),
         )
-        message = "Transfer approved. SMS sent to parent."
-
-    else:
-        db.update("payments", {
-            "status":         "failed",
-            "approval_status": "rejected",
-            "void_reason":    body.notes,
-            "approved_by":    str(user.user_id),
-            "approved_at":    now,
-        }, record_id=str(body.payment_id))
-
-        await log_activity(
-            school_id=str(user.school_id), user_id=str(user.user_id),
-            action="payment.transfer_rejected", entity_type="payment",
-            entity_id=str(body.payment_id),
-            metadata={"reason": body.notes},
-        )
-        message = "Transfer rejected."
-
-    updated = db.select("payments", "*").eq("id", str(body.payment_id)).limit(1).execute()
-    return APIResponse(data=updated.data[0], message=message)
+        raise
 
 
 @router.get("/transfer/pending", response_model=APIResponse[List[PendingTransferItem]])
@@ -445,47 +494,56 @@ async def record_cash_payment(
     user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
 ):
     """Bursar records cash at the counter. Immediate success — no approval needed."""
-    db = SchoolDB(str(user.school_id))
-    invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id, payment_token")
-    payment_token = invoice.get("payment_token")
-    receipt_number = generate_receipt_number()
+    try:
+        db = SchoolDB(str(user.school_id))
+        invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id, payment_token")
+        payment_token = invoice.get("payment_token")
+        receipt_number = generate_receipt_number()
 
-    row = db.insert("payments", {
-        "invoice_id":        str(body.invoice_id),
-        "student_id":        invoice["student_id"],
-        "amount":            float(body.amount),
-        "payment_method":    "cash",
-        "receipt_number":    receipt_number,
-        "narration":         body.narration,
-        "payment_date":      body.payment_date.isoformat() if body.payment_date else datetime.now(timezone.utc).isoformat(),
-        "branch":            body.branch,
-        "collection_point":  body.collection_point,
-        "late_fee_amount":   float(body.late_fee_amount),
-        "status":            "success",
-        "approval_status":   "approved",
-        "currency":          "NGN",
-        "recorded_by":       str(user.user_id),
-    })
+        row = db.insert("payments", {
+            "invoice_id":        str(body.invoice_id),
+            "student_id":        invoice["student_id"],
+            "amount":            float(body.amount),
+            "payment_method":    "cash",
+            "receipt_number":    receipt_number,
+            "narration":         body.narration,
+            "payment_date":      body.payment_date.isoformat() if body.payment_date else datetime.now(timezone.utc).isoformat(),
+            "branch":            body.branch,
+            "collection_point":  body.collection_point,
+            "late_fee_amount":   float(body.late_fee_amount),
+            "status":            "success",
+            "approval_status":   "approved",
+            "currency":          "NGN",
+            "recorded_by":       str(user.user_id),
+        })
 
-    await log_activity(
-        school_id=str(user.school_id), user_id=str(user.user_id),
-        action="payment.cash_recorded", entity_type="payment", entity_id=row["id"],
-        metadata={"amount": float(body.amount), "receipt": receipt_number},
-    )
-    background_tasks.add_task(
-        send_payment_success_notifications,
-        payment_id=row["id"],
-        school_id=str(user.school_id),
-        student_id=invoice["student_id"],
-        amount=float(body.amount),
-        receipt_number=receipt_number,
-        payment_method="cash",
-        payment_token=payment_token,
-    )
-    return APIResponse(
-        data=row,
-        message=f"Cash payment of ₦{body.amount:,.2f} recorded. Receipt: {receipt_number}",
-    )
+        await log_activity(
+            school_id=str(user.school_id), user_id=str(user.user_id),
+            action="payment.cash_recorded", entity_type="payment", entity_id=row["id"],
+            metadata={"amount": float(body.amount), "receipt": receipt_number},
+        )
+        background_tasks.add_task(
+            send_payment_success_notifications,
+            payment_id=row["id"],
+            school_id=str(user.school_id),
+            student_id=invoice["student_id"],
+            amount=float(body.amount),
+            receipt_number=receipt_number,
+            payment_method="cash",
+            payment_token=payment_token,
+        )
+        return APIResponse(
+            data=row,
+            message=f"Cash payment of ₦{body.amount:,.2f} recorded. Receipt: {receipt_number}",
+        )
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="cash_payment",
+            school_id=str(user.school_id),
+            invoice_id=str(body.invoice_id),
+        )
+        raise
 
 
 # ═══════════════════════════════════════════════════════════
@@ -498,32 +556,41 @@ async def void_payment(
     user: CurrentUser = Depends(require_roles("school_admin")),
 ):
     """Mark a payment as voided. NEVER deletes. DB trigger recalculates invoice."""
-    db = SchoolDB(str(user.school_id))
+    try:
+        db = SchoolDB(str(user.school_id))
 
-    payment = (
-        db.select("payments", "id, amount")
-        .eq("id", str(body.payment_id))
-        .eq("is_voided", False)
-        .limit(1)
-        .execute()
-    )
-    if not payment.data:
-        raise HTTPException(status_code=404, detail="Payment not found or already voided")
+        payment = (
+            db.select("payments", "id, amount")
+            .eq("id", str(body.payment_id))
+            .eq("is_voided", False)
+            .limit(1)
+            .execute()
+        )
+        if not payment.data:
+            raise HTTPException(status_code=404, detail="Payment not found or already voided")
 
-    db.update("payments", {
-        "is_voided":    True,
-        "void_reason":  body.reason,
-        "voided_by":    str(user.user_id),
-        "voided_at":    datetime.now(timezone.utc).isoformat(),
-    }, record_id=str(body.payment_id))
+        db.update("payments", {
+            "is_voided":    True,
+            "void_reason":  body.reason,
+            "voided_by":    str(user.user_id),
+            "voided_at":    datetime.now(timezone.utc).isoformat(),
+        }, record_id=str(body.payment_id))
 
-    await log_activity(
-        school_id=str(user.school_id), user_id=str(user.user_id),
-        action="payment.voided", entity_type="payment", entity_id=str(body.payment_id),
-        metadata={"reason": body.reason, "original_amount": payment.data[0]["amount"]},
-    )
-    updated = db.select("payments", "*").eq("id", str(body.payment_id)).limit(1).execute()
-    return APIResponse(data=updated.data[0], message="Payment voided")
+        await log_activity(
+            school_id=str(user.school_id), user_id=str(user.user_id),
+            action="payment.voided", entity_type="payment", entity_id=str(body.payment_id),
+            metadata={"reason": body.reason, "original_amount": payment.data[0]["amount"]},
+        )
+        updated = db.select("payments", "*").eq("id", str(body.payment_id)).limit(1).execute()
+        return APIResponse(data=updated.data[0], message="Payment voided")
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="payment_void",
+            school_id=str(user.school_id),
+            payment_id=str(body.payment_id),
+        )
+        raise
 
 
 # ═══════════════════════════════════════════════════════════

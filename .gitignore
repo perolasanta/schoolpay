@@ -30,3 +30,45 @@ __pycache__/
 *.crt
 snipps.py
 todo
+deployment/
+# n8n — not in use yet, will enable later
+n8n/
+
+
+
+
+
+# Environment
+.env
+.env.*
+!.env.template
+
+# n8n — not in use yet, will enable later
+n8n/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+
+# Old deployment folder (replaced by proper structure)
+deployment/
+
+# Misc
+.DS_Store
+*.log
+0
+todo
+snipps.py
+fix_maybe_single.py
+test_bank_account.py

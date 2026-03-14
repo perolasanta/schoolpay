@@ -104,3 +104,9 @@ async def daily_collection(
         },
         message="Daily collection retrieved",
     )
+
+
+# In any router, temporarily
+@router.get("/sentry-test")
+async def sentry_test():
+    raise ValueError("Sentry is working from local development")

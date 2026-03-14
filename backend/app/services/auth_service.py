@@ -142,6 +142,7 @@ async def login_user(request: LoginRequest) -> TokenResponse:
         role=user["role"],
         email=user["email"],
         full_name=user["full_name"],
+        school_name=school.get("name", ""),
         is_platform_admin=False,
     )
 
@@ -245,6 +246,7 @@ async def refresh_access_token(refresh_token_str: str) -> TokenResponse:
         role=user["role"],
         email=user["email"],
         full_name=user["full_name"],
+        school_name=school.get("name", ""),
     )
 
     return TokenResponse(

@@ -17,10 +17,13 @@ from typing import Optional, List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import openpyxl
 import io
+import httpx
 
+from app.core.config import settings
 from app.core.database import SchoolDB, make_query_client, supabase_admin
 from app.core.security import TokenData, get_current_user, CurrentUser, require_roles, get_active_user
 from app.schemas.students import (
@@ -507,6 +510,37 @@ async def enroll_student(
 
 
 # ── Bulk Import from Excel ────────────────────────────────────
+@router.get("/bulk-import/template")
+async def download_bulk_import_template(
+):
+    """
+    Streams the public Supabase Storage template for bulk student import.
+    """
+    if not settings.STUDENT_IMPORT_TEMPLATE_URL:
+        raise HTTPException(status_code=500, detail="Import template URL is not configured.")
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(settings.STUDENT_IMPORT_TEMPLATE_URL)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail="Could not fetch import template.")
+        filename = "SchoolPay_Student_Import_Template.xlsx"
+        headers = {
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        }
+        return StreamingResponse(
+            iter([resp.content]),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers=headers,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Template download failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Could not fetch import template.")
+
+
 @router.post("/bulk-import", status_code=201)
 async def bulk_import_students(
     file: UploadFile = File(...),

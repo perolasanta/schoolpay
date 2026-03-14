@@ -39,6 +39,7 @@ from app.core.config import settings
 from app.core.database import supabase_admin, make_query_client
 from app.core.security import require_platform_admin, CurrentUser, create_access_token, create_refresh_token, TokenData
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
+from app.services.notification_service import _termii_api_url
 
 router = APIRouter(prefix="/platform", tags=["Platform Admin"])
 
@@ -321,7 +322,7 @@ async def get_platform_sms_balance(
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             resp = await client.get(
-                f"{settings.TERMII_BASE_URL}/get-balance",
+                _termii_api_url("/get-balance"),
                 params={"api_key": settings.TERMII_API_KEY},
             )
             data = resp.json()

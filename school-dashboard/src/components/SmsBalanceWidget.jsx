@@ -14,6 +14,7 @@ import api from '../lib/api'
 
 export default function SmsBalanceWidget({ compact = false }) {
   const [balance,    setBalance]    = useState(null)
+  const [source,     setSource]     = useState(null)
   const [loading,    setLoading]    = useState(true)
   const [error,      setError]      = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -25,8 +26,10 @@ export default function SmsBalanceWidget({ compact = false }) {
     try {
       const res = await api.get('/sms/balance')
       setBalance(res.data.data?.balance ?? null)
+      setSource(res.data.data?.source ?? null)
     } catch {
       setError(true)
+      setSource(null)
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -40,6 +43,7 @@ export default function SmsBalanceWidget({ compact = false }) {
   const statusColor = error || isCritical ? 'var(--danger)'
                     : isLow               ? 'var(--warning)'
                     :                       'var(--success)'
+  const usingPlatform = source === 'platform'
 
   // ── Compact pill — Debtors page toolbar ───────────────────
   if (compact) {
@@ -66,6 +70,7 @@ export default function SmsBalanceWidget({ compact = false }) {
               ₦{Number(balance).toLocaleString('en-NG', { minimumFractionDigits: 0 })}
             </span>
             {isLow && <span style={{ color: 'var(--warning)', fontSize: 11 }}>· Low</span>}
+            {usingPlatform && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>· Platform wallet</span>}
             <a
               href="https://app.termii.com" target="_blank" rel="noopener noreferrer"
               style={{ color: 'var(--gold-400)', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 4, textDecoration: 'none', fontSize: 11 }}
@@ -124,6 +129,7 @@ export default function SmsBalanceWidget({ compact = false }) {
             {isCritical ? '⚠ Critical — top up now or SMS will fail'
              : isLow    ? 'Balance low — consider topping up'
              :            'Balance OK'}
+            {usingPlatform && <span style={{ color: 'var(--text-muted)' }}> · Platform wallet</span>}
           </div>
           <a
             href="https://app.termii.com" target="_blank" rel="noopener noreferrer"

@@ -27,6 +27,11 @@ from app.api.v1.router import api_router
 import asyncio
 from app.services.notification_service import overdue_scheduler_loop, get_http_client
 from app.services.subscription_service import subscription_scheduler_loop
+from app.core.sentry import init_sentry
+from sentry_sdk.integrations.asgi import SentryAsgiMiddleware
+
+
+init_sentry()
 
 # Configure logging
 logging.basicConfig(
@@ -104,6 +109,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(SentryAsgiMiddleware)
+
 
 
 # ── Request timing middleware ────────────────────────────────

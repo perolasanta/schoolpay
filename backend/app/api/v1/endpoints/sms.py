@@ -14,7 +14,11 @@ from pydantic import BaseModel
 
 from app.core.security import CurrentUser, require_roles
 from app.core.database import SchoolDB, supabase_admin
-from app.services.notification_service import trigger_fee_reminder_blast
+from app.services.notification_service import (
+    trigger_fee_reminder_blast,
+    _resolve_termii_credentials,
+    _termii_api_url,
+)
 from app.services.activity_service import log_activity
 from app.schemas.common import APIResponse
 import httpx
@@ -53,38 +57,35 @@ async def get_sms_balance(
 ):
     """
     Returns the school's Termii wallet balance.
-    Uses the school's own API key if configured, else platform key.
+    Uses the school's own API key if configured, else platform fallback key.
     """
     school_id = str(user.school_id)
 
-    # Resolve credentials (same logic as notification_service.py)
-    api_key = settings.TERMII_API_KEY   # platform fallback
+    # Resolve credentials (shared logic with notification_service.py)
+    creds = _resolve_termii_credentials(school_id)
+    api_key = (creds.api_key or "").strip()
 
-    try:
-        result = (
-            supabase_admin.table("schools")
-            .select("termii_api_key")
-            .eq("id", school_id)
-            .limit(1)
-            .execute()
+    if not api_key:
+        return JSONResponse(
+            status_code=409,
+            content={"success": False, "message": "Termii API key not configured", "data": None},
         )
-        row = (result.data or [{}])[0]
-        if row.get("termii_api_key"):
-            api_key = row["termii_api_key"].strip()
-    except Exception:
-        pass  # fall back to platform key silently
 
     # Call Termii balance endpoint
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             resp = await client.get(
-                f"{settings.TERMII_BASE_URL}/get-balance",
+                _termii_api_url("/get-balance"),
                 params={"api_key": api_key},
             )
             data = resp.json()
             balance = float(data.get("balance", 0))
             return APIResponse(
-                data={"balance": balance, "currency": "NGN"},
+                data={
+                    "balance": balance,
+                    "currency": "NGN",
+                    "source": "school" if creds.is_school_key else "platform",
+                },
                 message="Balance fetched successfully",
             )
     except Exception as exc:

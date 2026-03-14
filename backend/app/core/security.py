@@ -34,6 +34,7 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 from app.core.database import supabase_admin
+from app.core.sentry import set_sentry_school_context
 
 # FastAPI's built-in bearer token extractor
 # Reads: Authorization: Bearer <token>
@@ -48,6 +49,7 @@ class TokenData(BaseModel):
     role: str                   # school_admin | bursar | staff
     email: str
     full_name: str
+    school_name: Optional[str] = None
     is_platform_admin: bool = False
 
 
@@ -64,6 +66,7 @@ class CurrentUser(BaseModel):
     role: str
     email: str
     full_name: str
+    school_name: str = ""
     is_platform_admin: bool = False
 
     @property
@@ -186,12 +189,18 @@ async def get_current_user(
     If the token is missing/invalid → 401 returned automatically.
     """
     token_data = verify_token(credentials.credentials)
+    set_sentry_school_context(
+        school_id=str(token_data.school_id),
+        school_name=token_data.school_name or "School",
+        user_role=token_data.role,
+    )
     return CurrentUser(
         user_id=UUID(token_data.user_id),
         school_id=UUID(token_data.school_id),
         role=token_data.role,
         email=token_data.email,
         full_name=token_data.full_name,
+        school_name=token_data.school_name or "",
         is_platform_admin=token_data.is_platform_admin,
     )
 

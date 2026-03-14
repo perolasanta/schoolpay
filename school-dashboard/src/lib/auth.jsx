@@ -4,6 +4,7 @@
 
 import { createContext, useContext, useState, useEffect } from 'react'
 import api from './api'
+import { setSentrySchoolContext, clearSentryContext } from './sentry'
 
 const AuthContext = createContext(null)
 
@@ -16,7 +17,9 @@ export function AuthProvider({ children }) {
     const stored = localStorage.getItem('sp_user')
     const token  = localStorage.getItem('sp_token')
     if (stored && token) {
-      setUser(JSON.parse(stored))
+      const parsed = JSON.parse(stored)
+      setUser(parsed)
+      setSentrySchoolContext(parsed.school_id, parsed.school_name, parsed.role)
     }
     setLoading(false)
   }, [])
@@ -29,6 +32,7 @@ export function AuthProvider({ children }) {
     if (refresh_token) localStorage.setItem('sp_refresh_token', refresh_token)
     localStorage.setItem('sp_user', JSON.stringify(userData))
     setUser(userData)
+    setSentrySchoolContext(userData.school_id, userData.school_name, userData.role)
     return userData
   }
 
@@ -37,6 +41,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('sp_refresh_token')
     localStorage.removeItem('sp_user')
     setUser(null)
+    clearSentryContext()
   }
 
   return (

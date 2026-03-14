@@ -262,7 +262,7 @@ export default function Schools() {
 
             <div style={rowStyle}>
               <div>
-                <label style={lStyle}>Subdomain * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(schoolpay.ng/pay/...)</span></label>
+                <label style={lStyle}>Subdomain * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(schoolpay.com.ng/pay/...)</span></label>
                 <input style={iStyle} value={form.subdomain} onChange={e => handleSubdomainChange(e.target.value)} placeholder="e.g. brightfuture" />
               </div>
               <div>
@@ -397,8 +397,8 @@ export default function Schools() {
             {form.name && form.subdomain && (
               <div style={{ background: 'rgba(212,168,67,0.05)', border: '1px solid rgba(212,168,67,0.15)', borderRadius: 'var(--radius-sm)', padding: '10px 14px', fontSize: 12, color: 'var(--text-muted)' }}>
                 <Building2 size={12} style={{ marginRight: 6, color: 'var(--gold-400)' }} />
-                Dashboard: <strong style={{ color: 'var(--text-primary)' }}>{form.subdomain}.schoolpay.ng</strong>
-                {' '}· Pay page: <strong style={{ color: 'var(--text-primary)' }}>pay.schoolpay.ng/pay/[token]</strong>
+                Dashboard: <strong style={{ color: 'var(--text-primary)' }}>{form.subdomain}.schoolpay.com.ng</strong>
+                {' '}· Pay page: <strong style={{ color: 'var(--text-primary)' }}>pay.schoolpay.com.ng/pay/[token]</strong>
               </div>
             )}
 

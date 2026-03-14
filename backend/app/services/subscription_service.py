@@ -342,5 +342,7 @@ async def subscription_scheduler_loop(stop_event: asyncio.Event) -> None:
                 "Subscription scheduler run complete: overdue=%s penalties=%s suspensions=%s",
                 overdue, penalties, suspended,
             )
+            logger.info("subscription_scheduler: cycle complete")
         except Exception as exc:
+            logger.error("subscription_scheduler: error — %s", exc)
             logger.error("Subscription scheduler run failed: %s", exc, exc_info=True)

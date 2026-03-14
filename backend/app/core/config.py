@@ -60,8 +60,9 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: List[str] = [
         "http://localhost:3000",            # React dev server
         "http://localhost:5173",            # Vite dev server
-        "https://app.schoolpay.ng",        # Production React dashboard
-        "https://admin.schoolpay.ng",      # Appsmith super admin
+        "https://app.schoolpay.com.ng",     # Production React dashboard
+        "https://admin.schoolpay.com.ng",   # Super admin
+        "https://pay.schoolpay.com.ng",     # Public payment page
     ]
 
     # ── Supabase ─────────────────────────────────────────────
@@ -96,7 +97,7 @@ class Settings(BaseSettings):
 
     # ── Termii (SMS + WhatsApp) ──────────────────────────────
     TERMII_API_KEY: str                     # From Termii dashboard
-    TERMII_BASE_URL: str = "https://api.ng.termii.com/api"
+    TERMII_BASE_URL: str = "https://v3.api.termii.com"
     TERMII_SENDER_ID: str = "SchoolPay"    # Must be registered with Termii
     TERMII_CHANNEL: str = "generic"        # generic | dnd | whatsapp
 
@@ -110,15 +111,19 @@ class Settings(BaseSettings):
     INTERNAL_SECRET_KEY: str    # Shared secret for n8n → FastAPI /internal/* endpoints
     
     # ── Platform Config ──────────────────────────────────────
-    PLATFORM_FEE_PER_STUDENT: float = 500.0    # ₦500 per student per term
+    PLATFORM_FEE_PER_STUDENT: float = 1000.0    # ₦1000 per student per term
     MINIMUM_BILLABLE_STUDENTS: int = 100        # minimum billing floor
     TRIAL_PERIOD_DAYS: int = 30
     GRACE_PERIOD_DAYS: int = 14                 # after subscription due date
 
     # ── Frontend URLs ────────────────────────────────────────
-    FRONTEND_URL: str = "https://app.schoolpay.ng"
-    PAYMENT_PAGE_URL: str = "https://pay.schoolpay.ng"
+    FRONTEND_URL: str = "https://app.schoolpay.com.ng"
+    PAYMENT_PAGE_URL: str = "https://pay.schoolpay.com.ng"
     # Parent payment links: {PAYMENT_PAGE_URL}/invoice/{token}
+
+    # ── Public Assets ────────────────────────────────────────
+    # Supabase Storage public URL for the bulk student import template.
+    STUDENT_IMPORT_TEMPLATE_URL: str = "https://rkzvvruzdifqssmmrclp.supabase.co/storage/v1/object/public/templates/SchoolPay_Student_Import_Template.xlsx"
 
     # ── File Storage ─────────────────────────────────────────
     MAX_FILE_SIZE_MB: int = 5               # Max upload size (bank transfer proof)
@@ -128,6 +133,13 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Africa/Lagos"
     OVERDUE_REMINDER_HOUR: int = 8      # ADD — 8 AM Lagos time
     OVERDUE_REMINDER_MINUTE: int = 0    # ADD
+
+    # ── Sentry (Error Tracking) ─────────────────────────────────
+    SENTRY_DSN: str = ""
+    SENTRY_ENVIRONMENT: str = "production"
+    SENTRY_TRACES_SAMPLE_RATE: float = 0.2
+    APP_VERSION: str = "1.0.0"
+
 
     @property
     def is_production(self) -> bool:

@@ -29,6 +29,7 @@ from pydantic import BaseModel, EmailStr
 
 from app.core.config import settings
 from app.core.database import supabase_admin, make_query_client
+from app.core.sentry import capture_payment_error
 from app.services.invoice_service import get_invoice_by_token
 from app.services.pricing_service import build_paystack_charge
 from app.utils.pdf_receipt import generate_receipt_pdf
@@ -121,106 +122,123 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
     IMPORTANT: Never mark the invoice paid here. ONLY the webhook does that.
     The frontend callback from Paystack is NOT trustworthy — anyone can fake it.
     """
-    # Get invoice (raises 404 if token invalid)
-    inv_result = (
-        supabase_admin.table("invoices")
-        .select(
-            "id, school_id, student_id, total_amount, amount_paid, "
-            "status, currency, payment_token"
+    school_id: str | None = None
+    invoice_id: str | None = None
+    payment_id: str | None = None
+    try:
+        # Get invoice (raises 404 if token invalid)
+        inv_result = (
+            supabase_admin.table("invoices")
+            .select(
+                "id, school_id, student_id, total_amount, amount_paid, "
+                "status, currency, payment_token"
+            )
+            .eq("payment_token", token)
+            .limit(1)
+            .execute()
         )
-        .eq("payment_token", token)
-        .limit(1)
-        .execute()
-    )
-    if not inv_result.data:
-        raise HTTPException(status_code=404, detail="Invoice not found")
+        if not inv_result.data:
+            raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv = inv_result.data[0]
+        inv = inv_result.data[0]
+        school_id = str(inv.get("school_id") or "")
+        invoice_id = str(inv.get("id") or "")
 
-    if inv["status"] == "paid":
-        raise HTTPException(
-            status_code=400,
-            detail="This invoice is already fully paid. No further payment needed."
+        if inv["status"] == "paid":
+            raise HTTPException(
+                status_code=400,
+                detail="This invoice is already fully paid. No further payment needed."
+            )
+
+        balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
+        if balance <= 0:
+            raise HTTPException(status_code=400, detail="No outstanding balance on this invoice.")
+
+        # Fetch school subaccount for Paystack split payment
+        _bank_qc = make_query_client()
+        _bank_result = (
+            _bank_qc.table("school_bank_accounts")
+            .select("paystack_subaccount_code, is_verified")
+            .eq("school_id", str(inv["school_id"]))
+            .limit(1)
+            .execute()
         )
+        _subaccount_code = None
+        if _bank_result.data and _bank_result.data[0].get("is_verified"):
+            _subaccount_code = _bank_result.data[0].get("paystack_subaccount_code")
 
-    balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
-    if balance <= 0:
-        raise HTTPException(status_code=400, detail="No outstanding balance on this invoice.")
+        # Compute convenience fee (gross-up) so school receives full invoice amount
+        payable_amount = float(min(Decimal(str(body.amount)), balance)) if body.amount else float(balance)
+        charge = build_paystack_charge(payable_amount)
 
-    # Fetch school subaccount for Paystack split payment
-    _bank_qc = make_query_client()
-    _bank_result = (
-        _bank_qc.table("school_bank_accounts")
-        .select("paystack_subaccount_code, is_verified")
-        .eq("school_id", str(inv["school_id"]))
-        .limit(1)
-        .execute()
-    )
-    _subaccount_code = None
-    if _bank_result.data and _bank_result.data[0].get("is_verified"):
-        _subaccount_code = _bank_result.data[0].get("paystack_subaccount_code")
-
-    # Compute convenience fee (gross-up) so school receives full invoice amount
-    payable_amount = float(min(Decimal(str(body.amount)), balance)) if body.amount else float(balance)
-    charge = build_paystack_charge(payable_amount)
-
-    # Initialize with Paystack
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        resp = await client.post(
-            f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
-            json={
-                "email":    body.email,
-                "amount":   charge["paystack_kobo"],  # Paystack uses kobo
-                "currency": inv.get("currency", "NGN"),
-                "metadata": {
-                    "invoice_id":    inv["id"],
-                    "school_id":     inv["school_id"],
-                    "student_id":    inv["student_id"],
-                    "payment_token": token,
-                    # Custom fields shown on Paystack receipt
-                    "custom_fields": [
-                        {
-                            "display_name":  "Invoice Reference",
-                            "variable_name": "invoice_id",
-                            "value":         inv["id"],
-                        }
-                    ],
+        # Initialize with Paystack
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
+                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+                json={
+                    "email":    body.email,
+                    "amount":   charge["paystack_kobo"],  # Paystack uses kobo
+                    "currency": inv.get("currency", "NGN"),
+                    "metadata": {
+                        "invoice_id":    inv["id"],
+                        "school_id":     inv["school_id"],
+                        "student_id":    inv["student_id"],
+                        "payment_token": token,
+                        # Custom fields shown on Paystack receipt
+                        "custom_fields": [
+                            {
+                                "display_name":  "Invoice Reference",
+                                "variable_name": "invoice_id",
+                                "value":         inv["id"],
+                            }
+                        ],
+                    },
+                    "callback_url": f"{settings.PAYMENT_PAGE_URL}/pay/{token}/callback",
+                    **({"subaccount": _subaccount_code, "bearer": "subaccount"} if _subaccount_code else {}),
                 },
-                "callback_url": f"{settings.PAYMENT_PAGE_URL}/pay/{token}/callback",
-                **({"subaccount": _subaccount_code, "bearer": "subaccount"} if _subaccount_code else {}),
-            },
+            )
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail="Could not initiate payment. Please try again or use bank transfer."
+            )
+
+        data = resp.json()["data"]
+
+        # Store pending row — webhook will update this to success
+        inserted = supabase_admin.table("payments").insert({
+            "school_id":      inv["school_id"],
+            "invoice_id":     inv["id"],
+            "student_id":     inv["student_id"],
+            "amount":             payable_amount,            # invoice portion
+            "convenience_fee":    charge["convenience_fee"],
+            "total_charged":      charge["total_charged"],
+            "paystack_deduction": charge["paystack_deduction"],
+            "payment_method": "paystack",
+            "reference":      data["reference"],
+            "status":         "pending",
+            "approval_status": "approved",   # Paystack auto-approves on success
+            "currency":       inv.get("currency", "NGN"),
+        }).execute()
+        if inserted.data:
+            payment_id = str(inserted.data[0].get("id") or "") or None
+
+        return {
+            "authorization_url": data["authorization_url"],
+            "access_code":       data["access_code"],
+            "reference":         data["reference"],
+        }
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="paystack_public_initialize",
+            school_id=school_id or "unknown",
+            invoice_id=invoice_id or None,
+            payment_id=payment_id,
         )
-
-    if resp.status_code != 200:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not initiate payment. Please try again or use bank transfer."
-        )
-
-    data = resp.json()["data"]
-
-    # Store pending row — webhook will update this to success
-    supabase_admin.table("payments").insert({
-        "school_id":      inv["school_id"],
-        "invoice_id":     inv["id"],
-        "student_id":     inv["student_id"],
-        "amount":             payable_amount,            # invoice portion
-        "convenience_fee":    charge["convenience_fee"],
-        "total_charged":      charge["total_charged"],
-        "paystack_deduction": charge["paystack_deduction"],
-        "payment_method": "paystack",
-        "reference":      data["reference"],
-        "status":         "pending",
-        "approval_status": "approved",   # Paystack auto-approves on success
-        "currency":       inv.get("currency", "NGN"),
-    }).execute()
-
-    return {
-        "authorization_url": data["authorization_url"],
-        "access_code":       data["access_code"],
-        "reference":         data["reference"],
-    }
+        raise
 
 
 # ── GET /pay/{token}/status ───────────────────────────────────
@@ -288,42 +306,58 @@ async def public_submit_transfer(token: str, body: PublicTransferRequest):
     No JWT — payment_token is the credential.
     Creates a pending payment for bursar to approve.
     """
-    inv_result = (
-        supabase_admin.table("invoices")
-        .select("id, school_id, student_id, total_amount, amount_paid, status")
-        .eq("payment_token", token)
-        .limit(1)
-        .execute()
-    )
-    if not inv_result.data:
-        raise HTTPException(status_code=404, detail="Invoice not found")
+    school_id: str | None = None
+    invoice_id: str | None = None
+    payment_id: str | None = None
+    try:
+        inv_result = (
+            supabase_admin.table("invoices")
+            .select("id, school_id, student_id, total_amount, amount_paid, status")
+            .eq("payment_token", token)
+            .limit(1)
+            .execute()
+        )
+        if not inv_result.data:
+            raise HTTPException(status_code=404, detail="Invoice not found")
 
-    inv = inv_result.data[0]
-    if inv["status"] == "paid":
-        raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
+        inv = inv_result.data[0]
+        school_id = str(inv.get("school_id") or "")
+        invoice_id = str(inv.get("id") or "")
+        if inv["status"] == "paid":
+            raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
 
-    balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
-    if balance <= 0:
-        raise HTTPException(status_code=400, detail="No outstanding balance.")
+        balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
+        if balance <= 0:
+            raise HTTPException(status_code=400, detail="No outstanding balance.")
 
-    result = supabase_admin.table("payments").insert({
-        "school_id":       inv["school_id"],
-        "invoice_id":      inv["id"],
-        "student_id":      inv["student_id"],
-        "amount":          float(body.amount),
-        "payment_method":  "bank_transfer",
-        "reference":       body.reference,
-        "narration":       body.narration,
-        "branch":          body.branch,
-        "status":          "pending",
-        "approval_status": "pending_approval",
-        "currency":        "NGN",
-    }).execute()
+        result = supabase_admin.table("payments").insert({
+            "school_id":       inv["school_id"],
+            "invoice_id":      inv["id"],
+            "student_id":      inv["student_id"],
+            "amount":          float(body.amount),
+            "payment_method":  "bank_transfer",
+            "reference":       body.reference,
+            "narration":       body.narration,
+            "branch":          body.branch,
+            "status":          "pending",
+            "approval_status": "pending_approval",
+            "currency":        "NGN",
+        }).execute()
 
-    if not result.data:
-        raise HTTPException(status_code=500, detail="Failed to record transfer.")
+        if not result.data:
+            raise HTTPException(status_code=500, detail="Failed to record transfer.")
 
-    return {"message": "Transfer submitted. The bursar will confirm within 24 hours.", "payment_id": result.data[0]["id"]}
+        payment_id = str(result.data[0].get("id") or "") or None
+        return {"message": "Transfer submitted. The bursar will confirm within 24 hours.", "payment_id": result.data[0]["id"]}
+    except Exception as e:
+        capture_payment_error(
+            error=e,
+            payment_type="public_transfer_submit",
+            school_id=school_id or "unknown",
+            invoice_id=invoice_id or None,
+            payment_id=payment_id,
+        )
+        raise
 
 # ── GET /pay/{token}/receipt ──────────────────────────────────
 # Parent can download their PDF receipt from the payment page.

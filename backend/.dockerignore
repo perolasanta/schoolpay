@@ -1,0 +1,25 @@
+# backend/.dockerignore
+# Keeps the build context small — Docker only sends what's needed.
+
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+.env
+.env.*
+!.env.template
+.venv
+venv/
+*.egg-info/
+.git
+.gitignore
+tests/
+.pytest_cache
+.coverage
+htmlcov/
+*.log
+.DS_Store
+fix_maybe_single.py
+snipps.py
+todo

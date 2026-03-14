@@ -381,7 +381,7 @@ export default function Students() {
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
                 Fill in student details. Class names must exactly match what you created in Academic Setup.
               </div>
-              <a href="/student-import-template.xlsx" download
+              <a href="/api/v1/students/bulk-import/template"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(212,168,67,0.1)', color: 'var(--gold-400)', border: '1px solid rgba(212,168,67,0.2)', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
                 <Download size={13} /> Download Template (.xlsx)
               </a>

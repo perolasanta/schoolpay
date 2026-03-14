@@ -1,0 +1,12 @@
+# school-dashboard/.dockerignore
+node_modules/
+dist/
+.env
+.env.*
+!.env.template
+.git
+.gitignore
+*.log
+.DS_Store
+coverage/
+SETUP_GUIDE.md

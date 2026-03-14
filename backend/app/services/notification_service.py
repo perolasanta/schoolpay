@@ -24,6 +24,13 @@ def get_http_client() -> httpx.AsyncClient:
     return _http_client
 
 
+def _termii_api_url(path: str) -> str:
+    base = (settings.TERMII_BASE_URL or "").rstrip("/")
+    if not base.endswith("/api"):
+        base = f"{base}/api"
+    return f"{base}/{path.lstrip('/')}"
+
+
 @dataclass
 class ChannelResult:
     channel: str
@@ -126,7 +133,7 @@ async def _send_termii(
         "channel": channel,
         "api_key": credentials.api_key,
     }
-    url = f"{settings.TERMII_BASE_URL}/sms/send"
+    url = _termii_api_url("/sms/send")
     attempts = 2
     last_error = "unknown"
 
@@ -726,5 +733,7 @@ async def overdue_scheduler_loop(stop_event: asyncio.Event) -> None:
             break
         try:
             await run_daily_overdue_reminders()
+            logger.info("overdue_reminder: cycle complete")
         except Exception as exc:
+            logger.error("overdue_reminder: error — %s", exc)
             logger.error("Overdue scheduler run failed: %s", exc, exc_info=True)
