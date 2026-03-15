@@ -100,11 +100,75 @@ export function Select({ label, error, children, className, ...props }) {
 // ── Spinner ───────────────────────────────────────────────────
 export function Spinner({ size = 20, color = 'var(--gold-500)' }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={{ animation: 'spin 0.8s linear infinite' }}>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+    <svg className="spinner" width={size} height={size} viewBox="0 0 24 24" fill="none">
       <circle cx="12" cy="12" r="10" stroke="rgba(255,255,255,0.1)" strokeWidth="3" />
       <path d="M12 2a10 10 0 0 1 10 10" stroke={color} strokeWidth="3" strokeLinecap="round" />
     </svg>
+  )
+}
+
+// ── Skeleton ─────────────────────────────────────────────────
+export function Skeleton({ width = '100%', height = 12, radius = 'var(--radius-sm)', style }) {
+  return (
+    <div
+      className="skeleton"
+      style={{ width, height, borderRadius: radius, ...style }}
+    />
+  )
+}
+
+export function PageHeaderSkeleton() {
+  return (
+    <div style={{ marginBottom: 28 }}>
+      <Skeleton width={220} height={22} style={{ marginBottom: 8 }} />
+      <Skeleton width={320} height={12} />
+    </div>
+  )
+}
+
+export function TableSkeleton({ columns = 6, rows = 8 }) {
+  const cols = Array.from({ length: columns })
+  const rs = Array.from({ length: rows })
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            {cols.map((_, i) => (
+              <th key={`h-${i}`}>
+                <Skeleton width={`${60 + (i % 3) * 12}%`} height={10} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rs.map((_, r) => (
+            <tr key={`r-${r}`}>
+              {cols.map((__, c) => (
+                <td key={`c-${r}-${c}`}>
+                  <Skeleton width={`${70 + (c % 4) * 8}%`} height={12} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function CardGridSkeleton({ cards = 4 }) {
+  const items = Array.from({ length: cards })
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
+      {items.map((_, i) => (
+        <div key={`card-${i}`} className="card">
+          <Skeleton width={120} height={10} style={{ marginBottom: 12 }} />
+          <Skeleton width={160} height={22} style={{ marginBottom: 8 }} />
+          <Skeleton width={90} height={10} />
+        </div>
+      ))}
+    </div>
   )
 }
 

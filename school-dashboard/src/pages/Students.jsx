@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   Search, Phone, ChevronRight, Users, ArrowLeft, UserPlus, Upload, Download,
 } from 'lucide-react'
-import { PageHeader, Button, Select, EmptyState, Spinner, Modal } from '../components/ui'
+import { PageHeader, Button, Select, EmptyState, Spinner, Modal, CardGridSkeleton, TableSkeleton } from '../components/ui'
 import api, { formatNaira } from '../lib/api'
 import toast from 'react-hot-toast'
 import { can } from '../lib/permissions'
@@ -133,12 +133,16 @@ export default function Students() {
     if (view !== 'students') return
     setLoading(true)
     try {
+      const trimmedSearch = (search || '').trim()
+      const looksLikeAdmissionNumber = trimmedSearch.length >= 3 && !/\s/.test(trimmedSearch) && /\d/.test(trimmedSearch)
+      const admissionNumber = looksLikeAdmissionNumber ? trimmedSearch : ''
       const params = new URLSearchParams({
         page, page_size: PAGE_SIZE,
         ...(sessionId     && { session_id:     sessionId }),
         ...(selectedClass && { class_id:       selectedClass.class_id }),
         ...(selectedArm   && { arm:            selectedArm }),
-        ...(search        && { search }),
+        ...(trimmedSearch && { search: trimmedSearch }),
+        ...(admissionNumber && { admission_number: admissionNumber }),
         ...(paymentFilter && { payment_status: paymentFilter }),
       })
       const res = await api.get(`/students?${params}`)
@@ -456,7 +460,7 @@ export default function Students() {
           />
 
           {loading ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}><Spinner /></div>
+            <CardGridSkeleton cards={4} />
           ) : classSummary.length === 0 ? (
             <EmptyState icon="🎓" title="No classes found"
               description="No students are enrolled for this session yet. Add students or use Bulk Import." />
@@ -580,7 +584,7 @@ export default function Students() {
 
           <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
             {loading ? (
-              <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+              <TableSkeleton columns={8} rows={8} />
             ) : students.length === 0 ? (
               <EmptyState icon="👨‍🎓" title="No students found"
                 description={search ? 'Try a different search term.' : 'No students match the selected filters.'} />

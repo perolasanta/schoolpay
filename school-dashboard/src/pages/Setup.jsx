@@ -4,7 +4,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { Plus, Pencil, CheckCircle, ChevronDown, ChevronRight, BookOpen, Calendar, GraduationCap } from 'lucide-react'
-import { PageHeader, Button, Modal, Spinner, EmptyState } from '../components/ui'
+import { PageHeader, Button, Modal, Spinner, EmptyState, Skeleton } from '../components/ui'
 import api from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -234,7 +234,16 @@ export default function Setup() {
         color="var(--gold-400)"
         action={<Button size="sm" variant="primary" onClick={openAddSession}><Plus size={13} /> New Session</Button>}
       >
-        {sessionsLoading ? <Spinner /> : sessions.length === 0 ? (
+        {sessionsLoading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {[1,2,3].map((i) => (
+              <div key={`s-${i}`} style={{ padding: '10px 14px', background: 'var(--navy-800)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
+                <Skeleton width={180} height={12} style={{ marginBottom: 6 }} />
+                <Skeleton width={140} height={10} />
+              </div>
+            ))}
+          </div>
+        ) : sessions.length === 0 ? (
           <EmptyState icon="📅" title="No sessions yet" description='Create your first session e.g. "2024/2025"' />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -269,7 +278,16 @@ export default function Setup() {
         color="#60a5fa"
         action={<Button size="sm" variant="primary" onClick={openAddTerm} disabled={sessions.length === 0}><Plus size={13} /> New Term</Button>}
       >
-        {termsLoading ? <Spinner /> : terms.length === 0 ? (
+        {termsLoading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {[1,2,3].map((i) => (
+              <div key={`t-${i}`} style={{ padding: '10px 14px', background: 'var(--navy-800)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
+                <Skeleton width={160} height={12} style={{ marginBottom: 6 }} />
+                <Skeleton width={120} height={10} />
+              </div>
+            ))}
+          </div>
+        ) : terms.length === 0 ? (
           <EmptyState icon="📖" title="No terms yet" description="Create a session first, then add terms." />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -309,7 +327,15 @@ export default function Setup() {
         color="#f472b6"
         action={<Button size="sm" variant="primary" onClick={openAddClass}><Plus size={13} /> New Class</Button>}
       >
-        {classesLoading ? <Spinner /> : classes.length === 0 ? (
+        {classesLoading ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {[1,2,3,4,5].map((i) => (
+              <div key={`c-${i}`} style={{ padding: '8px 14px', background: 'var(--navy-800)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
+                <Skeleton width={90} height={12} />
+              </div>
+            ))}
+          </div>
+        ) : classes.length === 0 ? (
           <EmptyState icon="🏫" title="No classes yet" description='Add classes like "JSS 1", "Primary 3", "SS 2"' />
         ) : (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

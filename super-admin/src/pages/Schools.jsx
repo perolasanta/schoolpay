@@ -1,7 +1,7 @@
 // src/pages/Schools.jsx
 import { useState, useEffect, useCallback } from 'react'
 import { Search, CheckCircle, XCircle, Eye, Plus, Building2 } from 'lucide-react'
-import { PageHeader, Button, Modal, EmptyState, Spinner } from '../components/ui'
+import { PageHeader, Button, Modal, EmptyState, Spinner, TableSkeleton, Skeleton } from '../components/ui'
 import api, { fmt, fmtDate } from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -181,7 +181,7 @@ export default function Schools() {
       {/* Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 56 }}><Spinner /></div>
+          <TableSkeleton columns={7} rows={8} />
         ) : schools.length === 0 ? (
           <EmptyState icon="🏫" title="No schools yet" description="Click 'Add School' to onboard your first school." />
         ) : (
@@ -417,7 +417,14 @@ export default function Schools() {
       {detail && (
         <Modal title={detail.name} onClose={() => { setDetail(null); setDetailData(null) }} width={580}>
           {detailLoading ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: 32 }}><Spinner /></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <Skeleton width={180} height={12} />
+              <Skeleton height={34} />
+              <Skeleton width={160} height={12} />
+              <Skeleton height={34} />
+              <Skeleton width={140} height={12} />
+              <Skeleton height={34} />
+            </div>
           ) : detailData ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>

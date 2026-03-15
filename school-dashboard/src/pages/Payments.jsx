@@ -14,10 +14,18 @@ export default function Payments() {
   const [success, setSuccess]     = useState(null)
 
   const doSearch = async (q) => {
-    if (!q.trim()) return setResults([])
+    const trimmed = q.trim()
+    if (!trimmed) return setResults([])
     setSearching(true)
     try {
-      const res = await api.get(`/fees/invoices?search=${encodeURIComponent(q.trim())}&status=unpaid,partial&page_size=20`)
+      const looksLikeAdmissionNumber = trimmed.length >= 3 && !/\s/.test(trimmed) && /\d/.test(trimmed)
+      const params = new URLSearchParams({
+        search: trimmed,
+        status: 'unpaid,partial',
+        page_size: '20',
+        ...(looksLikeAdmissionNumber ? { admission_number: trimmed } : {}),
+      })
+      const res = await api.get(`/fees/invoices?${params}`)
       setResults(res.data.data?.items || res.data.data || [])
     } catch { setResults([]) }
     finally { setSearching(false) }
@@ -35,9 +43,16 @@ const downloadReceipt = async (paymentId) => {
     const response = await api.get(`/payments/receipt/${paymentId}/pdf`, {
       responseType: 'blob'
     })
-    const url = window.URL.createObjectURL(new Blob([response.data]))
-    window.open(url)
-    setTimeout(() => window.URL.revokeObjectURL(url), 10000)
+    const blob = new Blob([response.data], { type: 'application/pdf' })
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    // success object has receipt_number on it
+a.download = `receipt-${success.receipt_number || paymentId}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000)
   } catch (err) {
     toast.error('Could not download receipt. Please try again.')
   }

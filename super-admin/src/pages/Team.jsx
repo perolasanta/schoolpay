@@ -9,7 +9,7 @@ import api from '../lib/api'
 import toast from 'react-hot-toast'
 
 // Re-use same UI primitives as school dashboard (same design system)
-import { PageHeader, Button, Input, Modal, EmptyState, Spinner } from '../components/ui'
+import { PageHeader, Button, Input, Modal, EmptyState, Spinner, TableSkeleton } from '../components/ui'
 
 export default function Team() {
   const [members, setMembers]   = useState([])
@@ -98,7 +98,7 @@ export default function Team() {
       {/* Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+          <TableSkeleton columns={4} rows={6} />
         ) : members.length === 0 ? (
           <EmptyState icon="🛡️" title="No team members yet" description="Add your first platform team member." />
         ) : (

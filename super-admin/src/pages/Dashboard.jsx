@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, Users, DollarSign, AlertTriangle, TrendingUp, ArrowRight } from 'lucide-react'
-import { StatCard, PageHeader, Spinner } from '../components/ui'
+import { StatCard, PageHeader, Spinner, CardGridSkeleton } from '../components/ui'
 import SmsBalanceWidget from '../components/SmsBalanceWidget'
 import api, { fmt, fmtShort } from '../lib/api'
 
@@ -27,7 +27,7 @@ export default function Dashboard() {
       <PageHeader title="Platform Overview" subtitle="SchoolPay — all schools at a glance" />
 
       {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}><Spinner /></div>
+        <CardGridSkeleton cards={4} />
       ) : (
         <>
           {/* ── KPI row ── */}

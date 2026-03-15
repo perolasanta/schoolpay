@@ -1,7 +1,7 @@
 // src/pages/Revenue.jsx
 import { useState, useEffect } from 'react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { PageHeader, Spinner } from '../components/ui'
+import { PageHeader, Spinner, Skeleton } from '../components/ui'
 import api, { fmt } from '../lib/api'
 
 // Custom tooltip for the chart
@@ -76,7 +76,9 @@ export default function Revenue() {
       <div className="card">
         <h3 style={{ fontSize: 15, marginBottom: 24 }}>Monthly Revenue</h3>
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+          <div className="card">
+            <Skeleton height={220} />
+          </div>
         ) : data.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 48, color: 'var(--text-muted)' }}>
             No revenue data yet. Subscriptions will appear here once created.

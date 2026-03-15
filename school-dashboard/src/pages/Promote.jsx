@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react'
 import { ArrowRight, RefreshCw, UserX, ChevronDown, Users } from 'lucide-react'
-import { PageHeader, Button, Spinner, EmptyState } from '../components/ui'
+import { PageHeader, Button, Spinner, EmptyState, TableSkeleton } from '../components/ui'
 import api from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -206,7 +206,7 @@ export default function Promote() {
           </div>
 
           {loadingStudents ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>
+            <TableSkeleton columns={6} rows={6} />
           ) : students.length === 0 ? (
             <EmptyState icon="👤" title="No students found" description="No active students enrolled in this class for the selected session." />
           ) : (

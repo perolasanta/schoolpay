@@ -370,6 +370,7 @@ async def list_invoices_endpoint(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     search: Optional[str] = Query(default=None),
+    admission_number: Optional[str] = Query(default=None),
 ):
     # Default to active term if none specified.
     # If there is no active term yet, fall back to latest created term.
@@ -402,6 +403,7 @@ async def list_invoices_endpoint(
         params=params,
         status_filter=status,
         class_id=class_id,
+        admission_number=admission_number,
     )
     items = [
         i for i in items

@@ -100,6 +100,8 @@ class Settings(BaseSettings):
     TERMII_BASE_URL: str = "https://v3.api.termii.com"
     TERMII_SENDER_ID: str = "SchoolPay"    # Must be registered with Termii
     TERMII_CHANNEL: str = "generic"        # generic | dnd | whatsapp
+    WHATSAPP_ENABLED: bool = False  # flip to True when ready
+
 
     # ── n8n Automation ───────────────────────────────────────
     N8N_WEBHOOK_BASE_URL: str = "http://n8n:5678/webhook"

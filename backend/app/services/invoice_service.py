@@ -267,6 +267,7 @@ async def list_invoices(
     params: PaginationParams,
     status_filter: Optional[str] = None,
     class_id: Optional[str] = None,
+    admission_number: Optional[str] = None,
 ) -> tuple[list, int]:
     db = SchoolDB(school_id)
 
@@ -286,7 +287,9 @@ async def list_invoices(
             query = query.in_("payment_status", statuses)
     if class_id:
         query = query.eq("class_id", class_id)
-    if params.search:
+    if admission_number:
+        query = query.eq("admission_number", admission_number.strip())
+    elif params.search:
         s = params.search.strip()
         query = query.or_(f"full_name.ilike.%{s}%,admission_number.ilike.%{s}%")
 

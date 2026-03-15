@@ -102,6 +102,7 @@ input, select, textarea {
 .text-success { color: var(--success); }
 .text-right  { text-align: right; }
 .font-display { font-family: var(--font-display); }
+.financial { font-variant-numeric: tabular-nums; }
 
 /* ── Status badges ── */
 .badge {
@@ -161,6 +162,8 @@ tbody tr:last-child td { border-bottom: none; }
   100% { background-position: 200% 0; }
 }
 .animate-in { animation: fadeIn 0.3s ease forwards; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { animation: spin 0.8s linear infinite; }
 
 /* ── Loading skeleton ── */
 .skeleton {
@@ -173,4 +176,10 @@ tbody tr:last-child td { border-bottom: none; }
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in { animation: none; }
+  .skeleton { animation: none; }
+  .spinner { animation: none; }
 }

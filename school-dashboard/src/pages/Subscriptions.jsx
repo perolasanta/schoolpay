@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Download, CreditCard } from 'lucide-react'
 import api from '../lib/api'
 import SmsBalanceWidget from '../components/SmsBalanceWidget'
-import { PageHeader, Spinner, Button, Modal } from '../components/ui'
+import { PageHeader, Spinner, Button, Modal, CardGridSkeleton } from '../components/ui'
 
 const fmt = (n) => '₦' + Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })
 
@@ -74,7 +74,7 @@ export default function Subscriptions() {
       <PageHeader title="Subscription" subtitle="Your SchoolPay platform subscription" />
 
       {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}><Spinner /></div>
+        <CardGridSkeleton cards={2} />
       ) : error ? (
         <div className="card" style={{ color: 'var(--danger)' }}>{error}</div>
       ) : !sub ? (

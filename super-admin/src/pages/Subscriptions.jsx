@@ -1,7 +1,7 @@
 // src/pages/Subscriptions.jsx
 import { useState, useEffect, useCallback } from 'react'
 import { CheckCircle } from 'lucide-react'
-import { PageHeader, Button, Modal, EmptyState, Spinner, Input } from '../components/ui'
+import { PageHeader, Button, Modal, EmptyState, Spinner, Input, TableSkeleton } from '../components/ui'
 import api, { fmt, fmtDate } from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -78,7 +78,7 @@ export default function Subscriptions() {
       {/* Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+          <TableSkeleton columns={6} rows={8} />
         ) : subs.length === 0 ? (
           <EmptyState icon="💳" title="No subscriptions found" />
         ) : (

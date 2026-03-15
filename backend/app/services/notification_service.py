@@ -14,6 +14,41 @@ from app.core.database import supabase_admin
 
 logger = logging.getLogger(__name__)
 
+from enum import StrEnum
+
+class NotifChannel(StrEnum):
+    SMS      = "sms"
+    WHATSAPP = "whatsapp"
+    BOTH     = "both"
+
+class NotifType(StrEnum):
+    PAYMENT_RECEIPT          = "payment_receipt"
+    PAYMENT_REMINDER         = "payment_reminder"
+    DEBT_WARNING             = "debt_warning"
+    BULK_BLAST               = "fee_reminder_blast"
+    SYSTEM_ALERT             = "system_alert"
+    SUBSCRIPTION_ALERT       = "subscription_alert"
+    SUBSCRIPTION_REMINDER    = "subscription_reminder_auto"
+    REFERRAL_NUDGE           = "referral_nudge"
+    OVERDUE_REMINDER_AUTO    = "overdue_reminder_auto"
+
+class NotifStatus(StrEnum):
+    PENDING = "pending"
+    SENT    = "sent"
+    FAILED  = "failed"
+
+
+# ── Canonical notification_type values ────────────────────────────────────
+# Use these constants everywhere — never raw strings
+NOTIF_PAYMENT_RECEIPT   = NotifType.PAYMENT_RECEIPT
+NOTIF_PAYMENT_REMINDER  = NotifType.PAYMENT_REMINDER
+NOTIF_DEBT_WARNING      = NotifType.DEBT_WARNING
+NOTIF_BULK_BLAST        = NotifType.BULK_BLAST
+NOTIF_SYSTEM_ALERT      = NotifType.SYSTEM_ALERT
+NOTIF_SUBSCRIPTION      = NotifType.SUBSCRIPTION_ALERT
+NOTIF_REFERRAL_NUDGE    = NotifType.REFERRAL_NUDGE
+NOTIF_OVERDUE_REMINDER  = NotifType.OVERDUE_REMINDER_AUTO  
+NOTIF_SUBSCRIPTION_REMINDER = NotifType.SUBSCRIPTION_REMINDER
 
 _http_client: httpx.AsyncClient | None = None
 
@@ -38,6 +73,14 @@ class ChannelResult:
     raw: dict | str | None = None
 
 
+# Utility to map Termii's various status codes to our clean 'sent' | 'skipped' | 'failed' for DB storage.
+def _resolve_status(sms_result: ChannelResult) -> str:
+    """Map raw Termii result to a clean DB status value."""
+    if sms_result.status in ("ok", "sent", "disabled"):
+        return "sent"
+    if sms_result.status.startswith("skipped"):
+        return "skipped"
+    return "failed"
 # ── Per-school Termii key resolver ────────────────────────────
 #
 # Priority:
@@ -180,42 +223,82 @@ def _render_template(template: str, values: dict[str, str]) -> str:
         result = result.replace("{" + key + "}", value)
     return result
 
-
 async def _log_notification(
     *,
     school_id: str,
     student_id: str | None,
     payment_id: str | None,
     phone: str | None,
-    channel: str,
-    notification_type: str,
-    sms_status: str | None,
-    whatsapp_status: str | None,
-    message_preview: str,
+    channel: NotifChannel | StrEnum,           # 'sms' | 'whatsapp'
+    notification_type: NotifType | StrEnum,    # use NOTIF_* constants above
+    status: NotifStatus | StrEnum,             # 'sent' | 'failed' | 'pending'
+    provider_ref: str | None = None, # Termii message_id from response
+    message_body: str = "",          # full message text
+    message_preview: str = "",       # truncated for log display
+    sms_status: str | None = None,
+    whatsapp_status: str | None = None,
     urgency_level: str | None = None,
     days_overdue: int | None = None,
 ) -> None:
+    """
+    Write one row to notification_logs.
+ 
+    Never raises — notification logging must not break payment flows.
+    All exceptions are caught and logged.
+    """
     try:
         supabase_admin.table("notification_logs").insert(
             {
-                "school_id":        school_id,
-                "student_id":       student_id,
-                "payment_id":       payment_id,
-                "recipient":        phone,
-                "phone":            phone,
-                "channel":          channel,
-                "notification_type":notification_type,
-                "sms_status":       sms_status,
-                "whatsapp_status":  whatsapp_status,
-                "urgency_level":    urgency_level,
-                "days_overdue":     days_overdue,
-                "message_preview":  (message_preview or "")[:200],
-                "sent_at":          datetime.now(timezone.utc).isoformat(),
+                "school_id":         school_id,
+                "student_id":        student_id,
+                "payment_id":        payment_id,
+ 
+                # Recipient fields
+                "recipient":         phone,
+                "phone":             phone,
+ 
+                # Channel — message_type mirrors channel (legacy column)
+                "channel":           channel,
+                "message_type":      channel,           # ← THE FIX: was missing
+ 
+                # Business context
+                "notification_type": notification_type,
+ 
+                # Delivery result — 'pending' at log time, update after send
+                "status":            status,
+ 
+                # Provider reference from Termii response
+                "provider_ref":      provider_ref,
+ 
+                # Message content
+                "message_body":      (message_body or "")[:2000],
+                "message_preview":   (message_preview or message_body or "")[:200],
+ 
+                # Channel-specific statuses
+                "sms_status":        sms_status,
+                "whatsapp_status":   whatsapp_status,
+ 
+                # Overdue context (for reminder messages)
+                "urgency_level":     urgency_level,
+                "days_overdue":      days_overdue,
+ 
+                "sent_at":           datetime.now(timezone.utc).isoformat(),
             }
         ).execute()
+ 
     except Exception as exc:
-        logger.error("Notification log write failed: %s", exc)
-
+        # Log the failure but never raise — notification logging
+        # must not break the payment flow that triggered it
+        logger.error(
+            "Notification log write failed",
+            extra={
+                "school_id":         school_id,
+                "notification_type": notification_type,
+                "channel":           channel,
+                "error":             str(exc),
+            },
+        )
+ 
 
 def _already_sent_subscription_reminder_today(*, school_id: str) -> bool:
     now = datetime.now(timezone.utc)
@@ -298,6 +381,7 @@ async def send_subscription_overdue_reminders() -> int:
                 urgency_level="overdue",
                 days_overdue=None,
                 notification_type="subscription_reminder_auto",
+                status = "sent" if sms_res.status == "ok" else "failed", 
                 sms_status=sms_res.status,
                 whatsapp_status=None,
                 message_preview=msg,
@@ -329,7 +413,7 @@ async def send_payment_success_notifications(
 
     student = (
         supabase_admin.table("students")
-        .select("id, first_name, last_name, guardian_phone")
+        .select("id, first_name, last_name, guardian_name, guardian_phone")
         .eq("id", student_id)
         .eq("school_id", school_id)
         .limit(1)
@@ -367,6 +451,19 @@ async def send_payment_success_notifications(
 
     raw_phone = student.data[0].get("guardian_phone")
     phone = normalize_phone(raw_phone)
+
+    student_row = student.data[0]
+    guardian_name = (student_row.get("guardian_name") or "Parent").strip()
+    # Use first word only for SMS brevity — "Mr. Charles Okafor" → "Mr. Charles"
+    # But for WhatsApp we can use the full name
+    parts = guardian_name.split()
+    # If second word looks like an initial (e.g. "O." or "O"), grab 3 words
+    if len(parts) >= 3 and len(parts[1].rstrip('.')) == 1:
+        guardian_first = " ".join(parts[:3])   # "Mr. O. Saleh"
+    else:
+        guardian_first = " ".join(parts[:2])   # "Mr. Charles" / "Ola Saleh"
+        
+
     student_name = (
         f"{student.data[0].get('first_name', '').strip()} "
         f"{student.data[0].get('last_name', '').strip()}"
@@ -381,6 +478,7 @@ async def send_payment_success_notifications(
             phone=None,
             channel="both",
             notification_type="payment_receipt",
+            status="failed",
             sms_status="skipped:no_phone",
             whatsapp_status="skipped:no_phone",
             message_preview=f"Missing phone for {student_name}",
@@ -405,13 +503,13 @@ async def send_payment_success_notifications(
         else "Account fully paid. Thank you."
     )
     sms_text = (
-        f"Dear {first_name}, payment of {_format_amount(amount)} received via {method_label} "
+        f"Dear {guardian_first}, payment of {_format_amount(amount)} received via {method_label} "
         f"for {student_name} at {school_name}. Receipt: {receipt_number}. "
         f"Download receipt: {receipt_url} {balance_text} - SchoolPay"
     )
-    whatsapp_text = (
+    wa_text = (
         f"*Payment Confirmed* ✅\n\n"
-        f"Dear {first_name},\n\n"
+        f"Dear {guardian_name},\n\n"
         f"We received payment for *{student_name}* at {school_name}.\n"
         f"Amount: *{_format_amount(amount)}*\n"
         f"Receipt No: {receipt_number}\n"
@@ -422,12 +520,14 @@ async def send_payment_success_notifications(
             else "*Account fully paid for this term.*"
         )
         + f"\n\n📄 Download receipt: {receipt_url}"
-        + f"\n\n_This is an automated receipt from SchoolPay._"
+        + f"\n\n_This is an automated receipt powered by SchoolPay._"
     )
 
-    sms_res, wa_res = await asyncio.gather(
-        _send_termii("generic",   phone, sms_text,     creds),
-        _send_termii("whatsapp",  phone, whatsapp_text, creds),
+    sms_res = await _send_termii("generic", phone, sms_text, creds)
+    wa_res = (
+        await _send_termii("whatsapp", phone, wa_text, creds)
+        if settings.WHATSAPP_ENABLED
+        else ChannelResult(channel="whatsapp", status="disabled")
     )
     await _log_notification(
         school_id=school_id,
@@ -436,6 +536,7 @@ async def send_payment_success_notifications(
         phone=phone,
         channel="both",
         notification_type="payment_receipt",
+        status=_resolve_status(sms_res),
         sms_status=sms_res.status,
         whatsapp_status=wa_res.status,
         message_preview=sms_text,
@@ -451,7 +552,7 @@ def _collect_debtors(*, school_id: str, term_id: str) -> list[dict]:
         supabase_admin.table("invoices")
         .select(
             "id, student_id, total_amount, amount_paid, payment_token, "
-            "students(first_name, last_name, guardian_phone), "
+            "students(first_name, last_name, guardian_name, guardian_phone), "
             "schools(name), terms(name)"
         )
         .eq("school_id", school_id)
@@ -478,6 +579,7 @@ def _collect_debtors(*, school_id: str, term_id: str) -> list[dict]:
             "student_id":    inv["student_id"],
             "student_name":  student_name,
             "first_name":    (student_name.split(" ")[0] if student_name else "Parent"),
+            "guardian_name": (s.get("guardian_name") or "Parent").strip(),
             "phone":         phone,
             "balance":       outstanding,
             "payment_token": inv.get("payment_token"),
@@ -507,45 +609,59 @@ async def trigger_fee_reminder_blast(
             "Pay now: {link} - SchoolPay"
         )
 
-    sem = asyncio.Semaphore(8)
+sem = asyncio.Semaphore(8)
 
-    async def _send_one(debtor: dict) -> None:
-        async with sem:
-            pay_link = f"{settings.PAYMENT_PAGE_URL}/pay/{debtor['payment_token']}"
-            values = {
-                "name":          debtor["first_name"],
-                "student":       debtor["student_name"],
-                "student_name":  debtor["student_name"],
-                "balance":       _format_amount(debtor["balance"]),
-                "link":          pay_link,
-                "payment_link":  pay_link,
-                "term_name":     debtor["term_name"],
-                "guardian_name": debtor["first_name"],
-                "school_name":   debtor["school_name"],
-            }
-            sms_text = _render_template(message_template or "", values)
-            whatsapp_text = (
-                f"Fee Payment Reminder\n\n"
-                f"Dear {debtor['first_name']},\n\n"
-                f"Your ward {debtor['student_name']} has an outstanding balance of "
-                f"{_format_amount(debtor['balance'])} for {debtor['term_name']}.\n"
-                f"Pay securely: {pay_link}\n\n- SchoolPay"
-            )
-            sms_res, wa_res = await asyncio.gather(
-                _send_termii("generic",   debtor["phone"], sms_text,      creds),
-                _send_termii("whatsapp",  debtor["phone"], whatsapp_text, creds),
-            )
-            await _log_notification(
-                school_id=school_id,
-                student_id=debtor["student_id"],
-                payment_id=None,
-                phone=debtor["phone"],
-                channel="both",
-                notification_type="fee_reminder_blast",
-                sms_status=sms_res.status,
-                whatsapp_status=wa_res.status,
-                message_preview=sms_text,
-            )
+async def _send_one(debtor: dict) -> None:
+    async with sem:
+        pay_link = f"{settings.PAYMENT_PAGE_URL}/pay/{debtor['payment_token']}"
+
+        # Use guardian_name with initial-aware shortening
+        guardian_name = debtor["guardian_name"]
+        parts = guardian_name.split()
+        if len(parts) >= 3 and len(parts[1].rstrip('.')) == 1:
+            guardian_first = " ".join(parts[:3])   # "Mr. O. Saleh"
+        else:
+            guardian_first = " ".join(parts[:2])   # "Mr. Charles" / "Ola Saleh"
+
+        values = {
+            "name":          guardian_first,
+            "guardian_name": guardian_first,
+            "student":       debtor["student_name"],
+            "student_name":  debtor["student_name"],
+            "balance":       _format_amount(debtor["balance"]),
+            "link":          pay_link,
+            "payment_link":  pay_link,
+            "term_name":     debtor["term_name"],
+            "school_name":   debtor["school_name"],
+        }
+        sms_text = _render_template(message_template or "", values)
+        wa_text = (
+            f"Fee Payment Reminder\n\n"
+            f"Dear {guardian_name},\n\n"
+            f"Your ward {debtor['student_name']} has an outstanding balance of "
+            f"{_format_amount(debtor['balance'])} for {debtor['term_name']}.\n"
+            f"Pay securely: {pay_link}\n\n"
+            f"_This is an automated reminder powered by SchoolPay._"
+        )
+        sms_res = await _send_termii("generic",   debtor["phone"], sms_text, creds)
+        wa_res = (
+            await _send_termii("whatsapp", debtor["phone"], wa_text, creds)
+            if settings.WHATSAPP_ENABLED
+            else ChannelResult(channel="whatsapp", status="disabled")
+        )
+        await _log_notification(
+            school_id=school_id,
+            student_id=debtor["student_id"],
+            payment_id=None,
+            phone=debtor["phone"],
+            channel="both",
+            notification_type=NotifType.BULK_BLAST,
+            status=_resolve_status(sms_res),
+            provider_ref=_extract_provider_ref(sms_res),
+            sms_status=sms_res.status,
+            whatsapp_status=wa_res.status,
+            message_preview=sms_text,
+        )
 
     await asyncio.gather(*[_send_one(d) for d in debtors])
     return len(debtors)
@@ -675,9 +791,11 @@ async def run_daily_overdue_reminders() -> int:
                     f"{student_name} has outstanding fees of {_format_amount(balance)} "
                     f"at {school_name}.\nOverdue: {days_overdue} days\nPay now: {pay_link}"
                 )
-                sms_res, wa_res = await asyncio.gather(
-                    _send_termii("generic",  phone, sms_text, creds),
-                    _send_termii("whatsapp", phone, wa_text,  creds),
+                sms_res = await _send_termii("generic", phone, sms_text, creds)
+                wa_res = (
+                    await _send_termii("whatsapp", phone, wa_text, creds)
+                    if settings.WHATSAPP_ENABLED
+                    else ChannelResult(channel="whatsapp", status="disabled")
                 )
                 await _log_notification(
                     school_id=inv["school_id"],
@@ -688,6 +806,7 @@ async def run_daily_overdue_reminders() -> int:
                     urgency_level=urgency,
                     days_overdue=days_overdue,
                     notification_type="overdue_reminder_auto",
+                    status=_resolve_status(sms_res),
                     sms_status=sms_res.status,
                     whatsapp_status=wa_res.status,
                     message_preview=sms_text,

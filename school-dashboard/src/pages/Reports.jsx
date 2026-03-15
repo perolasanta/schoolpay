@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { Printer, ChevronDown, FileText, Download, AlertCircle } from 'lucide-react'
-import { PageHeader, Spinner, EmptyState, Select } from '../components/ui'
+import { PageHeader, Spinner, EmptyState, Select, TableSkeleton } from '../components/ui'
 import api, { formatNaira } from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -120,7 +120,7 @@ const safeName = s => (s || '').replace(/\s/g,'-').replace(/\//g,'-')
 
 // ── Tab 1: Collection Summary ─────────────────────────────────
 function SummaryTab({ data, termId, termName, loading }) {
-  if (loading) return <div style={{display:'flex',justifyContent:'center',padding:48}}><Spinner/></div>
+  if (loading) return <TableSkeleton columns={6} rows={6} />
   if (!data)   return <EmptyState icon="📊" title="No data" description="Generate invoices first to see the summary."/>
 
   const rate = data.collection_rate || 0
@@ -237,7 +237,7 @@ function DefaultersTab({ termId, termName, classId }) {
   const bal = d => Number(d.balance)||(Number(d.total_amount)-Number(d.amount_paid))
   const totalOut = debtors.reduce((s,d)=>s+bal(d),0)
 
-  if (loading) return <div style={{display:'flex',justifyContent:'center',padding:48}}><Spinner/></div>
+  if (loading) return <TableSkeleton columns={6} rows={6} />
   if (!termId) return <EmptyState icon="📋" title="Select a term" description="Choose a term to view defaulters."/>
 
   return (
@@ -317,7 +317,7 @@ function DefaultersTab({ termId, termName, classId }) {
 
 // ── Tab 3: Class Revenue ──────────────────────────────────────
 function ClassRevenueTab({ data, termId, termName, loading }) {
-  if (loading) return <div style={{display:'flex',justifyContent:'center',padding:48}}><Spinner/></div>
+  if (loading) return <TableSkeleton columns={6} rows={6} />
   const classes = data?.by_class||[]
   if (!classes.length) return <EmptyState icon="📚" title="No class data" description="Generate invoices first."/>
 

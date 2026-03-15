@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { Plus, Pencil, Trash2, DollarSign, ChevronDown, ChevronRight } from 'lucide-react'
-import { PageHeader, Button, Modal, Spinner, EmptyState } from '../components/ui'
+import { PageHeader, Button, Modal, Spinner, EmptyState, TableSkeleton } from '../components/ui'
 import api from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -197,7 +197,7 @@ if (editStructure) {
       {/* Structures list */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 56 }}><Spinner /></div>
+          <TableSkeleton columns={6} rows={6} />
         ) : !selectedTerm ? (
           <EmptyState icon="📋" title="Select a term" description="Choose a term above to view or create fee structures." />
         ) : structures.length === 0 ? (

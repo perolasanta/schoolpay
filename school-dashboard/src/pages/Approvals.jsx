@@ -1,7 +1,7 @@
 // src/pages/Approvals.jsx
 import { useState, useEffect } from 'react'
 import { CheckCircle, XCircle, Eye, Clock } from 'lucide-react'
-import { PageHeader, Button, EmptyState, Spinner, Modal } from '../components/ui'
+import { PageHeader, Button, EmptyState, Spinner, Modal, TableSkeleton } from '../components/ui'
 import api, { formatNaira, formatDate } from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -76,7 +76,7 @@ export default function Approvals() {
       )}
 
       {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}><Spinner /></div>
+        <TableSkeleton columns={6} rows={8} />
       ) : pending.length === 0 ? (
         <EmptyState icon="✅" title="No pending approvals" description="All bank transfers have been reviewed. Check back later." />
       ) : (

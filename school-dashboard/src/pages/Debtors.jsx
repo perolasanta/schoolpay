@@ -1,7 +1,7 @@
 // src/pages/Debtors.jsx
 import { useState, useEffect } from 'react'
 import { MessageSquare, AlertCircle, Send, ChevronLeft, ChevronRight } from 'lucide-react'
-import { PageHeader, Button, Select, EmptyState, Spinner, Modal } from '../components/ui'
+import { PageHeader, Button, Select, EmptyState, Spinner, Modal, TableSkeleton } from '../components/ui'
 import api, { formatNaira } from '../lib/api'
 import toast from 'react-hot-toast'
 import SmsBalanceWidget from '../components/SmsBalanceWidget'
@@ -126,7 +126,7 @@ export default function Debtors() {
       {/* Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+          <TableSkeleton columns={8} rows={8} />
         ) : debtors.length === 0 ? (
           <EmptyState
             icon={termId ? '🎉' : '📋'}

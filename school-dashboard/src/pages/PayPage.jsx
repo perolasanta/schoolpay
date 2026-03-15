@@ -8,7 +8,7 @@ import {
   CheckCircle, XCircle, Upload, CreditCard,
   Building2, Download, Loader, Clock,
 } from 'lucide-react'
-import { Button, Input, Spinner } from '../components/ui'
+import { Button, Input, Spinner, Skeleton } from '../components/ui'
 import axios from 'axios'
 import toast from 'react-hot-toast'
 
@@ -107,8 +107,14 @@ export default function PayPage() {
   // ── Render states ──
   if (loading) return (
     <Shell>
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}>
-        <Spinner />
+      <div style={{ width: '100%', maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 12, padding: 24 }}>
+        <div className="card" style={{ padding: 20 }}>
+          <Skeleton width={140} height={14} style={{ marginBottom: 10 }} />
+          <Skeleton width={220} height={20} style={{ marginBottom: 12 }} />
+          <Skeleton width="100%" height={12} style={{ marginBottom: 8 }} />
+          <Skeleton width="85%" height={12} style={{ marginBottom: 18 }} />
+          <Skeleton width={160} height={32} />
+        </div>
       </div>
     </Shell>
   )

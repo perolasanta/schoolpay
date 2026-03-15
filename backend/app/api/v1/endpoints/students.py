@@ -149,6 +149,7 @@ async def list_students(
     page:           int = Query(1, ge=1),
     page_size:      int = Query(50, ge=1, le=200),
     search:         Optional[str] = Query(None),
+    admission_number: Optional[str] = Query(default=None),
     class_id:       Optional[str] = Query(None),
     arm:            Optional[str] = Query(None),
     session_id:     Optional[str] = Query(None),
@@ -179,7 +180,9 @@ async def list_students(
             query = query.eq("student_status", status)
         if payment_status:
             query = query.eq("payment_status", payment_status)
-        if search:
+        if admission_number:
+            query = query.eq("admission_number", admission_number.strip())
+        elif search:
             query = query.or_(
                 f"full_name.ilike.%{search}%,"
                 f"admission_number.ilike.%{search}%,"

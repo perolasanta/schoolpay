@@ -1,6 +1,6 @@
 // src/pages/Settings.jsx
 import { useEffect, useState } from 'react'
-import { PageHeader, Button, Spinner } from '../components/ui'
+import { PageHeader, Button, Spinner, Skeleton } from '../components/ui'
 import api, { fmt, fmtDate } from '../lib/api'
 
 export default function Settings() {
@@ -71,7 +71,14 @@ export default function Settings() {
     return (
       <div className="animate-in">
         <PageHeader title="Settings" subtitle="Pricing and platform controls" />
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}><Spinner /></div>
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Skeleton width={200} height={12} />
+          <Skeleton height={36} />
+          <Skeleton width={180} height={12} />
+          <Skeleton height={36} />
+          <Skeleton width={160} height={12} />
+          <Skeleton height={36} />
+        </div>
       </div>
     )
   }

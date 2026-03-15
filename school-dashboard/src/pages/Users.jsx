@@ -8,7 +8,7 @@ import {
   UserPlus, ShieldCheck, MoreVertical,
   UserX, RefreshCw, Check, X, Info, Trash2,
 } from 'lucide-react'
-import { PageHeader, Button, Input, Select, Modal, EmptyState, Spinner } from '../components/ui'
+import { PageHeader, Button, Input, Select, Modal, EmptyState, Spinner, TableSkeleton } from '../components/ui'
 import { SCHOOL_PERMISSIONS, SCHOOL_ROLE_OPTIONS, roleInfo } from '../lib/permissions'
 import api from '../lib/api'
 import toast from 'react-hot-toast'
@@ -104,7 +104,7 @@ export default function Users() {
       {/* Staff table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+          <TableSkeleton columns={5} rows={6} />
         ) : users.length === 0 ? (
           <EmptyState icon="👤" title="No staff yet" description="Invite your first staff member to get started." />
         ) : (

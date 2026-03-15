@@ -9,7 +9,7 @@
 
 import { useState, useEffect } from 'react'
 import { Calendar, TrendingUp, RefreshCw } from 'lucide-react'
-import { PageHeader, Spinner, EmptyState } from '../components/ui'
+import { PageHeader, Spinner, EmptyState, CardGridSkeleton, TableSkeleton } from '../components/ui'
 import api, { formatNaira } from '../lib/api'
 
 // ── helpers ───────────────────────────────────────────────────
@@ -120,7 +120,12 @@ export default function DailyCollection() {
       </div>
 
       {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 64 }}><Spinner /></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <CardGridSkeleton cards={3} />
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <TableSkeleton columns={4} rows={6} />
+          </div>
+        </div>
       ) : !data ? (
         <EmptyState icon="📅" title="No data" description="Could not load collection data." />
       ) : (

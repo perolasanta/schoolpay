@@ -1,7 +1,7 @@
 // src/pages/Invoices.jsx
 import { useState, useEffect, useCallback } from 'react'
 import { FileText, Zap, Download, ChevronLeft, ChevronRight } from 'lucide-react'
-import { PageHeader, Button, Select, EmptyState, Spinner, Modal } from '../components/ui'
+import { PageHeader, Button, Select, EmptyState, Spinner, Modal, TableSkeleton } from '../components/ui'
 import api, { formatNaira, formatDate } from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -148,7 +148,7 @@ export default function Invoices() {
       {/* Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+          <TableSkeleton columns={8} rows={8} />
         ) : invoices.length === 0 ? (
           <EmptyState
             icon="📄"
