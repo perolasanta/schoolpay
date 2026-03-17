@@ -121,6 +121,7 @@ async def get_student_contact(
 async def get_debtors(
     x_school_id: str = Header(...),
     term_id: Optional[str] = Query(None),
+    class_id: Optional[str] = Query(None),
     status: str = Query("unpaid,partial"),
     _: bool = Depends(verify_internal_key),
 ):
@@ -145,6 +146,30 @@ async def get_debtors(
 
     if term_id:
         query = query.eq("term_id", term_id)
+    if class_id and term_id:
+        term_res = (
+            supabase_admin.table("terms")
+            .select("session_id")
+            .eq("id", term_id)
+            .eq("school_id", x_school_id)
+            .limit(1)
+            .execute()
+        )
+        if term_res.data:
+            session_id = term_res.data[0].get("session_id")
+            enrollments = (
+                supabase_admin.table("student_enrollments")
+                .select("student_id")
+                .eq("school_id", x_school_id)
+                .eq("session_id", session_id)
+                .eq("class_id", class_id)
+                .eq("is_active", True)
+                .execute()
+            )
+            student_ids = [r["student_id"] for r in (enrollments.data or [])]
+            if not student_ids:
+                return {"data": [], "count": 0}
+            query = query.in_("student_id", student_ids)
 
     result = query.execute()
 

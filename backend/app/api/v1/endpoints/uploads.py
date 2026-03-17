@@ -240,7 +240,7 @@ async def upload_proof_staff(
 @router.get("/payment-proof/{payment_id}/view")
 async def view_proof(
     payment_id: str,
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "demo_viewer")),
 ):
     """
     Generates a 1-hour signed URL for the proof file and redirects.
@@ -279,7 +279,7 @@ async def view_proof(
 @router.get("/payment-proof/{payment_id}/signed-url")
 async def get_signed_proof_url(
     payment_id: str,
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "demo_viewer")),
 ):
     """Returns the signed URL as JSON. For embedding in the dashboard UI."""
     db      = SchoolDB(str(user.school_id))

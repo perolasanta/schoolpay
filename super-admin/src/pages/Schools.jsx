@@ -36,6 +36,8 @@ export default function Schools() {
   const [detailData, setDetailData]   = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [actionLoading, setActionLoading] = useState(null)
+  const [demoResetLoading, setDemoResetLoading] = useState(null)
+  const [demoSeedLoading, setDemoSeedLoading] = useState(false)
 
   // Onboarding modal state
   const [showOnboard, setShowOnboard] = useState(false)
@@ -96,6 +98,34 @@ export default function Schools() {
     finally { setActionLoading(null) }
   }
 
+  const handleResetDemo = async (schoolId) => {
+    if (!window.confirm('Reset this demo school to the original seed data?')) return
+    setDemoResetLoading(schoolId)
+    try {
+      await api.post(`/platform/schools/${schoolId}/demo/reset`)
+      toast.success('Demo school reset')
+      await load()
+      if (detail?.id === schoolId) await openDetail(detail)
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to reset demo school')
+    } finally {
+      setDemoResetLoading(null)
+    }
+  }
+
+  const handleSeedDemo = async () => {
+    if (!window.confirm('Create the demo school and seed demo data?')) return
+    setDemoSeedLoading(true)
+    try {
+      await api.post('/platform/schools/demo/seed')
+      toast.success('Demo school seeded')
+      load()
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to seed demo school')
+    } finally {
+      setDemoSeedLoading(false)
+    }
+  }
   const handleFormChange = (field, value) => {
     setForm(prev => {
       const next = { ...prev, [field]: value }
@@ -159,9 +189,14 @@ export default function Schools() {
         title="All Schools"
         subtitle={`${schools.length} schools on the platform`}
         action={
-          <Button variant="primary" onClick={() => setShowOnboard(true)}>
-            <Plus size={14} /> Add School
-          </Button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button variant="ghost" loading={demoSeedLoading} onClick={handleSeedDemo}>
+              Seed Demo
+            </Button>
+            <Button variant="primary" onClick={() => setShowOnboard(true)}>
+              <Plus size={14} /> Add School
+            </Button>
+          </div>
         }
       />
 
@@ -207,6 +242,11 @@ export default function Schools() {
                     <tr key={sc.id}>
                       <td>
                         <div style={{ fontWeight: 500 }}>{sc.name}</div>
+                        {sc.mode === 'demo' && (
+                          <div style={{ marginTop: 6 }}>
+                            <span className="badge badge-demo">demo</span>
+                          </div>
+                        )}
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{sc.email}</div>
                       </td>
                       <td><code style={{ fontSize: 12, color: 'var(--gold-400)', background: 'rgba(212,168,67,0.08)', padding: '2px 6px', borderRadius: 4 }}>{sc.subdomain}</code></td>
@@ -448,6 +488,8 @@ export default function Schools() {
                   ['Address', detailData.school.address],
                   ['Status', detailData.school.subscription_status],
                   ['Trial Ends', detailData.school.trial_ends_at ? detailData.school.trial_ends_at.slice(0,10) : '—'],
+                  ['Mode', detailData.school.mode || 'live'],
+                  ['Last Reset', detailData.school.demo_last_reset_at ? detailData.school.demo_last_reset_at.slice(0,10) : '—'],
                 ].map(([label, value]) => (
                   <div key={label} style={{ background: 'var(--navy-800)', borderRadius: 'var(--radius-sm)', padding: '10px 12px' }}>
                     <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{label}</div>
@@ -477,6 +519,11 @@ export default function Schools() {
               )}
 
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
+                {detailData.school.mode === 'demo' && (
+                  <Button variant="ghost" loading={demoResetLoading === detail.id} onClick={() => handleResetDemo(detail.id)}>
+                    Reset Demo Data
+                  </Button>
+                )}
                 {detail.subscription_status === 'suspended' ? (
                   <Button variant="success" loading={actionLoading === detail.id} onClick={() => handleActivate(detail.id)}>
                     <CheckCircle size={14} /> Activate School

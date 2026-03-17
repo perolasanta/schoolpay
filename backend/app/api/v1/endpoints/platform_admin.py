@@ -26,6 +26,7 @@ from datetime import datetime, timezone, date, timedelta
 from decimal import Decimal
 from uuid import UUID
 from typing import Optional
+from app.schemas.common import APIResponse
 import httpx
 import secrets, string
 
@@ -40,6 +41,8 @@ from app.core.database import supabase_admin, make_query_client
 from app.core.security import require_platform_admin, CurrentUser, create_access_token, create_refresh_token, TokenData
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 from app.services.notification_service import _termii_api_url
+from app.services.demo_school_service import reset_demo_school as reset_demo_school_service
+from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util
 
 router = APIRouter(prefix="/platform", tags=["Platform Admin"])
 
@@ -453,7 +456,7 @@ async def list_schools(
     query = supabase_admin.table("schools").select(
         "id, name, subdomain, email, phone, subscription_status, "
         "is_active, trial_ends_at, referred_by, referral_discount, "
-        "created_at"
+        "created_at, mode, demo_last_reset_at"
     ).order("created_at", desc=True)
 
     if status_filter:
@@ -547,7 +550,7 @@ async def get_school_detail(
     total_payments = sum(Decimal(str(p["amount"])) for p in (payments.data or []))
 
     return {
-        "school": school.data,
+        "school": school.data[0],
         "subscriptions": subs.data or [],
         "staff_count": staff.count or 0,
         "total_payments_processed": float(total_payments),
@@ -970,3 +973,56 @@ async def revenue_chart(
     # Return last N months, fill gaps
     result = sorted(monthly.values(), key=lambda x: x["month"])[-months:]
     return {"data": result}
+
+
+@router.post("/schools/{school_id}/demo/reset")
+async def reset_demo_school(
+    school_id: str,
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """
+    Reset demo school back to seeded state.
+    Keeps students, classes, fee structures.
+    Clears payments and invoices.
+    """
+
+    school = (
+        supabase_admin.table("schools")
+        .select("mode")
+        .eq("id", school_id)
+        .limit(1)
+        .execute()
+    )
+
+    if not school.data:
+        raise HTTPException(status_code=404, detail="School not found")
+
+    if school.data[0]["mode"] != "demo":
+        raise HTTPException(status_code=400, detail="Can only reset demo schools")
+
+    try:
+        reset_demo_school_service(school_id, triggered_by=f"platform_admin:{admin.user_id}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return APIResponse(
+        success=True,
+        message="Demo school reset to initial seeded state"
+    )
+
+
+@router.post("/schools/demo/seed")
+async def seed_demo_school(
+    force_seed: bool = False,
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """
+    Create demo school + demo user if missing, and seed data.
+    Safe by default — will skip if data already exists unless force_seed=True.
+    """
+    result = seed_demo_school_util(ensure_demo_user=True, force_seed=force_seed)
+    return APIResponse(
+        success=True,
+        data=result,
+        message="Demo school seed complete"
+    )

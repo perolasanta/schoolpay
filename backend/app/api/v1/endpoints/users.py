@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
-VALID_SCHOOL_ROLES = {"school_admin", "bursar", "teacher", "accountant"}
+VALID_SCHOOL_ROLES = {"school_admin", "bursar", "teacher", "accountant", "demo_viewer"}
 
 
 def require_admin(current_user: TokenData = Depends(get_current_user)) -> TokenData:

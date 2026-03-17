@@ -14,7 +14,7 @@ router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
 
 @router.get("/current")
 async def get_current_subscription(
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant", "demo_viewer")),
 ):
     school_id = str(user.school_id)
     res = (
@@ -33,7 +33,7 @@ async def get_current_subscription(
 
 @router.get("/bank-details")
 async def get_subscription_bank_details(
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant", "demo_viewer")),
 ):
     row = (
         supabase_admin.table("platform_settings")
@@ -48,7 +48,7 @@ async def get_subscription_bank_details(
 @router.get("/{sub_id}/invoice")
 async def download_subscription_invoice(
     sub_id: str,
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant", "demo_viewer")),
 ):
     school_id = str(user.school_id)
     sub = (

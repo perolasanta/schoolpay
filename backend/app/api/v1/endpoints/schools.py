@@ -21,6 +21,29 @@ class SchoolProfileUpdate(BaseModel):
     state: Optional[str] = None
 
 
+# GET /schools/current
+# Returns basic school state used by the frontend to determine
+# demo mode, subscription state, and expiry banners.
+
+@router.get("/current")
+async def get_current_school(
+    user: CurrentUser = Depends(get_active_user),
+):
+    school_id = str(user.school_id)
+
+    result = (
+        supabase_admin.table("schools")
+        .select("id, name, mode, demo_expires_at, subscription_status")
+        .eq("id", school_id)
+        .limit(1)
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(status_code=404, detail="School not found")
+
+    return APIResponse(data=result.data[0])
+
 @router.get("/profile")
 async def get_school_profile(
     user: CurrentUser = Depends(get_active_user),

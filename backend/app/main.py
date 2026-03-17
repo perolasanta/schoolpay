@@ -27,6 +27,8 @@ from app.api.v1.router import api_router
 import asyncio
 from app.services.notification_service import overdue_scheduler_loop, get_http_client
 from app.services.subscription_service import subscription_scheduler_loop
+from app.services.demo_school_service import demo_reset_scheduler_loop
+from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util
 from app.core.sentry import init_sentry
 from sentry_sdk.integrations.asgi import SentryAsgiMiddleware
 
@@ -61,11 +63,21 @@ async def lifespan(app: FastAPI):
     else:
         logger.error("❌ Database connection FAILED — check SUPABASE_URL and keys")
 
+    if settings.DEMO_AUTO_SEED_ON_STARTUP:
+        try:
+            seed_demo_school_util(ensure_demo_user=True)
+            logger.info("✅ Demo school seed check complete (startup)")
+        except Exception as exc:
+            logger.error("Demo seed on startup failed: %s", exc)
+
     # Start overdue reminder scheduler
     stop_event = asyncio.Event()
     scheduler_task = asyncio.create_task(overdue_scheduler_loop(stop_event))
     logger.info("✅ Overdue scheduler started (weekdays 8AM Lagos time)")
     asyncio.create_task(subscription_scheduler_loop(stop_event))
+    logger.info("✅ Subscription scheduler started (runs daily)")
+    asyncio.create_task(demo_reset_scheduler_loop(stop_event))
+    logger.info("✅ Demo reset scheduler started (runs daily)")
 
     yield
 

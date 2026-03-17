@@ -55,6 +55,8 @@ from app.utils.idempotency import (
     mark_webhook_event_seen,
 )
 from app.services.pricing_service import build_paystack_charge
+from app.services.school_mode_service import resolve_paystack_credentials
+
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
 public_router = APIRouter(prefix="/pay", tags=["Public Payment"])
@@ -105,6 +107,8 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
         if inv["status"] == "paid":
             raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
 
+        paystack_secret, _ = resolve_paystack_credentials(school_id)
+
         balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
         charge  = build_paystack_charge(float(balance))
 
@@ -145,10 +149,10 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
 
         async with httpx.AsyncClient() as client:
             resp = await client.post(
-                f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
-                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
-                json=paystack_payload,
-            )
+            f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
+            headers={"Authorization": f"Bearer {paystack_secret}"},
+            json=paystack_payload,
+        )
 
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail="Could not create payment. Try again.")
@@ -363,7 +367,7 @@ async def record_bank_transfer(
 async def approve_bank_transfer(
     body: ApproveTransferRequest,
     background_tasks: BackgroundTasks,
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "demo_viewer")),
 ):
     """Bursar approves or rejects a pending bank transfer."""
     try:
@@ -452,7 +456,7 @@ async def approve_bank_transfer(
 
 @router.get("/transfer/pending", response_model=APIResponse[List[PendingTransferItem]])
 async def list_pending_transfers(
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "demo_viewer")),
 ):
     """Bursar's approval queue."""
     db = SchoolDB(str(user.school_id))
@@ -491,7 +495,7 @@ async def list_pending_transfers(
 async def record_cash_payment(
     body: CashPaymentRequest,
     background_tasks: BackgroundTasks,
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "demo_viewer")),
 ):
     """Bursar records cash at the counter. Immediate success — no approval needed."""
     try:

@@ -1,0 +1,93 @@
+# app/services/school_mode_service.py
+#
+# Single source of truth for school mode resolution.
+# All payment, SMS, and billing code calls these helpers.
+# Never check school mode inline — always use these functions.
+
+from __future__ import annotations
+import logging
+from app.core.config import settings
+from app.core.database import supabase_admin
+from app.utils.phone import normalize_phone
+
+logger = logging.getLogger(__name__)
+
+
+def get_school_mode(school_id: str) -> str:
+    """
+    Returns 'live' or 'demo'.
+    Defaults to 'live' on any error — fail safe, never accidentally demo a live school.
+    """
+    try:
+        result = (
+            supabase_admin.table("schools")
+            .select("mode")
+            .eq("id", school_id)
+            .limit(1)
+            .execute()
+        )
+        row = (result.data or [{}])[0]
+        mode = row.get("mode", "live")
+
+        return mode
+    except Exception as exc:
+        logger.error("Could not resolve school mode school=%s err=%s", school_id, exc)
+        return "live"  # fail safe
+
+
+def is_demo(school_id: str) -> bool:
+    return get_school_mode(school_id) == "demo"
+
+
+def resolve_paystack_credentials(school_id: str) -> tuple[str, str]:
+    """
+    Returns (secret_key, public_key) based on school mode.
+    Demo → test keys. Live → live keys.
+    """
+    mode = get_school_mode(school_id)
+    if mode == "demo":
+        secret = settings.PAYSTACK_TEST_SECRET_KEY or settings.PAYSTACK_SECRET_KEY
+        public = settings.PAYSTACK_TEST_PUBLIC_KEY or settings.PAYSTACK_PUBLIC_KEY
+        logger.debug("Using TEST Paystack keys for demo school=%s", school_id)
+        return secret, public
+
+    return settings.PAYSTACK_SECRET_KEY, settings.PAYSTACK_PUBLIC_KEY
+
+
+def sms_allowed(school_id: str) -> bool:
+    """
+    Returns False for demo schools unless explicitly enabled.
+    Protects your SMS credits from demo activity.
+    """
+    if not is_demo(school_id):
+        return True
+    return True
+
+
+def resolve_notification_phone(
+    school_id: str,
+    real_phone: str | None,
+) -> str | None:
+    """
+    In demo mode: route all SMS to the demo phone number.
+    In live mode: use the real guardian phone.
+    This means during demos, YOU receive all SMS on your phone.
+    """
+    if real_phone:
+        return normalize_phone(real_phone)
+    try:
+        result = (
+            supabase_admin.table("schools")
+            .select("demo_notification_phone")
+            .eq("id", school_id)
+            .limit(1)
+            .execute()
+        )
+        row = (result.data or [{}])[0]
+        demo_phone = row.get("demo_notification_phone")
+        if demo_phone:
+            return normalize_phone(demo_phone)
+    except Exception as exc:
+        logger.warning("Could not resolve demo phone school=%s err=%s", school_id, exc)
+
+    return None

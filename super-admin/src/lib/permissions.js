@@ -57,6 +57,30 @@ export const SCHOOL_PERMISSIONS = {
     },
   },
 
+  demo_viewer: {
+    label: 'Demo Viewer',
+    description: 'Demo role. Same as bursar but no destructive actions.',
+    color: '#a78bfa',         // violet
+    nav: ['dashboard', 'students', 'invoices', 'payments', 'debtors', 'approvals'],
+    can: {
+      view_dashboard:       true,
+      view_students:        true,
+      add_student:          false,
+      edit_student:         false,
+      view_invoices:        true,
+      generate_invoices:    true,
+      record_cash:          true,
+      record_transfer:      true,
+      approve_transfers:    true,
+      view_debtors:         true,
+      send_sms_blast:       false,
+      manage_fee_structure: false,
+      manage_users:         false,
+      view_activity_logs:   false,
+      void_payment:         false,
+    },
+  },
+
   teacher: {
     label: 'Teacher',
     description: 'View-only access to students and fee status. Cannot record payments.',

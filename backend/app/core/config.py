@@ -81,9 +81,12 @@ class Settings(BaseSettings):
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 8    # 8 hours (a school workday)
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
-    # ── Paystack ─────────────────────────────────────────────
-    PAYSTACK_SECRET_KEY: str                # sk_live_xxx or sk_test_xxx
-    PAYSTACK_PUBLIC_KEY: str                # pk_live_xxx or pk_test_xxx
+    
+    # ── Paystack (dual environment) ───────────────────────────────
+    PAYSTACK_SECRET_KEY: str          # sk_live_ — for live schools
+    PAYSTACK_PUBLIC_KEY: str          # pk_live_ — for live schools
+    PAYSTACK_TEST_SECRET_KEY: str = "" # sk_test_ — for demo schools
+    PAYSTACK_TEST_PUBLIC_KEY: str = "" # pk_test_ — for demo schools
     PAYSTACK_WEBHOOK_SECRET: str            # Set in Paystack dashboard → Webhooks
     PAYSTACK_BASE_URL: str = "https://api.paystack.co"
     # Platform fee percentage taken from each online payment via Paystack split.
@@ -93,6 +96,15 @@ class Settings(BaseSettings):
     # Example: school charges ₦50,000. Platform fee = 1% = ₦500 → your account.
     # School receives ₦49,500 minus Paystack's fee (~1.5% + ₦100 cap).
     PAYSTACK_PLATFORM_FEE_PERCENT: float = 1.0   # Override in .env
+
+    # ── Demo mode ────────────────────────────────────────────────
+    DEMO_SCHOOL_DEFAULT_EXPIRY_DAYS: int = 30
+    SMS_ENABLED_IN_DEMO: bool = True  # protect your SMS credits
+    DEMO_SCHOOL_RESET_INTERVAL_DAYS: int = 3
+    DEMO_SCHOOL_RESET_HOUR: int = 3
+    DEMO_SCHOOL_RESET_MINUTE: int = 0
+    DEMO_AUTO_SEED_ON_STARTUP: bool = False
+    
 
 
     # ── Termii (SMS + WhatsApp) ──────────────────────────────

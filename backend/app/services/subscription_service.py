@@ -21,6 +21,8 @@ from app.core.database import supabase_admin
 from app.services.pricing_service import calculate_late_penalty, calculate_subscription_quote, BillingCycle
 from app.services.notification_service import send_subscription_overdue_reminders
 from app.services.referral_service import apply_referral_credits
+from app.services.school_mode_service import is_demo
+
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +175,8 @@ async def generate_term_subscription_invoices(
 
     Returns summary of what was generated.
     """
+
+    
     now = datetime.now(timezone.utc)
     due_date = (now + timedelta(days=14)).isoformat()
     grace_ends = (now + timedelta(days=14 + 30)).isoformat()  # due + 30 day grace
@@ -205,6 +209,12 @@ async def generate_term_subscription_invoices(
 
     for school in schools:
         school_id = school["id"]
+
+        # Skip demo schools — they are never billed
+        if is_demo(school_id):
+            logger.info("Skipping subscription invoice — demo school=%s", school_id)
+            skipped += 1
+            continue
 
         # Skip if subscription already exists for this term
         existing = (

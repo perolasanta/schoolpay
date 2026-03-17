@@ -13,6 +13,8 @@ import { useAuth } from '../../lib/auth'
 import { allowedNav, roleInfo } from '../../lib/permissions'
 import api from '../../lib/api'
 
+
+
 // All possible nav items — filtered by allowedNav(role)
 const ALL_NAV = [
   { id: 'dashboard',  to: '/dashboard',  icon: LayoutDashboard, label: 'Dashboard' },
@@ -37,10 +39,11 @@ const ALL_NAV = [
 ]
 
 export default function AppLayout({ children }) {
-  const { user, logout } = useAuth()
+  const { user, logout, school } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
+  
 
 useEffect(() => {
   const fetchPending = () => {
@@ -215,6 +218,28 @@ useEffect(() => {
             {user?.full_name}
           </div>
         </header>
+
+{/* Demo banner — shows on every page when in demo mode */}
+        {school?.mode === 'demo' && (
+          <div style={{
+            background: '#78350F',
+            borderBottom: '1px solid #92400E',
+            padding: '8px 24px',
+            fontSize: 13,
+            color: '#FDE68A',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}>
+            ⚠️ <strong>DEMO MODE</strong> — Payments are simulated with test keys.
+            No real money is charged.
+            {school.demo_expires_at && (
+              <span style={{ marginLeft: 8, opacity: 0.8 }}>
+                Trial expires: {new Date(school.demo_expires_at).toLocaleDateString('en-NG')}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Page content */}
         <main style={{ flex: 1, overflowY: 'auto', padding: '28px 32px' }}>

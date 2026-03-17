@@ -75,11 +75,11 @@ class CurrentUser(BaseModel):
 
     @property
     def is_bursar(self) -> bool:
-        return self.role in ("school_admin", "bursar")
+        return self.role in ("school_admin", "bursar", "demo_viewer")
 
     @property
     def can_record_payments(self) -> bool:
-        return self.role in ("school_admin", "bursar")
+        return self.role in ("school_admin", "bursar", "demo_viewer")
 
     @property
     def can_manage_fees(self) -> bool:
@@ -87,7 +87,7 @@ class CurrentUser(BaseModel):
 
     @property
     def can_generate_invoices(self) -> bool:
-        return self.role == "school_admin"
+        return self.role in ("school_admin", "demo_viewer")
 
 
 # ── Token creation ───────────────────────────────────────────

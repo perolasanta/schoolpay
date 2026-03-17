@@ -201,7 +201,7 @@ async def update_fee_structure(
 @router.post("/invoices/generate", response_model=APIResponse[GenerateInvoicesResponse])
 async def generate_invoices(
     body: GenerateInvoicesRequest,
-    user: CurrentUser = Depends(require_roles("school_admin")),
+    user: CurrentUser = Depends(require_roles("school_admin", "demo_viewer")),
 ):
     """
     The "Generate Term Bills" button.

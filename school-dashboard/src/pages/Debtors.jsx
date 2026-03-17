@@ -63,6 +63,7 @@ export default function Debtors() {
     try {
       const res = await api.post('/sms/blast', {
         term_id: termId,
+        class_id: classId || null,
         message_template: customMsg || null,
       })
       toast.success(res.data.message || `SMS blast queued for ${debtors.length} parents`)

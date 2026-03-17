@@ -16,8 +16,10 @@ from app.core.security import CurrentUser, require_roles
 from app.core.database import SchoolDB, supabase_admin
 from app.services.notification_service import (
     trigger_fee_reminder_blast,
+    count_debtors_for_term,
     _resolve_termii_credentials,
     _termii_api_url,
+    DEFAULT_FEE_REMINDER_TEMPLATE,
 )
 from app.services.activity_service import log_activity
 from app.schemas.common import APIResponse
@@ -34,6 +36,7 @@ router = APIRouter(prefix="/sms", tags=["SMS & Notifications"])
 
 class SmsBlastRequest(BaseModel):
     term_id: str
+    class_id: Optional[str] = None
     message_template: Optional[str] = None   # None → n8n uses default template
 
 
@@ -53,7 +56,7 @@ class SmsBlastResponse(BaseModel):
 
 @router.get("/balance")
 async def get_sms_balance(
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant", "demo_viewer")),
 ):
     """
     Returns the school's Termii wallet balance.
@@ -130,32 +133,24 @@ async def sms_blast(
     term = term_result.data[0]
 
     # 2. Count debtors so UI gets a useful number back
-    debtors_result = (
-        db.select("invoices", "id")
-        .eq("term_id", body.term_id)
-        .in_("status", ["unpaid", "partial"])
-        .execute()
+    debtor_count = count_debtors_for_term(
+        school_id=str(user.school_id),
+        term_id=body.term_id,
+        class_id=body.class_id,
     )
-    debtor_count = len(debtors_result.data or [])
+
+    raw_template = (body.message_template or "").strip()
+    template = raw_template or DEFAULT_FEE_REMINDER_TEMPLATE
 
     if debtor_count == 0:
         return APIResponse(
             data=SmsBlastResponse(
                 queued=0,
                 term_name=term["name"],
-                message_template=body.message_template or "default",
+                message_template=template,
             ),
             message="No debtors found for this term. No messages sent.",
         )
-
-    # 3. Default message template (used by n8n if none provided)
-    default_template = (
-        "Dear {guardian_name}, your ward {student_name} has an outstanding "
-        "fee balance of {balance} for {term_name}. "
-        "Pay securely: {payment_link}. "
-        "Contact us: {school_phone}. - SchoolPay"
-    )
-    template = body.message_template or default_template
 
     # 4. Log the action before firing (so it's recorded even if n8n is slow)
     await log_activity(
@@ -167,16 +162,17 @@ async def sms_blast(
         metadata={
             "term_name":    term["name"],
             "debtor_count": debtor_count,
-            "has_custom_message": body.message_template is not None,
+            "has_custom_message": bool(raw_template),
         },
     )
 
     background_tasks.add_task(
-    trigger_fee_reminder_blast,
-    school_id=str(user.school_id),
-    term_id=body.term_id,
-    message_template=template,
-)
+        trigger_fee_reminder_blast,
+        school_id=str(user.school_id),
+        term_id=body.term_id,
+        class_id=body.class_id,
+        message_template=(raw_template or None),
+    )
 
     return APIResponse(
         data=SmsBlastResponse(
