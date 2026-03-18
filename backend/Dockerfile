@@ -14,10 +14,10 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /build
 
-#RUN apt-get update && apt-get install -y --no-install-recommends \
-#        gcc \
- #       libpq-dev \
-  #  && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc \
+        libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 #RUN python -m venv /venv
 #ENV PATH="/venv/bin:$PATH"
@@ -36,10 +36,10 @@ RUN groupadd -r appuser && useradd -r -g appuser appuser
 
 WORKDIR /app
 
-#RUN apt-get update && apt-get install -y --no-install-recommends \
- #       libpq5 \
-  #      curl \
-  #  && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpq5 \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy installed packages from builder — the only thing we need from stage 1
 #COPY --from=builder /build/packages /app/packages
@@ -73,7 +73,7 @@ CMD ["gunicorn", "app.main:app", \
      "--workers", "4", \
      "--bind", "0.0.0.0:8000", \
      "--timeout", "120", \
-     "--keepalive", "5", \
+     "--keep-alive", "5", \
      "--preload", \
      "--access-logfile", "-", \
      "--error-logfile", "-"]
