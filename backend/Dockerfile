@@ -45,10 +45,12 @@ WORKDIR /app
 #COPY --from=builder /build/packages /app/packages
 #ENV PYTHONPATH="/app/packages:$PYTHONPATH"
 
+# Look inside /build/packages/bin/ instead of /usr/local/bin/
+COPY --from=builder /build/packages/bin/gunicorn /usr/local/bin/gunicorn
+COPY --from=builder /build/packages/bin/uvicorn /usr/local/bin/uvicorn
+
+# This copies the actual library files
 COPY --from=builder /build/packages /usr/local/lib/python3.12/site-packages
-# 2. Copy the gunicorn executable specifically (it lands in /bin)
-COPY --from=builder /usr/local/bin/gunicorn /usr/local/bin/gunicorn
-COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
 
 # Copy application source
 COPY --chown=appuser:appuser . .
