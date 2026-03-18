@@ -1,0 +1,138 @@
+# .github/workflows/deploy.yml
+#
+# Triggers: push to main branch, or manual dispatch from GitHub UI.
+#
+# Flow:
+#   1. Build backend image  ─┐
+#   2. Build frontend image  ─┼─ parallel jobs
+#   3. Build super admin     ─┘
+#
+# This workflow is local/VPS-agnostic:
+# - No SSH, no deploy step, no registry push.
+# - Use it to validate Docker builds until you're ready to deploy.
+#
+# Optional GitHub Secrets (repo Settings → Secrets → Actions):
+#   VITE_API_URL                 https://api.schoolpay.com.ng
+#   VITE_SENTRY_DSN              Sentry DSN for frontend
+#   VITE_SUPERADMIN_SENTRY_DSN   Sentry DSN for super admin
+
+name: Build Docker Images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  BACKEND_IMAGE: schoolpay-backend
+  FRONTEND_IMAGE: schoolpay-frontend
+  SUPER_ADMIN_IMAGE: schoolpay-super-admin
+
+jobs:
+
+  # ────────────────────────────────────────────────────────────
+  test-backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+        run: pytest -q
+
+  # ────────────────────────────────────────────────────────────
+  build-backend:
+    name: Build & Push Backend
+    runs-on: ubuntu-latest
+    needs: [test-backend]
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false
+          tags: ${{ env.BACKEND_IMAGE }}:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+
+  # ────────────────────────────────────────────────────────────
+  build-frontend:
+    name: Build & Push Frontend
+    runs-on: ubuntu-latest
+    needs: [test-backend]
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: ./school-dashboard
+          file: ./school-dashboard/Dockerfile
+          push: false
+          tags: ${{ env.FRONTEND_IMAGE }}:ci
+          build-args: |
+            VITE_API_URL=${{ secrets.VITE_API_URL }}
+            VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
+            VITE_SENTRY_ENVIRONMENT=production
+            VITE_APP_VERSION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ────────────────────────────────────────────────────────────
+  build-super-admin:
+    name: Build & Push Super Admin
+    runs-on: ubuntu-latest
+    needs: [test-backend]
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: ./super-admin
+          file: ./super-admin/Dockerfile
+          push: false
+          tags: ${{ env.SUPER_ADMIN_IMAGE }}:ci
+          build-args: |
+            VITE_API_URL=${{ secrets.VITE_API_URL }}
+            VITE_SUPERADMIN_SENTRY_DSN=${{ secrets.VITE_SUPERADMIN_SENTRY_DSN }}
+            VITE_SUPERADMIN_SENTRY_ENVIRONMENT=production
+            VITE_APP_VERSION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

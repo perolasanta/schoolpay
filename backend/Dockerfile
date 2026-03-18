@@ -9,21 +9,24 @@
 # ── Stage 1: builder ─────────────────────────────────────────
 FROM python:3.12-slim AS builder
 
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
 WORKDIR /build
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        gcc \
-        libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+#RUN apt-get update && apt-get install -y --no-install-recommends \
+#        gcc \
+ #       libpq-dev \
+  #  && rm -rf /var/lib/apt/lists/*
 
-RUN python -m venv /build/venv
-ENV PATH="/build/venv/bin:$PATH"
+#RUN python -m venv /venv
+#ENV PATH="/venv/bin:$PATH"
 
 # Copy requirements first — layer cache means this only reruns when
 # requirements.txt changes, not on every code change.
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
- && pip install --no-cache-dir -r requirements.txt
+ && pip install --no-cache-dir --target /build/packages -r requirements.txt
 
 
 # ── Stage 2: runtime ─────────────────────────────────────────
@@ -33,17 +36,25 @@ RUN groupadd -r appuser && useradd -r -g appuser appuser
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        libpq5 \
-        curl \
-    && rm -rf /var/lib/apt/lists/*
+#RUN apt-get update && apt-get install -y --no-install-recommends \
+ #       libpq5 \
+  #      curl \
+  #  && rm -rf /var/lib/apt/lists/*
 
-# Copy venv from builder — the only thing we need from stage 1
-COPY --from=builder /build/venv /app/venv
-ENV PATH="/app/venv/bin:$PATH"
+# Copy installed packages from builder — the only thing we need from stage 1
+#COPY --from=builder /build/packages /app/packages
+#ENV PYTHONPATH="/app/packages:$PYTHONPATH"
+
+COPY --from=builder /build/packages /usr/local/lib/python3.12/site-packages
+# 2. Copy the gunicorn executable specifically (it lands in /bin)
+COPY --from=builder /usr/local/bin/gunicorn /usr/local/bin/gunicorn
+COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
 
 # Copy application source
 COPY --chown=appuser:appuser . .
+
+# Ensure Python looks in the site-packages folder we just populated
+ENV PYTHONPATH=/usr/local/lib/python3.12/site-packages
 
 USER appuser
 

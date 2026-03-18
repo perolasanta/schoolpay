@@ -1,0 +1,55 @@
+# docker-compose.local.yml
+# LOCAL TESTING — pulls pre-built images from GHCR
+# Use this after GitHub Actions builds succeed.
+# Much faster than building locally.
+#
+# Setup:
+#   echo YOUR_GITHUB_PAT | docker login ghcr.io -u YOUR_USERNAME --password-stdin
+#
+# Usage:
+#   GITHUB_REPOSITORY_OWNER=your-username docker compose -f docker-compose.local.yml up
+#   GITHUB_REPOSITORY_OWNER=your-username docker compose -f docker-compose.local.yml pull
+#   GITHUB_REPOSITORY_OWNER=your-username docker compose -f docker-compose.local.yml down
+
+services:
+
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-backend:latest
+    container_name: schoolpay_backend_local
+    ports:
+      - "8000:8000"
+    env_file:
+      - backend/.env
+    environment:
+      ENVIRONMENT: development
+      FRONTEND_URL: http://localhost:3000
+      PAYMENT_PAGE_URL: http://localhost:3000
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3002
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - schoolpay_local
+
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-frontend:latest
+    container_name: schoolpay_frontend_local
+    ports:
+      - "3000:80"
+    networks:
+      - schoolpay_local
+
+  super-admin:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-super-admin:latest
+    container_name: schoolpay_super_admin_local
+    ports:
+      - "3002:80"
+    networks:
+      - schoolpay_local
+
+networks:
+  schoolpay_local:
+    driver: bridge

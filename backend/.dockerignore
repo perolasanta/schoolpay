@@ -10,6 +10,7 @@ __pycache__
 .env.*
 !.env.template
 .venv
+.venv/
 venv/
 *.egg-info/
 .git

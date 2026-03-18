@@ -1,0 +1,105 @@
+# docker-compose.yml
+# PRODUCTION — pulls pre-built images from GHCR
+# Used on VPS. GitHub Actions deploys by pulling this file and running it.
+#
+# Usage:
+#   docker compose pull          — pull latest images from GHCR
+#   docker compose up -d         — start all services
+#   docker compose logs -f backend
+#   docker compose ps
+
+services:
+
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-backend:${IMAGE_TAG:-latest}
+    container_name: schoolpay_backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      ENVIRONMENT: production
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - schoolpay
+
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-frontend:${IMAGE_TAG:-latest}
+    container_name: schoolpay_frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay
+
+  super-admin:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-super-admin:${IMAGE_TAG:-latest}
+    container_name: schoolpay_super_admin
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: schoolpay_uptime_kuma
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "/app/extra/healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay
+
+volumes:
+  uptime_kuma_data:
+    driver: local
+
+networks:
+  schoolpay:
+    driver: bridge

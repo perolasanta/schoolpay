@@ -1,0 +1,109 @@
+# docker-compose.vps.yml
+#
+# VPS deployment compose file:
+# - Pulls prebuilt images from GHCR.
+# - Reads secrets from .env.
+# - All ports bound to 127.0.0.1 — your host NGINX reverse proxy handles external traffic.
+
+services:
+
+  # ── FastAPI Backend ─────────────────────────────────────────
+  backend:
+    image: ghcr.io/${GHCR_OWNER}/schoolpay-backend:${IMAGE_TAG:-latest}
+    container_name: schoolpay_backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      ENVIRONMENT: production
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - schoolpay
+
+  # ── React Frontend ──────────────────────────────────────────
+  frontend:
+    image: ghcr.io/${GHCR_OWNER}/schoolpay-frontend:${IMAGE_TAG:-latest}
+    container_name: schoolpay_frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay
+
+  # ── Super Admin Frontend ───────────────────────────────────
+  super-admin:
+    image: ghcr.io/${GHCR_OWNER}/schoolpay-super-admin:${IMAGE_TAG:-latest}
+    container_name: schoolpay_super_admin
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay
+
+  # ── Uptime Kuma ─────────────────────────────────────────────
+  # Self-hosted uptime monitoring at status.schoolpay.com.ng
+  # Data persisted in named volume — survives restarts and redeployments.
+  # Pin to major version (1) not latest — prevents surprise breaking changes.
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: schoolpay_uptime_kuma
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "/app/extra/healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay
+
+volumes:
+  uptime_kuma_data:
+    driver: local
+
+networks:
+  schoolpay:
+    driver: bridge

@@ -181,7 +181,7 @@ create_monitor \
 # Replace xxxxxxxxxxxx with your Supabase project ref
 create_monitor \
   "Supabase — Database API" \
-  "https://xxxxxxxxxxxx.supabase.co/rest/v1/" \
+  "https://rkzvvruzdifqssmmrclp.supabase.co/rest/v1/health" \
   120 3
 
 # SSL certificate expiry monitor — alerts when cert expires in <14 days
