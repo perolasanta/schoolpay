@@ -24,7 +24,8 @@ services:
       ENVIRONMENT: development
       FRONTEND_URL: http://localhost:3000
       PAYMENT_PAGE_URL: http://localhost:3000
-      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3002
+      ALLOWED_ORIGINS: '["http://localhost:3000", "http://localhost:3002"]' 
+      # take note of the single quotes, double quotes and block brackets around the JSON string to prevent YAML parsing issues
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s

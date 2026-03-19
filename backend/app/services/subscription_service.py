@@ -7,7 +7,6 @@
 #   1. Finds subscriptions past due_date but within grace period  → sends warning SMS to you
 #   2. Finds subscriptions past grace_period_ends + not paid      → applies 5% penalty (once only)
 #   3. Finds subscriptions past grace_period_ends + 7 days        → suspends school (locked out)
-#   4. Generates next-term subscription invoices for active schools (run once per term start)
 
 from __future__ import annotations
 
@@ -155,8 +154,9 @@ async def suspend_overdue_schools() -> int:
 # ═══════════════════════════════════════════════════════════════
 # SUBSCRIPTION INVOICE GENERATION
 # Call this at the start of each new term for all active schools.
-# You trigger this manually from the super admin panel,
-# or it can run automatically on a date you configure.
+# It now triggers immediately after schools create term invoices (fees endpoint),
+# so it runs before the term starts.
+# This is no longer scheduled in the daily subscription loop.
 # ═══════════════════════════════════════════════════════════════
 
 async def generate_term_subscription_invoices(

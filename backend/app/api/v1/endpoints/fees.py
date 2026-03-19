@@ -19,6 +19,8 @@ from app.schemas.common import APIResponse, PaginatedResponse, PaginationParams
 from app.services.invoice_service import (
     generate_term_invoices, get_invoice_by_token, list_invoices,
 )
+from app.services.subscription_service import generate_term_subscription_invoices
+
 
 router = APIRouter(tags=["Fees & Invoices"])
 
@@ -211,6 +213,16 @@ async def generate_invoices(
         school_id=str(user.school_id),
         data=body,
         generated_by=str(user.user_id),
+    )
+
+    import asyncio
+    # Kick off subscription invoice generation in the background (non-blocking)
+    asyncio.create_task(
+        generate_term_subscription_invoices(
+            term_id=str(body.term_id),
+            triggered_by=str(user.user_id),
+            
+        )
     )
     return APIResponse(data=result, message=result.message)
 

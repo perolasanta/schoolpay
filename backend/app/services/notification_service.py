@@ -311,35 +311,55 @@ async def _log_notification(
         )
  
 
-def _already_sent_subscription_reminder_today(*, school_id: str) -> bool:
+def _get_subscription_reminder_stage(due_date_str: str, grace_ends_str: str) -> str | None:
+    """
+    Returns which reminder stage this subscription is in,
+    or None if no reminder should be sent today.
+    
+    Stages fire once each — checked against notification_logs.
+    """
     now = datetime.now(timezone.utc)
-    start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc).isoformat()
-    end = (
-        datetime(now.year, now.month, now.day, tzinfo=timezone.utc) + timedelta(days=1)
-    ).isoformat()
-    existing = (
+    due    = datetime.fromisoformat(due_date_str.replace("Z", "+00:00"))
+    grace  = datetime.fromisoformat(grace_ends_str.replace("Z", "+00:00"))
+    
+    days_overdue     = (now - due).days
+    days_to_grace    = (grace - now).days
+
+    if days_overdue == 3:
+        return "notice"          # Day 3 — polite notice
+    if days_overdue == 10:
+        return "firm"            # Day 10 — firm reminder
+    if days_to_grace == 5:
+        return "urgent"          # 5 days before grace ends
+    if days_to_grace == 1:
+        return "final_warning"   # 1 day before grace ends
+    return None                  # no reminder today
+
+
+def _already_sent_subscription_stage(
+    *, school_id: str, stage: str, subscription_id: str
+) -> bool:
+    result = (
         supabase_admin.table("notification_logs")
         .select("id")
         .eq("school_id", school_id)
-        .eq("notification_type", "subscription_reminder_auto")
-        .gte("sent_at", start)
-        .lt("sent_at", end)
+        .eq("notification_type", f"subscription_reminder_{stage}")
+        .eq("payment_id", subscription_id)  # scoped to this subscription
         .limit(1)
         .execute()
     )
-    return bool(existing.data)
-
+    return bool(result.data)
 
 async def send_subscription_overdue_reminders() -> int:
-    """
-    Send daily SMS reminders to schools with overdue platform subscriptions
-    that are still within the grace period.
-    """
+    """Find all subscriptions that are overdue 
+    but still in grace period, and send reminders based on 
+    how long overdue they are and how close to grace period end"""
     now = datetime.now(timezone.utc).isoformat()
     rows = (
         supabase_admin.table("platform_subscriptions")
-        .select("id, school_id, amount, amount_due, total_amount, due_date, grace_period_ends, term_label, schools(name, phone)")
-        .in_("status", ["unpaid", "overdue", "pending"])
+        .select("id, school_id, amount, due_date, grace_period_ends, "
+                "term_label, schools(name, phone)")
+        .in_("status", ["unpaid", "overdue"])
         .lt("due_date", now)
         .gt("grace_period_ends", now)
         .execute()
@@ -349,61 +369,74 @@ async def send_subscription_overdue_reminders() -> int:
         return 0
 
     creds = _platform_termii_credentials()
-    sem = asyncio.Semaphore(6)
     sent = 0
 
-    async def _send_one(sub: dict) -> int:
-        async with sem:
-            school = sub.get("schools") or {}
-            school_id = sub.get("school_id")
-            if not school_id:
-                return 0
-            if _already_sent_subscription_reminder_today(school_id=school_id):
-                return 0
+    for sub in subs:
+        school    = sub.get("schools") or {}
+        school_id = sub.get("school_id")
+        if not school_id:
+            continue
 
-            phone = normalize_phone(school.get("phone"))
-            if not phone:
-                return 0
+        stage = _get_subscription_reminder_stage(
+            sub["due_date"], sub["grace_period_ends"]
+        )
+        if not stage:
+            continue   # not a reminder day for this subscription
 
-            school_name = _extract_school_name(school)
-            amount = (
-                sub.get("amount")
-                or sub.get("amount_due")
-                or sub.get("total_amount")
-                or 0
-            )
-            term_label = sub.get("term_label") or "this term"
-            due_date = sub.get("due_date")
-            grace_ends = sub.get("grace_period_ends")
+        if _already_sent_subscription_stage(school_id=school_id, stage=stage):
+            continue   # already sent this stage
 
-            msg = (
-                f"SchoolPay: {school_name} subscription for {term_label} is overdue. "
-                f"Amount due: {_format_amount(amount)}. "
-                f"Due: {str(due_date)[:10]}. Grace ends: {str(grace_ends)[:10]}. "
-                f"Please settle to avoid penalty. - SchoolPay"
-            )
-            sms_res = await _send_termii("generic", phone, msg, creds)
-            await _log_notification(
-                school_id=school_id,
-                student_id=None,
-                payment_id=None,
-                phone=phone,
-                channel="sms",
-                urgency_level="overdue",
-                days_overdue=None,
-                notification_type="subscription_reminder_auto",
-                status = "sent" if sms_res.status == "ok" else "failed", 
-                sms_status=sms_res.status,
-                whatsapp_status=None,
-                message_preview=msg,
-            )
-            return 1
+        phone = normalize_phone(school.get("phone"))
+        if not phone:
+            continue
 
-    counts = await asyncio.gather(*[_send_one(s) for s in subs])
-    sent = sum(counts)
-    logger.info("Subscription reminder SMS sent=%s", sent)
+        school_name = _extract_school_name(school)
+        amount      = sub.get("amount") or 0
+        grace_ends  = sub.get("grace_period_ends", "")[:10]
+        term_label  = sub.get("term_label") or "this term"
+
+        messages = {
+            "notice": (
+                f"SchoolPay: {school_name}, your subscription for {term_label} "
+                f"is due ({_format_amount(amount)}). "
+                f"Please pay to avoid disruption. - SchoolPay"
+            ),
+            "firm": (
+                f"SchoolPay: {school_name}, subscription for {term_label} "
+                f"({_format_amount(amount)}) is overdue. "
+                f"Grace period ends {grace_ends}. Pay now to avoid penalty. - SchoolPay"
+            ),
+            "urgent": (
+                f"URGENT — SchoolPay: {school_name}, grace period ends in 5 days ({grace_ends}). "
+                f"Outstanding: {_format_amount(amount)}. "
+                f"A 5% penalty applies after this date. - SchoolPay"
+            ),
+            "final_warning": (
+                f"FINAL NOTICE — SchoolPay: {school_name}, grace period ends TOMORROW. "
+                f"Pay {_format_amount(amount)} today to avoid penalty and suspension. - SchoolPay"
+            ),
+        }
+
+        msg = messages.get(stage, messages["firm"])
+        sms_res = await _send_termii("generic", phone, msg, creds)
+
+        await _log_notification(
+            school_id=school_id,
+            student_id=None,
+            payment_id=None,
+            phone=phone,
+            channel="sms",
+            notification_type=f"subscription_reminder_{stage}",
+            status=_resolve_status(sms_res),
+            provider_ref=_extract_provider_ref(sms_res),
+            sms_status=sms_res.status,
+            whatsapp_status=None,
+            message_preview=msg,
+        )
+        sent += 1
+
+    logger.info("Subscription reminders sent=%s", sent)
     return sent
-
 
 # ═════════════════════════════════════════════════════════════
 # Payment receipt — fires after every successful payment
@@ -764,25 +797,24 @@ def _get_overdue_rows(days_overdue_min: int = 3, days_overdue_max: int = 60) -> 
     return result.data or []
 
 
-def _already_sent_overdue_today(*, school_id: str, student_id: str) -> bool:
+def _already_sent_overdue_this_week(*, school_id: str, student_id: str) -> bool:
+    """Check if we already sent an overdue reminder this calendar week."""
     now = datetime.now(timezone.utc)
-    start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc).isoformat()
-    end = (
-        datetime(now.year, now.month, now.day, tzinfo=timezone.utc) + timedelta(days=1)
-    ).isoformat()
+    # Start of current week (Monday)
+    week_start = (now - timedelta(days=now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     existing = (
         supabase_admin.table("notification_logs")
         .select("id")
         .eq("school_id", school_id)
         .eq("student_id", student_id)
         .eq("notification_type", "overdue_reminder_auto")
-        .gte("sent_at", start)
-        .lt("sent_at", end)
+        .gte("sent_at", week_start.isoformat())
         .limit(1)
         .execute()
     )
     return bool(existing.data)
-
 
 async def run_daily_overdue_reminders() -> int:
     rows = _get_overdue_rows()
@@ -816,7 +848,7 @@ async def run_daily_overdue_reminders() -> int:
                 )
                 if not phone:
                     return 0
-                if _already_sent_overdue_today(
+                if _already_sent_overdue_this_week(
                     school_id=inv["school_id"], student_id=inv["student_id"]
                 ):
                     return 0
