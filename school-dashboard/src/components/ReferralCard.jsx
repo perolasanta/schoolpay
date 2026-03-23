@@ -197,7 +197,7 @@ export default function ReferralCard({ compact = false }) {
             {copied ? <><Check size={14} /> Copied!</> : <><Copy size={14} /> Copy</>}
           </button>
           <a
-            href={`https://wa.me/?text=${encodeURIComponent(`Use my SchoolPay referral code ${data.referral_code} during onboarding.`)}`}
+            href={`https://wa.me/?text=${encodeURIComponent(`Use my Bursara referral code ${data.referral_code} during onboarding.`)}`}
             target="_blank"
             rel="noreferrer"
             style={{
@@ -218,7 +218,7 @@ export default function ReferralCard({ compact = false }) {
           </a>
         </div>
         <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
-          Share this code with other school proprietors. They give it to SchoolPay during onboarding.
+          Share this code with other school proprietors. They give it to Bursara during onboarding.
         </p>
       </div>
 

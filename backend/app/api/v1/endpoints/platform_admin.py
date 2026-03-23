@@ -176,10 +176,10 @@ async def _create_paystack_subaccount(
                 "settlement_bank":    bank_code,
                 "account_number":     account_number,
                 "percentage_charge":  0,
-                "description":        f"SchoolPay school account — {school_id}",
+                "description":        f"Bursara school account — {school_id}",
                 "metadata": {
                     "school_id": school_id,
-                    "platform":  "schoolpay",
+                    "platform":  "bursara",
                 },
             },
         )
@@ -207,7 +207,7 @@ async def platform_login(body: PlatformLoginRequest):
         auth_client = create_client(
             settings.SUPABASE_URL,
             settings.SUPABASE_ANON_KEY,
-            options=SyncClientOptions(schema="schoolpay"),
+            options=SyncClientOptions(schema="bursara"),
         )
         auth_res = auth_client.auth.sign_in_with_password({
             "email": body.email,

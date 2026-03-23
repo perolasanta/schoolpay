@@ -19,7 +19,7 @@ from supabase.lib.client_options import SyncClientOptions
 from pathlib import Path
 from dotenv import load_dotenv
 
-SCHEMA = "schoolpay"
+SCHEMA = "bursara"
 
 # Load .env automatically for local runs
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
@@ -61,9 +61,9 @@ def _ensure_demo_school(sb) -> str:
             }).eq("id", school_id).execute()
         return school_id
 
-    name = _env("DEMO_SCHOOL_NAME", "SchoolPay Demo School")
+    name = _env("DEMO_SCHOOL_NAME", "Bursara Demo School")
     subdomain = _env("DEMO_SCHOOL_SUBDOMAIN", "demo")
-    email = _env("DEMO_SCHOOL_EMAIL", "demo@schoolpay.com.ng")
+    email = _env("DEMO_SCHOOL_EMAIL", "demo@bursara.com.ng")
     phone = _env("DEMO_SCHOOL_PHONE")
     demo_phone = _env("DEMO_NOTIFICATION_PHONE") or phone
 
@@ -81,7 +81,7 @@ def _ensure_demo_school(sb) -> str:
 
 
 def _ensure_demo_user(sb, school_id: str) -> None:
-    email = _env("DEMO_ADMIN_EMAIL", "user.demo@schoolpay.com.ng")
+    email = _env("DEMO_ADMIN_EMAIL", "user.demo@bursara.com.ng")
     password = _env("DEMO_ADMIN_PASSWORD", "DemoSchool123!")
     full_name = _env("DEMO_ADMIN_NAME", "Demo Viewer")
     role = _env("DEMO_ADMIN_ROLE", "demo_viewer")

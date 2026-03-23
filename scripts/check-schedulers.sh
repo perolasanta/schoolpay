@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/check-schedulers.sh
 #
-# Verifies that SchoolPay's Python background schedulers ran successfully.
+# Verifies that Bursara's Python background schedulers ran successfully.
 # Checks both:
 #   1. subscription_scheduler_loop  — penalty + suspension checks
 #   2. overdue_reminder_loop        — daily SMS reminders to debtors
@@ -16,8 +16,8 @@
 set -euo pipefail
 
 SLACK_WEBHOOK="${SLACK_WEBHOOK:-}"
-DEPLOY_DIR="${DEPLOY_DIR:-/home/ubuntu/schoolpay}"
-STATE_DIR="/tmp/schoolpay_monitor"
+DEPLOY_DIR="${DEPLOY_DIR:-/home/ubuntu/bursara}"
+STATE_DIR="/tmp/bursara_monitor"
 mkdir -p "$STATE_DIR"
 
 TODAY=$(date '+%Y-%m-%d')
@@ -36,14 +36,14 @@ send_slack() {
         \"color\": \"$COLOR\",
         \"title\": \"$TITLE\",
         \"text\": \"$MESSAGE\",
-        \"footer\": \"SchoolPay Scheduler Monitor · $TIMESTAMP\"
+        \"footer\": \"Bursara Scheduler Monitor · $TIMESTAMP\"
       }]
     }" > /dev/null
 }
 
 # ── Fetch today's backend logs ────────────────────────────────
 # --since: last 4 hours catches a scheduler that ran at 08:00
-LOGS=$(docker logs schoolpay_backend --since="4h" 2>&1 || echo "")
+LOGS=$(docker logs bursara_backend --since="4h" 2>&1 || echo "")
 
 if [ -z "$LOGS" ]; then
   send_slack "warning" \
@@ -79,7 +79,7 @@ check_scheduler() {
     if [ ! -f "$STATE_FILE" ]; then
       send_slack "warning" \
         "⚠️ Scheduler May Have Missed Run: $NAME" \
-        "No log output found for *$NAME* in the last 4 hours.\n\nExpected pattern: \`$PATTERN\`\n\nCheck manually:\n\`docker logs schoolpay_backend --since=6h 2>&1 | grep $PATTERN\`\n\nIf this is the first run of the day and it's before 09:00 WAT, this alert may be a false positive."
+        "No log output found for *$NAME* in the last 4 hours.\n\nExpected pattern: \`$PATTERN\`\n\nCheck manually:\n\`docker logs bursara_backend --since=6h 2>&1 | grep $PATTERN\`\n\nIf this is the first run of the day and it's before 09:00 WAT, this alert may be a false positive."
       touch "$STATE_FILE"
     fi
   fi

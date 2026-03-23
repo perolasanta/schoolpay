@@ -11,8 +11,8 @@
 services:
 
   backend:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-backend:${IMAGE_TAG:-latest}
-    container_name: schoolpay_backend
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-backend:${IMAGE_TAG:-latest}
+    container_name: bursara_backend
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:8000"
@@ -32,11 +32,11 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - schoolpay
+      - bursara
 
   frontend:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-frontend:${IMAGE_TAG:-latest}
-    container_name: schoolpay_frontend
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-frontend:${IMAGE_TAG:-latest}
+    container_name: bursara_frontend
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:80"
@@ -52,11 +52,11 @@ services:
         max-size: "5m"
         max-file: "2"
     networks:
-      - schoolpay
+      - bursara
 
   super-admin:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-super-admin:${IMAGE_TAG:-latest}
-    container_name: schoolpay_super_admin
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-super-admin:${IMAGE_TAG:-latest}
+    container_name: bursara_super_admin
     restart: unless-stopped
     ports:
       - "127.0.0.1:3002:80"
@@ -72,11 +72,11 @@ services:
         max-size: "5m"
         max-file: "2"
     networks:
-      - schoolpay
+      - bursara
 
   uptime-kuma:
     image: louislam/uptime-kuma:1
-    container_name: schoolpay_uptime_kuma
+    container_name: bursara_uptime_kuma
     restart: unless-stopped
     ports:
       - "127.0.0.1:3001:3001"
@@ -94,12 +94,12 @@ services:
         max-size: "5m"
         max-file: "2"
     networks:
-      - schoolpay
+      - bursara
 
 volumes:
   uptime_kuma_data:
     driver: local
 
 networks:
-  schoolpay:
+  bursara:
     driver: bridge

@@ -29,7 +29,7 @@ VALID_PLATFORM_ROLES = {"platform_admin", "platform_support"}
 async def list_team(current_user: CurrentUser = Depends(require_platform_admin)):
     try:
         db = make_query_client()
-        db.postgrest.schema("schoolpay")
+        db.postgrest.schema("bursara")
         try:
             result = (
                 db.table("platform_users")
@@ -92,7 +92,7 @@ async def create_team_member(
     # Insert into platform_users
     try:
         db = make_query_client()
-        db.postgrest.schema("schoolpay")
+        db.postgrest.schema("bursara")
         payload = {
             "auth_id": str(auth_id),
             "full_name": body.full_name,
@@ -137,7 +137,7 @@ async def update_team_member(
 
     try:
         db = make_query_client()
-        db.postgrest.schema("schoolpay")
+        db.postgrest.schema("bursara")
         result = (
             db.table("platform_users")
             .update(updates)
@@ -161,7 +161,7 @@ async def delete_team_member(
         raise HTTPException(status_code=400, detail="You cannot delete your own account.")
 
     db = make_query_client()
-    db.postgrest.schema("schoolpay")
+    db.postgrest.schema("bursara")
 
     existing = (
         db.table("platform_users")
@@ -180,7 +180,7 @@ async def delete_team_member(
     member = rows[0]
 
     db2 = make_query_client()
-    db2.postgrest.schema("schoolpay")
+    db2.postgrest.schema("bursara")
     db2.table("platform_users").delete().eq("id", str(member_id)).execute()
 
     auth_id = member.get("auth_id")

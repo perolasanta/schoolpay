@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/healthcheck.sh
 #
-# Comprehensive health check for SchoolPay VPS.
+# Comprehensive health check for Bursara VPS.
 # Runs every 5 minutes via cron.
 # Sends Slack alert if anything is wrong.
 # Sends a daily "all clear" at 08:05 WAT so you know it's working.
@@ -17,8 +17,8 @@ set -euo pipefail
 
 # ── Config ────────────────────────────────────────────────────
 SLACK_WEBHOOK="${SLACK_WEBHOOK:-}"
-DEPLOY_DIR="${DEPLOY_DIR:-/home/ubuntu/schoolpay}"
-API_URL="${API_URL:-https://api.schoolpay.com.ng}"
+DEPLOY_DIR="${DEPLOY_DIR:-/home/ubuntu/bursara}"
+API_URL="${API_URL:-https://api.bursara.com.ng}"
 
 # Thresholds
 DISK_WARN_PCT=75
@@ -28,7 +28,7 @@ MEM_CRIT_PCT=95
 
 # State file — tracks which alerts have already been sent
 # Prevents Slack spam: only alerts once per issue, then again when resolved
-STATE_DIR="/tmp/schoolpay_monitor"
+STATE_DIR="/tmp/bursara_monitor"
 mkdir -p "$STATE_DIR"
 
 # Daily heartbeat hour (WAT = UTC+1, so 07:05 UTC = 08:05 WAT)
@@ -58,7 +58,7 @@ send_slack() {
         \"color\": \"$COLOR\",
         \"title\": \"$EMOJI  $TITLE\",
         \"text\": \"$MESSAGE\",
-        \"footer\": \"SchoolPay Monitor · $HOSTNAME · $TIMESTAMP\",
+        \"footer\": \"Bursara Monitor · $HOSTNAME · $TIMESTAMP\",
         \"ts\": $(date +%s)
       }]
     }" > /dev/null
@@ -96,7 +96,7 @@ resolve_alert() {
 # ── Check: Docker containers ──────────────────────────────────
 
 check_containers() {
-  local CONTAINERS=("schoolpay_backend" "schoolpay_frontend" "schoolpay_super_admin" "schoolpay_n8n" "schoolpay_uptime_kuma")
+  local CONTAINERS=("bursara_backend" "bursara_frontend" "bursara_super_admin" "bursara_n8n" "bursara_uptime_kuma")
   local FAILED=()
 
   for CONTAINER in "${CONTAINERS[@]}"; do
@@ -188,7 +188,7 @@ check_memory() {
 # ── Check: SSL certificate expiry ────────────────────────────
 
 check_ssl() {
-  local DOMAINS=("app.schoolpay.com.ng" "admin.schoolpay.com.ng" "api.schoolpay.com.ng" "pay.schoolpay.com.ng")
+  local DOMAINS=("app.bursara.com.ng" "admin.bursara.com.ng" "api.bursara.com.ng" "pay.bursara.com.ng")
 
   for DOMAIN in "${DOMAINS[@]}"; do
     local EXPIRY_DATE DAYS_LEFT
@@ -244,7 +244,7 @@ send_heartbeat() {
       UPTIME_DAYS=$(awk '{print int($1/86400)}' /proc/uptime)
 
       send_slack "good" \
-        "✅ SchoolPay Daily Status" \
+        "✅ Bursara Daily Status" \
         "All systems operational.\n\n• Disk: ${DISK_PCT}%\n• Memory: ${MEM_PCT}%\n• VPS uptime: ${UPTIME_DAYS} days\n• Containers: $(docker compose -f $DEPLOY_DIR/docker-compose.yml ps --services --filter status=running 2>/dev/null | wc -l) running" \
         "🟢"
 

@@ -1,12 +1,12 @@
-# SchoolPay Context
+# Bursara Context
 
 ## Overview
-SchoolPay is a multi-tenant fee management and payment automation platform for Nigerian schools. The codebase includes a FastAPI backend, two React dashboards (school staff and platform admin), a public payment page for parents, and production infrastructure via Docker + NGINX with automation and monitoring add-ons.
+Bursara is a multi-tenant fee management and payment automation platform for Nigerian schools. The codebase includes a FastAPI backend, two React dashboards (school staff and platform admin), a public payment page for parents, and production infrastructure via Docker + NGINX with automation and monitoring add-ons.
 
 ## Architecture
 - Backend: FastAPI app in `backend/` with Supabase as the database layer.
 - Frontends: React (Vite) SPAs in `school-dashboard/` (school staff + parent pay page) and `super-admin/` (platform admin).
-- Infrastructure: `docker-compose.yml` for backend, two frontends, n8n automation, and Uptime Kuma; reverse-proxied by `nginx/schoolpay.conf`.
+- Infrastructure: `docker-compose.yml` for backend, two frontends, n8n automation, and Uptime Kuma; reverse-proxied by `nginx/bursara.conf`.
 
 ## Core Product Capabilities
 - School management: schools, users, roles, and platform admin workflows.
@@ -64,14 +64,14 @@ SchoolPay is a multi-tenant fee management and payment automation platform for N
 - Config file: `docker-compose.yml`.
 
 ### NGINX Reverse Proxy
-- Config: `nginx/schoolpay.conf`.
+- Config: `nginx/bursara.conf`.
 - Subdomains:
-  - `app.schoolpay.com.ng` → school dashboard
-  - `pay.schoolpay.com.ng` → parent pay page (same frontend)
-  - `admin.schoolpay.com.ng` → super admin
-  - `api.schoolpay.com.ng` → FastAPI API
-  - `n8n.schoolpay.com.ng` → n8n automation
-  - `status.schoolpay.com.ng` → Uptime Kuma
+  - `app.bursara.com.ng` → school dashboard
+  - `pay.bursara.com.ng` → parent pay page (same frontend)
+  - `admin.bursara.com.ng` → super admin
+  - `api.bursara.com.ng` → FastAPI API
+  - `n8n.bursara.com.ng` → n8n automation
+  - `status.bursara.com.ng` → Uptime Kuma
 
 ## Key Files and Folders
 - `backend/`: FastAPI app, schemas, services, utils, and tests.
@@ -129,7 +129,7 @@ tree -L 2 -I 'node_modules|venv|__pycache__|.git'~
 │   ├── WORKFLOW_BUILD_MATRIX.md
 │   └── workflows
 ├── nginx
-│   └── schoolpay.conf
+│   └── bursara.conf
 ├── requirements.txt
 ├── school-dashboard
 │   ├── dist

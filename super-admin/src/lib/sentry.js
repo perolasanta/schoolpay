@@ -1,6 +1,6 @@
 // super-admin/src/lib/sentry.js
 //
-// Sentry initialization for SchoolPay Super Admin (React).
+// Sentry initialization for Bursara Super Admin (React).
 // Import and call initSentry() once in main.jsx before rendering.
 //
 // Install:
@@ -33,7 +33,7 @@ export function initSentry() {
     sampleRate: 1.0,
     sendDefaultPii: false,
     allowUrls: [
-      /https:\/\/admin\.schoolpay\.com\.ng/,
+      /https:\/\/admin\.bursara\.com\.ng/,
     ],
     ignoreErrors: [
       "ResizeObserver loop limit exceeded",

@@ -1,6 +1,6 @@
 // src/pages/PayPage.jsx
 // PUBLIC PAGE — No login required.
-// Parent opens: schoolpay.com.ng/pay/{token}
+// Parent opens: bursara.com.ng/pay/{token}
 
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'

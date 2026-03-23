@@ -1,6 +1,6 @@
 # app/services/pricing_service.py
 #
-# Single source of truth for all SchoolPay billing rules.
+# Single source of truth for all Bursara billing rules.
 # Every pricing decision lives here. Nothing is hardcoded elsewhere.
 #
 # Rules enforced:

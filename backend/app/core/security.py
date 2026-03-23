@@ -263,12 +263,12 @@ async def require_active_subscription(
 
         school = result.data
         if not school:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="School account not found. Contact SchoolPay support.")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="School account not found. Contact Bursara support.")
 
         if not school["is_active"]:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail="Your school account is inactive. Contact SchoolPay support.",
+                detail="Your school account is inactive. Contact Bursara support.",
             )
 
         if school["subscription_status"] == "suspended":
@@ -276,7 +276,7 @@ async def require_active_subscription(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=(
                     "Your subscription is overdue. "
-                    "Please pay your SchoolPay subscription to continue."
+                    "Please pay your Bursara subscription to continue."
                 ),
             )
 

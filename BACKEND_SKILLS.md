@@ -1,11 +1,11 @@
-# SchoolPay Backend Skills Framework
+# Bursara Backend Skills Framework
 # Version: 2.0
 # Audience: AI coding agents (Claude, Codex, Cline) and senior backend/devops engineers
 # Stack: FastAPI · Supabase/PostgreSQL · Paystack · Termii · Docker · NGINX
 # Last updated: Session 8
 #
 # ⚠️  READ THIS FIRST — SCHOOLPAY-SPECIFIC RULES OVERRIDE GENERIC FASTAPI PATTERNS
-# If a generic pattern conflicts with a SchoolPay-specific rule, the SchoolPay rule wins.
+# If a generic pattern conflicts with a Bursara-specific rule, the Bursara rule wins.
 
 ---
 
@@ -97,7 +97,7 @@ return StreamingResponse(iter([output.getvalue()]), media_type="text/csv",
 
 ---
 
-# 2. Database Access — Critical SchoolPay Rules
+# 2. Database Access — Critical Bursara Rules
 
 ## 2.1 Two Clients — Know When to Use Each
 
@@ -128,13 +128,13 @@ Rules:
 ## 2.2 Schema — This is Non-Negotiable
 
 ```
-ALL tables live in the schoolpay schema, NOT public.
+ALL tables live in the bursara schema, NOT public.
 
-Every raw SQL query must reference: schoolpay.table_name
-Or ensure search_path = schoolpay is set on the connection.
+Every raw SQL query must reference: bursara.table_name
+Or ensure search_path = bursara is set on the connection.
 
 WRONG: SELECT * FROM invoices WHERE ...
-RIGHT: SELECT * FROM schoolpay.invoices WHERE ...
+RIGHT: SELECT * FROM bursara.invoices WHERE ...
 ```
 
 ## 2.3 Row Level Security
@@ -142,7 +142,7 @@ RIGHT: SELECT * FROM schoolpay.invoices WHERE ...
 RLS is active on all tables except `platform_users` and `platform_settings`.
 Those two are accessed exclusively via `supabase_admin`.
 
-Helper functions available in the `schoolpay` schema:
+Helper functions available in the `bursara` schema:
 - `auth_school_id()` — returns school_id from JWT
 - `auth_user_role()` — returns role from JWT
 - `is_platform_admin()` — returns true for platform admin users
@@ -151,7 +151,7 @@ All RLS policies use `auth_school_id()` — never the subquery pattern.
 
 ## 2.4 Transaction Atomicity — Trigger-Based, Not Application-Level
 
-SchoolPay uses Postgres triggers for atomic payment operations.
+Bursara uses Postgres triggers for atomic payment operations.
 The Supabase Python client does NOT support multi-statement transactions.
 
 ```
@@ -253,11 +253,11 @@ Rules:
 
 ## 4.1 Three Payment Flows
 
-SchoolPay supports exactly three payment flows. Every payment must go through one.
+Bursara supports exactly three payment flows. Every payment must go through one.
 
 ```
 Flow 1 — Online (Paystack):
-  Parent opens pay.schoolpay.com.ng/{token} (no login)
+  Parent opens pay.bursara.com.ng/{token} (no login)
   → FastAPI validates token + initializes Paystack
   → Parent pays on Paystack checkout
   → Paystack sends webhook to /api/v1/payments/webhook/paystack
@@ -330,7 +330,7 @@ Flow 3 — Cash:
 
 # 5. Multi-Tenant SaaS Safety
 
-SchoolPay is a multi-tenant SaaS. A school must NEVER see another school's data.
+Bursara is a multi-tenant SaaS. A school must NEVER see another school's data.
 
 ```
 The school_id filter is your last line of defence after RLS.
@@ -681,11 +681,11 @@ capture_payment_error(error, "paystack_webhook", school_id, invoice_id)
 ## 13.1 Domain Map
 
 ```
-app.schoolpay.com.ng     → React school dashboard   (container port 3000)
-pay.schoolpay.com.ng     → Parent payment page       (same container as app)
-admin.schoolpay.com.ng   → Super admin React app     (container port 3002)
-api.schoolpay.com.ng     → FastAPI backend           (container port 8000)
-status.schoolpay.com.ng  → Uptime Kuma monitoring    (container port 3001)
+app.bursara.com.ng     → React school dashboard   (container port 3000)
+pay.bursara.com.ng     → Parent payment page       (same container as app)
+admin.bursara.com.ng   → Super admin React app     (container port 3002)
+api.bursara.com.ng     → FastAPI backend           (container port 8000)
+status.bursara.com.ng  → Uptime Kuma monitoring    (container port 3001)
 ```
 
 n8n is NOT deployed. Its subdomain does not exist.
@@ -757,7 +757,7 @@ All SQL must be idempotent:
   CREATE OR REPLACE FUNCTION ...
   DROP TRIGGER IF EXISTS ... ; CREATE TRIGGER ...
 
-Schema prefix required on all raw SQL: schoolpay.table_name
+Schema prefix required on all raw SQL: bursara.table_name
 
 Current migrations:
   001–004   foundation, views, RLS, seed data
@@ -782,7 +782,7 @@ Before any deployment:
 ```
 Database
   ✔ All migrations applied in order, no errors
-  ✔ All 21 tables exist in schoolpay schema
+  ✔ All 21 tables exist in bursara schema
   ✔ RLS enabled on all tables except platform_users + platform_settings
   ✔ auth_school_id(), auth_user_role(), is_platform_admin() functions exist
   ✔ Payment trigger verified — invoice updates on payment insert
@@ -848,7 +848,7 @@ Do not build any of the above until 10 paying schools are live.
 
 # 17. AI Agent Operating Rules
 
-When modifying the SchoolPay backend, these rules are absolute:
+When modifying the Bursara backend, these rules are absolute:
 
 ```
 1. Never break tenant isolation

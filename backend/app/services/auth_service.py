@@ -35,7 +35,7 @@ async def login_user(request: LoginRequest) -> TokenResponse:
         auth_client = create_client(
             settings.SUPABASE_URL,
             settings.SUPABASE_ANON_KEY,
-            options=SyncClientOptions(schema="schoolpay"),
+            options=SyncClientOptions(schema="bursara"),
         )
         auth_response = auth_client.auth.sign_in_with_password({
             "email": request.email,
@@ -122,7 +122,7 @@ async def login_user(request: LoginRequest) -> TokenResponse:
     if not school.get("is_active", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your school account is inactive. Contact SchoolPay support.",
+            detail="Your school account is inactive. Contact Bursara support.",
         )
 
     # Step 4: Update last_login
@@ -237,7 +237,7 @@ async def refresh_access_token(refresh_token_str: str) -> TokenResponse:
     if not school.get("is_active", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your school account is inactive. Contact SchoolPay support.",
+            detail="Your school account is inactive. Contact Bursara support.",
         )
 
     token_data = TokenData(

@@ -50,13 +50,13 @@ logger = logging.getLogger(__name__)
 # ── Raw clients ───────────────────────────────────────────────
 def _make_admin_client() -> Client:
     # Use the standard initialization
-    options = SyncClientOptions(schema="schoolpay")
+    options = SyncClientOptions(schema="bursara")
     client = create_client(
         settings.SUPABASE_URL,
         settings.SUPABASE_SERVICE_KEY,
         options=options
     )
-    # Remove the manual .postgrest.schema("schoolpay") line 
+    # Remove the manual .postgrest.schema("bursara") line 
     # as it can cause duplicate headers leading to 406
     return client
 
@@ -72,7 +72,7 @@ def make_query_client() -> Client:
     return create_client(
         settings.SUPABASE_URL,
         settings.SUPABASE_SERVICE_KEY,
-        options=SyncClientOptions(schema="schoolpay")
+        options=SyncClientOptions(schema="bursara")
     )
 
 # ── School-scoped DB wrapper ──────────────────────────────────

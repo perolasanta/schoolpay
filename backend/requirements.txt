@@ -1,5 +1,5 @@
 # ============================================================
-# SchoolPay Backend — Python Dependencies
+# Bursara Backend — Python Dependencies
 # Install: pip install -r requirements.txt
 # ============================================================
 

@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from app.core.config import settings
 
-_DEFAULT_DB_PATH = getattr(settings, "IDEMPOTENCY_DB_PATH", "/tmp/schoolpay_idempotency.db")
+_DEFAULT_DB_PATH = getattr(settings, "IDEMPOTENCY_DB_PATH", "/tmp/bursara_idempotency.db")
 
 
 def _connect(db_path: Optional[str] = None) -> sqlite3.Connection:

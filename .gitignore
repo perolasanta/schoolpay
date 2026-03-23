@@ -35,7 +35,10 @@ deployment/
 n8n/
 
 
-
+school-dashboard/dist/
+school-dashboard/node_modules/
+super-admin/dist/
+super-admin/node_modules/
 
 
 # Environment
@@ -72,3 +75,25 @@ todo
 snipps.py
 fix_maybe_single.py
 test_bank_account.py
+*supabase
+LICENSE
+README.md
+
+
+# AI agent skills and configuration
+.agents/
+skills/
+.claude/
+.codex/
+.cline/
+.gemini/
+.github/skill/
+.github/copilot-instructions.md
+
+# But keep your project-level skill files
+!FRONTEND_SKILL.md
+!CLAUDE_CONTEXT.md
+!BACKEND_SKILLS.md
+!CONTEXT.md
+!CONTEXT_EXTEND.md
+

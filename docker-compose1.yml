@@ -1,5 +1,5 @@
 # docker-compose.yml
-# Project root: ~/Documents/Github/schoolpay/docker-compose.yml
+# Project root: ~/Documents/Github/bursara/docker-compose.yml
 #
 # Services:
 #   backend   — FastAPI + gunicorn (port 8000, localhost only)
@@ -17,7 +17,7 @@
 #   docker compose ps                — check health status
 
 # docker-compose.yml
-# Project root: ~/Documents/Github/schoolpay/docker-compose.yml
+# Project root: ~/Documents/Github/bursara/docker-compose.yml
 #
 # Services:
 #   backend      — FastAPI + gunicorn
@@ -32,8 +32,8 @@ services:
 
   # ── FastAPI Backend ─────────────────────────────────────────
   backend:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-backend:${IMAGE_TAG:-latest}
-    container_name: schoolpay_backend
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-backend:${IMAGE_TAG:-latest}
+    container_name: bursara_backend
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:8000"
@@ -53,12 +53,12 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - schoolpay
+      - bursara
 
   # ── React Frontend ──────────────────────────────────────────
   frontend:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-frontend:${IMAGE_TAG:-latest}
-    container_name: schoolpay_frontend
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-frontend:${IMAGE_TAG:-latest}
+    container_name: bursara_frontend
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:80"
@@ -74,12 +74,12 @@ services:
         max-size: "5m"
         max-file: "2"
     networks:
-      - schoolpay
+      - bursara
 
   # ── Super Admin Frontend ───────────────────────────────────
   super-admin:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-super-admin:${IMAGE_TAG:-latest}
-    container_name: schoolpay_super_admin
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-super-admin:${IMAGE_TAG:-latest}
+    container_name: bursara_super_admin
     restart: unless-stopped
     ports:
       - "127.0.0.1:3002:80"
@@ -95,20 +95,20 @@ services:
         max-size: "5m"
         max-file: "2"
     networks:
-      - schoolpay
+      - bursara
 
   # ── n8n Automation ──────────────────────────────────────────
   n8n:
     image: n8nio/n8n:latest
-    container_name: schoolpay_n8n
+    container_name: bursara_n8n
     restart: unless-stopped
     ports:
       - "127.0.0.1:5678:5678"
     environment:
-      N8N_HOST: n8n.schoolpay.com.ng
+      N8N_HOST: n8n.bursara.com.ng
       N8N_PORT: "5678"
       N8N_PROTOCOL: https
-      WEBHOOK_URL: https://n8n.schoolpay.com.ng/
+      WEBHOOK_URL: https://n8n.bursara.com.ng/
       N8N_BASIC_AUTH_ACTIVE: "true"
       N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER}
       N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD}
@@ -130,15 +130,15 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - schoolpay
+      - bursara
 
   # ── Uptime Kuma ─────────────────────────────────────────────
-  # Self-hosted uptime monitoring at status.schoolpay.com.ng
+  # Self-hosted uptime monitoring at status.bursara.com.ng
   # Data persisted in named volume — survives restarts and redeployments.
   # Pin to major version (1) not latest — prevents surprise breaking changes.
   uptime-kuma:
     image: louislam/uptime-kuma:1
-    container_name: schoolpay_uptime_kuma
+    container_name: bursara_uptime_kuma
     restart: unless-stopped
     ports:
       - "127.0.0.1:3001:3001"
@@ -156,7 +156,7 @@ services:
         max-size: "5m"
         max-file: "2"
     networks:
-      - schoolpay
+      - bursara
 
 volumes:
   n8n_data:
@@ -165,5 +165,5 @@ volumes:
     driver: local
 
 networks:
-  schoolpay:
+  bursara:
     driver: bridge

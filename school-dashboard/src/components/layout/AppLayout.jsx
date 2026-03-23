@@ -99,9 +99,9 @@ useEffect(() => {
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16,
               color: 'var(--navy-950)',
-            }}>S</div>
+            }}>B</div>
             <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>SchoolPay</div>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>Bursara</div>
               <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: -2 }}>Fee Management</div>
             </div>
           </div>

@@ -1,4 +1,4 @@
-# SchoolPay — Session 6: React Dashboard Setup Guide
+# Bursara — Session 6: React Dashboard Setup Guide
 
 ## Prerequisites
 - Node.js 18+ installed on your machine
@@ -62,13 +62,13 @@ school-dashboard/
 This project serves **two different audiences**:
 
 ### Staff Dashboard (requires login)
-URL: `app.schoolpay.com.ng`
+URL: `app.bursara.com.ng`
 - Login → Dashboard → Students → Invoices → Payments → Debtors → Approvals
 - Protected routes — redirect to /login if not authenticated
 - JWT token stored in localStorage, auto-attached to every API call
 
 ### Parent Payment Page (no login)
-URL: `pay.schoolpay.com.ng/pay/{token}`
+URL: `pay.bursara.com.ng/pay/{token}`
 - Parent clicks their SMS link → opens this page
 - Shows their child's invoice and fee breakdown
 - Can pay online (Paystack) or submit bank transfer proof

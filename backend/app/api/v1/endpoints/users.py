@@ -43,7 +43,7 @@ async def list_users(current_user: TokenData = Depends(get_current_user)):
     (teachers need to see who else is in the system), but only admin can modify."""
     try:
         db = make_query_client()
-        db.postgrest.schema("schoolpay")
+        db.postgrest.schema("bursara")
         result = (
             db.table("users")
             .select("id, full_name, email, phone, role, is_active, last_login, created_at")
@@ -121,7 +121,7 @@ async def update_user(
 ):
     # Verify user belongs to this school
     db = make_query_client()
-    db.postgrest.schema("schoolpay")
+    db.postgrest.schema("bursara")
 
     try:
         existing = (
@@ -167,7 +167,7 @@ async def update_user(
 
     try:
         db2 = make_query_client()
-        db2.postgrest.schema("schoolpay")
+        db2.postgrest.schema("bursara")
         result = (
             db2.table("users")
             .update(updates)
@@ -204,7 +204,7 @@ async def delete_user(
         raise HTTPException(status_code=400, detail="You cannot delete your own account.")
 
     db = make_query_client()
-    db.postgrest.schema("schoolpay")
+    db.postgrest.schema("bursara")
 
     existing = (
         db.table("users")
@@ -222,7 +222,7 @@ async def delete_user(
         )
 
     db2 = make_query_client()
-    db2.postgrest.schema("schoolpay")
+    db2.postgrest.schema("bursara")
     db2.table("users").delete().eq("id", str(user_id)).eq("school_id", current_user.school_id).execute()
 
     await log_activity(

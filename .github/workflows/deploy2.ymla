@@ -12,7 +12,7 @@
 # - Use it to validate Docker builds until you're ready to deploy.
 #
 # Optional GitHub Secrets (repo Settings → Secrets → Actions):
-#   VITE_API_URL                 https://api.schoolpay.com.ng
+#   VITE_API_URL                 https://api.bursara.com.ng
 #   VITE_SENTRY_DSN              Sentry DSN for frontend
 #   VITE_SUPERADMIN_SENTRY_DSN   Sentry DSN for super admin
 
@@ -24,9 +24,9 @@ on:
   workflow_dispatch:
 
 env:
-  BACKEND_IMAGE: schoolpay-backend
-  FRONTEND_IMAGE: schoolpay-frontend
-  SUPER_ADMIN_IMAGE: schoolpay-super-admin
+  BACKEND_IMAGE: bursara-backend
+  FRONTEND_IMAGE: bursara-frontend
+  SUPER_ADMIN_IMAGE: bursara-super-admin
 
 jobs:
 

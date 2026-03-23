@@ -347,7 +347,7 @@ async def send_referral_nudge(
         f"{short_name}, great {term_name}! You collected {rate_pct}% of fees. "
         f"Know another school struggling with fee collection? "
         f"Refer them with code {referral_code} and get ₦15,000 off your next bill. "
-        f"3 referrals = a FULL TERM FREE. - SchoolPay"
+        f"3 referrals = a FULL TERM FREE. - Bursara"
     )
 
     # Import here to avoid circular imports

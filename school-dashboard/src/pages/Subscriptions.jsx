@@ -55,7 +55,7 @@ export default function Subscriptions() {
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `schoolpay-subscription-${sub.id}.pdf`
+    a.download = `bursara-subscription-${sub.id}.pdf`
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -71,7 +71,7 @@ export default function Subscriptions() {
 
   return (
     <div className="animate-in">
-      <PageHeader title="Subscription" subtitle="Your SchoolPay platform subscription" />
+      <PageHeader title="Subscription" subtitle="Your Bursara platform subscription" />
 
       {loading ? (
         <CardGridSkeleton cards={2} />
@@ -143,7 +143,7 @@ export default function Subscriptions() {
       {showPay && (
         <Modal title="Pay Subscription" onClose={() => setShowPay(false)} width={520}>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
-            Use the bank details below to pay your SchoolPay subscription. You can also download the invoice.
+            Use the bank details below to pay your Bursara subscription. You can also download the invoice.
           </div>
           <div style={{
             background: 'var(--navy-800)',
