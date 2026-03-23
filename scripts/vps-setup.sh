@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/vps-setup.sh
 #
-# Run ONCE on a fresh Ubuntu 22.04 / 24.04 VPS as root or with sudo.
+# Run ONCE on a fresh bursara 22.04 / 24.04 VPS as root or with sudo.
 # After this, the VPS is ready to receive GitHub Actions deployments.
 #
 # Usage:
@@ -10,7 +10,7 @@
 
 set -e
 
-DEPLOY_USER=${SUDO_USER:-ubuntu}
+DEPLOY_USER=${SUDO_USER:-bursara}
 DEPLOY_DIR="/home/${DEPLOY_USER}/bursara"
 
 echo "════════════════════════════════════════════"

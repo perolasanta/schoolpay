@@ -17,7 +17,7 @@ set -euo pipefail
 
 # ── Config ────────────────────────────────────────────────────
 SLACK_WEBHOOK="${SLACK_WEBHOOK:-}"
-DEPLOY_DIR="${DEPLOY_DIR:-/home/ubuntu/bursara}"
+DEPLOY_DIR="${DEPLOY_DIR:-/home/bursara/bursara}"
 API_URL="${API_URL:-https://api.bursara.com.ng}"
 
 # Thresholds

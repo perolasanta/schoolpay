@@ -92,7 +92,9 @@ async def daily_collection(
         if r.get("payment_date") and
            date_from <= date.fromisoformat(str(r["payment_date"])[:10]) <= date_to
     ]
-    raise ValueError("Sentry is working from production server")
+    
+    # following just to test sentry
+    #raise ValueError("Sentry is working from production server")
     return APIResponse(
         data={
             "today_total":     today_total,
@@ -107,6 +109,6 @@ async def daily_collection(
 
 
 # In any router, temporarily
-@router.get("/sentry-test")
-async def sentry_test():
-    raise ValueError("Sentry is working from local development")
+#@router.get("/sentry-test")
+#async def sentry_test():
+#    raise ValueError("Sentry is working from local development")

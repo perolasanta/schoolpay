@@ -16,7 +16,7 @@
 set -euo pipefail
 
 SLACK_WEBHOOK="${SLACK_WEBHOOK:-}"
-DEPLOY_DIR="${DEPLOY_DIR:-/home/ubuntu/bursara}"
+DEPLOY_DIR="${DEPLOY_DIR:-/home/bursara/bursara}"
 STATE_DIR="/tmp/bursara_monitor"
 mkdir -p "$STATE_DIR"
 

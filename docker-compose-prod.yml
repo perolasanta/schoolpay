@@ -41,11 +41,12 @@ services:
     ports:
       - "127.0.0.1:3000:80"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+      #test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      #interval: 30s
+      #timeout: 5s
+      #retries: 3
+      #start_period: 10s
+      disable: true
     logging:
       driver: json-file
       options:
@@ -61,11 +62,12 @@ services:
     ports:
       - "127.0.0.1:3002:80"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+      #test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      #interval: 30s
+      #timeout: 5s
+      #retries: 3
+      #start_period: 10s
+      disble: true
     logging:
       driver: json-file
       options:

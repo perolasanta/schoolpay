@@ -6,12 +6,12 @@
 #
 # Usage:
 #   chmod +x scripts/setup-cron.sh
-#   MONITOR_ENV=/home/ubuntu/bursara/.env.monitoring \
+#   MONITOR_ENV=/home/bursara/bursara/.env.monitoring \
 #   ./scripts/setup-cron.sh
 
 set -e
 
-MONITOR_ENV="${MONITOR_ENV:-/home/ubuntu/bursara/.env.monitoring}"
+MONITOR_ENV="${MONITOR_ENV:-/home/bursara/bursara/.env.monitoring}"
 
 if [ -f "$MONITOR_ENV" ]; then
   set -a
@@ -21,7 +21,7 @@ if [ -f "$MONITOR_ENV" ]; then
 fi
 
 SLACK_WEBHOOK="${SLACK_WEBHOOK:-}"
-DEPLOY_DIR="${DEPLOY_DIR:-/home/ubuntu/bursara}"
+DEPLOY_DIR="${DEPLOY_DIR:-/home/bursara/bursara}"
 API_URL="${API_URL:-https://api.bursara.com.ng}"
 SCRIPTS_DIR="$DEPLOY_DIR/scripts"
 

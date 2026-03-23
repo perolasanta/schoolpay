@@ -216,7 +216,7 @@ jobs:
     name: Deploy to VPS
     runs-on: ubuntu-latest
     needs: [build-backend, build-frontend, build-super-admin]
-    if: false   # ← REMOVE THIS LINE when VPS is ready
+    #if: false   # ← REMOVE THIS LINE when VPS is ready
     environment: production
 
     steps:
