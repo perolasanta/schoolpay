@@ -92,7 +92,7 @@ async def daily_collection(
         if r.get("payment_date") and
            date_from <= date.fromisoformat(str(r["payment_date"])[:10]) <= date_to
     ]
-
+    raise ValueError("Sentry is working from production server")
     return APIResponse(
         data={
             "today_total":     today_total,
