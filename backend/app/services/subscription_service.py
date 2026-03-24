@@ -40,7 +40,7 @@ async def apply_late_penalties() -> int:
 
     result = (
         supabase_admin.table("platform_subscriptions")
-        .select("id, school_id, amount, penalty_amount, penalty_waived, grace_period_ends, schools(name)")
+        .select("id, school_id, amount_due, penalty_amount, penalty_waived, grace_period_ends, schools(name)")
         .eq("status", "overdue")
         .eq("penalty_amount", 0)        # penalty not yet applied
         .eq("penalty_waived", False)
@@ -55,10 +55,10 @@ async def apply_late_penalties() -> int:
     applied = 0
     for row in rows:
         try:
-            penalty = calculate_late_penalty(row["amount"])
+            penalty = calculate_late_penalty(row["amount_due"])
             supabase_admin.table("platform_subscriptions").update({
                 "penalty_amount":     float(penalty.penalty_amount),
-                "amount":             float(penalty.total_due),   # update amount to include penalty
+                "amount_due":         float(penalty.total_due),   # update amount_due to include penalty
                 "penalty_applied_at": datetime.now(timezone.utc).isoformat(),
             }).eq("id", row["id"]).execute()
 
@@ -82,7 +82,7 @@ async def mark_overdue_subscriptions() -> int:
     res = (
         supabase_admin.table("platform_subscriptions")
         .select("id")
-        .eq("status", "unpaid")
+        .eq("status", "pending")
         .lt("due_date", now)
         .execute()
     )
@@ -263,7 +263,8 @@ async def generate_term_subscription_invoices(
             insert_res = supabase_admin.table("platform_subscriptions").insert({
                 "school_id":           school_id,
                 "term_id":             term_id,
-                "amount":              float(quote.final_amount + onboarding_fee),
+                "total_amount":        float(quote.base_amount),
+                "amount_due":          float(quote.final_amount + onboarding_fee),
                 "base_amount":         float(quote.base_amount),
                 "discount_amount":     float(quote.discount_amount),
                 "penalty_amount":      0,
@@ -276,7 +277,7 @@ async def generate_term_subscription_invoices(
                 "includes_renewal_fee": quote.includes_renewal_fee,
                 "onboarding_fee_amount": float(onboarding_fee),
                 "includes_onboarding_fee": includes_onboarding_fee,
-                "status":              "unpaid",
+                "status":              "pending",
                 "due_date":            due_date,
                 "grace_period_ends":   grace_ends,
                 "created_by":          triggered_by,
@@ -294,7 +295,7 @@ async def generate_term_subscription_invoices(
                 if adjusted_students != quote.billable_students or adjusted_amount != quote.final_amount:
                     supabase_admin.table("platform_subscriptions").update({
                         "billable_students": adjusted_students,
-                        "amount": float(adjusted_amount + onboarding_fee),
+                        "amount_due": float(adjusted_amount + onboarding_fee),
                     }).eq("id", sub_id).execute()
             generated += 1
             logger.info(

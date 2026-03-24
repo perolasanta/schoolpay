@@ -3,6 +3,7 @@
 # School profile + referral endpoints.
 
 from typing import Optional
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 
@@ -19,6 +20,10 @@ class SchoolProfileUpdate(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     state: Optional[str] = None
+
+
+class AcceptTermsRequest(BaseModel):
+    tos_version: str
 
 
 # GET /schools/current
@@ -79,6 +84,26 @@ async def update_school_profile(
     if not res.data:
         raise HTTPException(status_code=404, detail="School not found")
     return APIResponse(data=res.data[0], message="Profile updated")
+
+
+@router.post("/accept-terms")
+async def accept_terms(
+    body: AcceptTermsRequest,
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    school_id = str(user.school_id)
+    res = (
+        supabase_admin.table("schools")
+        .update({
+            "tos_accepted_at": datetime.now(timezone.utc).isoformat(),
+            "tos_version": body.tos_version,
+        })
+        .eq("id", school_id)
+        .execute()
+    )
+    if not res.data:
+        raise HTTPException(status_code=404, detail="School not found")
+    return APIResponse(data=res.data[0], message="Terms accepted")
 
 
 # GET /schools/referral

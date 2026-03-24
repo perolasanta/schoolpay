@@ -21,6 +21,8 @@ import Promote         from './pages/Promote'
 import DailyCollection from './pages/DailyCollection'
 import Reports         from './pages/Reports'
 import Settings        from './pages/Settings'
+import Terms           from './pages/Terms'
+import Privacy         from './pages/Privacy'
 
 // Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
@@ -59,6 +61,8 @@ export default function App() {
           <Route path="/login"               element={<Login />} />
           <Route path="/pay/:token"          element={<PayPage />} />
           <Route path="/pay/:token/callback" element={<PayPage />} />
+          <Route path="/terms"               element={<Terms />} />
+          <Route path="/privacy"             element={<Privacy />} />
 
           {/* Dashboard — guarded: teachers get redirected to /students */}
           <Route path="/dashboard" element={

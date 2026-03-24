@@ -357,9 +357,9 @@ async def send_subscription_overdue_reminders() -> int:
     now = datetime.now(timezone.utc).isoformat()
     rows = (
         supabase_admin.table("platform_subscriptions")
-        .select("id, school_id, amount, due_date, grace_period_ends, "
+        .select("id, school_id, amount_due, due_date, grace_period_ends, "
                 "term_label, schools(name, phone)")
-        .in_("status", ["unpaid", "overdue"])
+        .in_("status", ["pending", "overdue"])
         .lt("due_date", now)
         .gt("grace_period_ends", now)
         .execute()
@@ -391,7 +391,7 @@ async def send_subscription_overdue_reminders() -> int:
             continue
 
         school_name = _extract_school_name(school)
-        amount      = sub.get("amount") or 0
+        amount      = sub.get("amount_due") or 0
         grace_ends  = sub.get("grace_period_ends", "")[:10]
         term_label  = sub.get("term_label") or "this term"
 

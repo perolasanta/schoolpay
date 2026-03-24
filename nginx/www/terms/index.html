@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bursara — Terms of Service</title>
+  <meta name="description" content="Bursara Terms of Service for schools using the platform." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --navy-950: #040d18;
+      --navy-900: #0a1628;
+      --navy-800: #0f2040;
+      --navy-700: #162d58;
+      --gold-600: #b8860b;
+      --gold-500: #c9960f;
+      --gold-400: #dba820;
+      --gold-300: #e8c050;
+      --slate:    #8a9bb5;
+      --slate-light: #b4c4d8;
+      --white:    #f4f0e8;
+
+      --font-display: 'Cormorant Garamond', Georgia, serif;
+      --font-body:    'DM Sans', sans-serif;
+    }
+
+    body {
+      background: var(--navy-950);
+      color: var(--white);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.7;
+    }
+
+    a { color: var(--gold-300); text-decoration: none; }
+    a:hover { color: var(--gold-400); }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(4, 13, 24, 0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(201, 150, 15, 0.12);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      background: linear-gradient(135deg, var(--gold-600), var(--gold-500));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--navy-950);
+    }
+
+    .brand-text {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--white);
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--slate-light);
+    }
+
+    header {
+      padding: 48px 0 28px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold-300);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(32px, 4vw, 48px);
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .sub {
+      color: var(--slate-light);
+      max-width: 680px;
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .pill {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(201,150,15,0.12);
+      border: 1px solid rgba(201,150,15,0.2);
+      color: var(--gold-300);
+    }
+
+    .toc {
+      margin: 24px 0 32px;
+      padding: 18px 20px;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      background: var(--navy-900);
+    }
+
+    .toc-title {
+      font-size: 12px;
+      color: var(--slate);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .toc a {
+      display: block;
+      padding: 4px 0;
+      font-size: 14px;
+      color: var(--slate-light);
+    }
+
+    section {
+      padding: 18px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    section:last-of-type { border-bottom: none; }
+
+    h2 {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    ul {
+      margin-top: 8px;
+      padding-left: 18px;
+      color: var(--slate-light);
+    }
+
+    footer {
+      padding: 36px 0 40px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      margin-top: 32px;
+      font-size: 12px;
+      color: var(--slate);
+    }
+
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <div class="brand-mark">B</div>
+        <span class="brand-text">Bursara</span>
+      </a>
+      <div class="nav-links">
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://app.bursara.com.ng">Log in</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="container">
+    <div class="eyebrow">Bursara Legal</div>
+    <h1>Terms of Service</h1>
+    <p class="sub">These Terms govern access to and use of the Bursara platform for schools.</p>
+    <div class="pill-row">
+      <div class="pill">Effective Date: March 24, 2026</div>
+      <div class="pill">Nigeria</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc">
+      <div class="toc-title">Table of Contents</div>
+      <a href="#introduction">1. Introduction</a>
+      <a href="#service">2. Description of Service</a>
+      <a href="#responsibilities">3. User Responsibilities</a>
+      <a href="#data">4. Student & Parent Data</a>
+      <a href="#payments">5. Payments</a>
+      <a href="#messaging">6. Messaging Usage</a>
+      <a href="#availability">7. Service Availability</a>
+      <a href="#suspension">8. Account Suspension & Termination</a>
+      <a href="#ip">9. Intellectual Property</a>
+      <a href="#liability">10. Limitation of Liability</a>
+      <a href="#indemnity">11. Indemnification</a>
+      <a href="#changes">12. Modifications</a>
+      <a href="#law">13. Governing Law</a>
+      <a href="#contact">14. Contact</a>
+    </div>
+
+    <section id="introduction">
+      <h2>1. Introduction</h2>
+      <p>Welcome to Bursara (“Platform”, “Service”, “we”, “us”, “our”). By accessing or using the Platform, you (“User”, “School”, “Administrator”) agree to be bound by these Terms of Service. If you do not agree, you may not use the Platform.</p>
+    </section>
+
+    <section id="service">
+      <h2>2. Description of Service</h2>
+      <p>Bursara provides a cloud-based platform that may include:</p>
+      <ul>
+        <li>School management tools</li>
+        <li>Fee payment and invoicing systems</li>
+        <li>Payment integrations with third-party providers</li>
+        <li>Messaging services (SMS, WhatsApp, notifications)</li>
+        <li>Reporting and financial records</li>
+      </ul>
+      <p>We may add, remove, or modify features at any time.</p>
+    </section>
+
+    <section id="responsibilities">
+      <h2>3. User Responsibilities</h2>
+      <p>You agree to:</p>
+      <ul>
+        <li>Provide accurate and truthful information</li>
+        <li>Use the Platform in compliance with applicable laws</li>
+        <li>Not misuse messaging features (spam, fraud, harassment)</li>
+        <li>Protect login credentials and restrict unauthorized access</li>
+      </ul>
+      <p>You are responsible for all activities that occur under your account.</p>
+    </section>
+
+    <section id="data">
+      <h2>4. Student & Parent Data</h2>
+      <p>Schools using Bursara are responsible for ensuring that student and parent data are collected lawfully and that proper consent is obtained where required.</p>
+      <p>In data protection terms, the School acts as the Data Controller and Bursara acts as the Data Processor.</p>
+    </section>
+
+    <section id="payments">
+      <h2>5. Payments</h2>
+      <p>Payments processed through the Platform are handled by third-party providers such as Paystack or Flutterwave. Bursara does not store full card details and is not responsible for payment provider outages or failures.</p>
+      <p><strong>Refunds:</strong> All payments are non-refundable once payment has been completed.</p>
+    </section>
+
+    <section id="messaging">
+      <h2>6. Messaging Usage (SMS / WhatsApp)</h2>
+      <p>Schools using messaging features agree not to send unsolicited, abusive, or fraudulent content and to obtain necessary consent before messaging parents or guardians.</p>
+      <p>We reserve the right to suspend messaging capabilities or restrict accounts that abuse messaging services.</p>
+    </section>
+
+    <section id="availability">
+      <h2>7. Service Availability</h2>
+      <p>We aim to maintain high system uptime. However, we do not guarantee uninterrupted service or error-free operation and are not liable for outages caused by hosting, internet failures, or third-party service disruptions.</p>
+    </section>
+
+    <section id="suspension">
+      <h2>8. Account Suspension & Termination</h2>
+      <p>We may suspend or terminate accounts if these Terms are violated, fraud or illegal activities are detected, or if required by law.</p>
+    </section>
+
+    <section id="ip">
+      <h2>9. Intellectual Property</h2>
+      <p>All platform components including software code, interface design, branding, and documentation are the intellectual property of Bursara. Users may not copy, reverse engineer, redistribute, or resell any part of the Platform without permission.</p>
+    </section>
+
+    <section id="liability">
+      <h2>10. Limitation of Liability</h2>
+      <p>To the maximum extent permitted by Nigerian law, Bursara shall not be liable for financial loss, data loss, business interruption, or any indirect or consequential damages resulting from the use or inability to use the Platform.</p>
+    </section>
+
+    <section id="indemnity">
+      <h2>11. Indemnification</h2>
+      <p>You agree to indemnify and hold Bursara harmless from any claims, damages, or liabilities arising from your use of the Platform, violation of applicable laws, or violation of third-party rights.</p>
+    </section>
+
+    <section id="changes">
+      <h2>12. Modifications</h2>
+      <p>We may update these Terms periodically. Continued use of the Platform after updates constitutes acceptance of the new Terms.</p>
+    </section>
+
+    <section id="law">
+      <h2>13. Governing Law</h2>
+      <p>These Terms are governed by the laws of the Federal Republic of Nigeria.</p>
+    </section>
+
+    <section id="contact">
+      <h2>14. Contact</h2>
+      <p>For questions regarding these Terms, contact us at <a href="mailto:support@bursara.com.ng">support@bursara.com.ng</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <div>© 2026 Bursara. All rights reserved.</div>
+      <div>
+        <a href="/terms">Terms</a>
+        &nbsp;·&nbsp;
+        <a href="/privacy">Privacy</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

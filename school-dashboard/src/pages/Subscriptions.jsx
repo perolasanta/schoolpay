@@ -24,6 +24,11 @@ export default function Subscriptions() {
   const [showPay, setShowPay] = useState(false)
   const [copied, setCopied] = useState(false)
   const [bankLoading, setBankLoading] = useState(false)
+  const [tosAccepted, setTosAccepted] = useState(false)
+  const [tosSaving, setTosSaving] = useState(false)
+  const [tosError, setTosError] = useState('')
+
+  const TOS_VERSION = '2026-03-24'
 
   useEffect(() => {
     api.get('/subscriptions/current')
@@ -69,6 +74,25 @@ export default function Subscriptions() {
     setTimeout(() => setCopied(false), 1500)
   }
 
+  const handleTermsToggle = async (nextChecked) => {
+    if (!nextChecked) {
+      setTosAccepted(false)
+      setTosError('')
+      return
+    }
+    setTosSaving(true)
+    setTosError('')
+    try {
+      await api.post('/schools/accept-terms', { tos_version: TOS_VERSION })
+      setTosAccepted(true)
+    } catch {
+      setTosAccepted(false)
+      setTosError('Could not record acceptance. Please try again.')
+    } finally {
+      setTosSaving(false)
+    }
+  }
+
   return (
     <div className="animate-in">
       <PageHeader title="Subscription" subtitle="Your Bursara platform subscription" />
@@ -105,7 +129,7 @@ export default function Subscriptions() {
               </div>
               <div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Amount Due</div>
-                <div style={{ fontWeight: 700 }}>{fmt(sub.amount || sub.amount_due || sub.total_amount)}</div>
+                <div style={{ fontWeight: 700 }}>{fmt(sub.amount_due || sub.total_amount)}</div>
               </div>
               <div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Due Date</div>
@@ -163,7 +187,7 @@ export default function Subscriptions() {
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>Account Number</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <div style={{ fontWeight: 700, fontFamily: 'monospace' }}>{bank?.bank_account_number || 'Not configured'}</div>
-                  <Button variant="ghost" onClick={() => copyText(bank?.bank_account_number)}>
+                  <Button variant="ghost" onClick={() => copyText(bank?.bank_account_number)} disabled={!tosAccepted || tosSaving}>
                     {copied ? 'Copied' : 'Copy'}
                   </Button>
                 </div>
@@ -177,12 +201,47 @@ export default function Subscriptions() {
                 href={bank.paystack_payment_link}
                 target="_blank"
                 rel="noreferrer"
-                style={{ color: 'var(--gold-400)', fontSize: 13 }}
+                style={{
+                  color: 'var(--gold-400)',
+                  fontSize: 13,
+                  opacity: tosAccepted ? 1 : 0.5,
+                  pointerEvents: tosAccepted ? 'auto' : 'none',
+                }}
               >
                 Pay via Paystack
               </a>
             </div>
           )}
+          <div style={{
+            border: '1px dashed rgba(212,168,67,0.35)',
+            borderRadius: 'var(--radius-md)',
+            padding: '10px 12px',
+            marginBottom: 12,
+            background: 'rgba(212,168,67,0.06)',
+          }}>
+            <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 12, color: 'var(--text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={tosAccepted}
+                onChange={(e) => handleTermsToggle(e.target.checked)}
+                disabled={tosSaving}
+                style={{ marginTop: 3 }}
+              />
+              <span>
+                I agree to Bursara’s <a href="/terms" target="_blank" rel="noreferrer">Terms of Service</a> and{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.
+                {tosSaving && <span style={{ marginLeft: 6, color: 'var(--text-muted)' }}>Saving…</span>}
+              </span>
+            </label>
+            {tosError && (
+              <div style={{ marginTop: 6, fontSize: 11, color: 'var(--danger)' }}>{tosError}</div>
+            )}
+            {!tosAccepted && !tosSaving && (
+              <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-muted)' }}>
+                Please accept to enable payment actions.
+              </div>
+            )}
+          </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
             <Button variant="ghost" onClick={() => setShowPay(false)}>Close</Button>
             <Button variant="primary" onClick={downloadInvoice}>
