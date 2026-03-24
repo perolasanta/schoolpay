@@ -1,0 +1,31 @@
+name: Deploy Landing
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "nginx/www/**"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync landing bundle to server repo
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: bursara
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: "nginx/www/"
+          target: "/home/bursara/bursara/nginx/"
+
+      - name: Deploy to /var/www/bursara
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: bursara
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            sudo /usr/local/bin/deploy-landing.sh

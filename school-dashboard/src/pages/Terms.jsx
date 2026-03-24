@@ -87,7 +87,10 @@ export default function Terms() {
           Bursara does not store full card details and is not responsible for payment provider outages or failures.
         </p>
         <p style={{ marginTop: 8 }}>
-          <strong>Refunds:</strong> All payments are non-refundable once payment has been completed.
+          <strong>Refunds:</strong> Platform subscription fees are calculated after invoice generation, which means the
+          Platform has already been used to create fee records. All subscription payments are therefore non-refundable.
+          In the event of a verified billing error (for example, duplicate charges or an incorrect student count), a
+          credit note will be applied to the next term’s invoice. No cash refunds are issued under any circumstance.
         </p>
       </div>
 

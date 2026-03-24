@@ -170,7 +170,7 @@ async def generate_term_subscription_invoices(
     1. Find all active schools
     2. Count their enrolled students for the new term
     3. Calculate quote using pricing_service
-    4. Insert subscription row (status = unpaid, due_date = 14 days from now)
+    4. Insert subscription row (status = pending, due_date = 14 days from now)
     5. Skip schools that already have a subscription for this term
 
     Returns summary of what was generated.
@@ -229,14 +229,27 @@ async def generate_term_subscription_invoices(
             skipped += 1
             continue
 
-        # Count enrolled students for this term
-        enrollment_result = (
-            supabase_admin.table("student_enrollments")
-            .select("id", count="exact")
+        # Snapshot billing: count students from invoices created for this term.
+        # This prevents mid-term transfers from changing the current term’s bill.
+        invoice_rows = (
+            supabase_admin.table("invoices")
+            .select("student_id")
             .eq("school_id", school_id)
+            .eq("term_id", term_id)
             .execute()
         )
-        student_count = enrollment_result.count or 0
+        if invoice_rows.data:
+            student_ids = {row.get("student_id") for row in (invoice_rows.data or []) if row.get("student_id")}
+            student_count = len(student_ids)
+        else:
+            # Fallback: if invoices are not yet generated, use enrollments as a best-effort count.
+            enrollment_result = (
+                supabase_admin.table("student_enrollments")
+                .select("id", count="exact")
+                .eq("school_id", school_id)
+                .execute()
+            )
+            student_count = enrollment_result.count or 0
 
         # Is this school's second year? (renewal fee applies)
         created = datetime.fromisoformat(school["created_at"].replace("Z", "+00:00"))
@@ -270,6 +283,8 @@ async def generate_term_subscription_invoices(
                 "penalty_amount":      0,
                 "student_count":       quote.student_count,
                 "billable_students":   quote.billable_students,
+                "billable_student_count": quote.billable_students,  # snapshot at billing time
+                "billing_locked_at":   now.isoformat(),
                 "tier_label":          quote.tier_label,
                 "rate_per_student":    float(quote.rate_per_student),
                 "billing_cycle":       quote.billing_cycle,
@@ -295,6 +310,7 @@ async def generate_term_subscription_invoices(
                 if adjusted_students != quote.billable_students or adjusted_amount != quote.final_amount:
                     supabase_admin.table("platform_subscriptions").update({
                         "billable_students": adjusted_students,
+                        "billable_student_count": adjusted_students,
                         "amount_due": float(adjusted_amount + onboarding_fee),
                     }).eq("id", sub_id).execute()
             generated += 1

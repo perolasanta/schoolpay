@@ -44,6 +44,8 @@ export default function Schools() {
   const [form, setForm]               = useState(EMPTY_FORM)
   const [submitting, setSubmitting]   = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [bankList, setBankList]       = useState([])
+  const [bankListLoading, setBankListLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -58,6 +60,22 @@ export default function Schools() {
   }, [search, statusFilter])
 
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    if (!showOnboard || bankList.length) return
+    const loadBanks = async () => {
+      setBankListLoading(true)
+      try {
+        const res = await api.get('/platform/banks')
+        setBankList(res.data?.data || [])
+      } catch {
+        setBankList([])
+      } finally {
+        setBankListLoading(false)
+      }
+    }
+    loadBanks()
+  }, [showOnboard, bankList.length])
 
   const [searchInput, setSearchInput] = useState('')
   useEffect(() => {
@@ -408,8 +426,18 @@ export default function Schools() {
             </div>
             <div style={rowStyle}>
               <div>
-                <label style={lStyle}>Bank Code</label>
-                <input style={iStyle} value={form.bank_code} onChange={e => handleFormChange('bank_code', e.target.value)} placeholder="e.g. 058 (GTBank)" />
+                <label style={lStyle}>Bank</label>
+                <select
+                  style={{ ...iStyle, cursor: 'pointer' }}
+                  value={form.bank_code}
+                  onChange={e => handleFormChange('bank_code', e.target.value)}
+                  disabled={bankListLoading}
+                >
+                  <option value="">{bankListLoading ? 'Loading banks…' : 'Select a bank'}</option>
+                  {bankList.map(b => (
+                    <option key={b.code} value={b.code}>{b.name}</option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label style={lStyle}>Account Number</label>
@@ -487,6 +515,28 @@ export default function Schools() {
                   ['State', detailData.school.state],
                   ['Address', detailData.school.address],
                   ['Status', detailData.school.subscription_status],
+                  ['Subaccount', (() => {
+                    const bank = detailData.bank_account
+                    if (bank?.is_verified) {
+                      return (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: 'rgba(34,197,94,0.15)', color: 'var(--success)', fontSize: 11, fontWeight: 600 }}>
+                          Verified
+                        </span>
+                      )
+                    }
+                    if (bank) {
+                      return (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: 'var(--warning)', fontSize: 11, fontWeight: 600 }}>
+                          Pending
+                        </span>
+                      )
+                    }
+                    return (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: 'rgba(148,163,184,0.12)', color: 'var(--text-muted)', fontSize: 11, fontWeight: 600 }}>
+                        Not set
+                      </span>
+                    )
+                  })()],
                   ['Trial Ends', detailData.school.trial_ends_at ? detailData.school.trial_ends_at.slice(0,10) : '—'],
                   ['Mode', detailData.school.mode || 'live'],
                   ['Last Reset', detailData.school.demo_last_reset_at ? detailData.school.demo_last_reset_at.slice(0,10) : '—'],

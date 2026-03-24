@@ -1205,10 +1205,16 @@
       <span class="nav-logo-text">Bursara</span>
     </a>
     <ul class="nav-links">
-      <li><a href="#features">Features</a></li>
-      <li><a href="#pricing">Pricing</a></li>
-      <li><a href="#how-it-works">How it works</a></li>
-    </ul>
+  <li><a href="#features">Features</a></li>
+  <li><a href="#pricing">Pricing</a></li>
+  <li><a href="#how-it-works">How it works</a></li>
+  <li>
+    <a href="#" onclick="event.preventDefault();document.getElementById('pdf-modal-overlay').style.display='flex'"
+      style="color:var(--gold-400);">
+      ⬇ Pricing Guide
+    </a>
+  </li>
+</ul>
     <div class="nav-cta">
       <a href="https://app.bursara.com.ng" class="btn-ghost">Log in</a>
       <a href="#contact" class="btn-gold">Book Demo</a>
@@ -1550,6 +1556,22 @@
     </div>
   </section>
 
+  <!-- ══════════════════ GUIDE DOWNLOAD ══════════════════ -->
+<section class="pitch-section" id="download-guide">
+  <div class="container">
+    <div class="pitch-box reveal" style="text-align:center;">
+      <div class="section-label" style="margin-bottom:14px;">Free Download</div>
+      <h2 class="section-title" style="margin-bottom:14px;">Get our full pricing &amp; features guide</h2>
+      <p class="section-sub" style="margin:0 auto 32px;">Everything your school needs to know before signing up — pricing tiers, onboarding process, and what to expect on go-live day.</p>
+      <button onclick="document.getElementById('pdf-modal-overlay').style.display='flex'"
+        class="btn-primary" style="border:none;cursor:pointer;">
+        ⬇️ &nbsp;Download Pricing Guide
+      </button>
+      <p style="font-size:12px;color:var(--slate);margin-top:14px;">We'll send it to your WhatsApp — no email required</p>
+    </div>
+  </div>
+</section>
+
   <!-- ══════════════════ HOW IT WORKS ══════════════════ -->
   <section class="steps-section" id="how-it-works">
     <div class="container">
@@ -1605,7 +1627,7 @@
 
         <div class="cta-actions">
           <!-- REPLACE: Update with your actual WhatsApp link -->
-          <a href="https://wa.me/234XXXXXXXXXX?text=Hi,%20I%20want%20to%20book%20a%20Bursara%20demo%20for%20my%20school"
+          <a href="https://wa.me/2348066644210?text=Hi,%20I%20want%20to%20book%20a%20Bursara%20demo%20for%20my%20school"
              class="btn-primary" target="_blank" rel="noopener">
             💬 &nbsp;Book via WhatsApp
           </a>
@@ -1616,9 +1638,9 @@
 
         <div class="cta-contact">
           <!-- REPLACE: Your actual phone number -->
-          <a href="https://wa.me/234XXXXXXXXXX" class="contact-item" target="_blank">
+          <a href="https://wa.me/2348066644210" class="contact-item" target="_blank">
             <span class="contact-icon">📱</span>
-            +234 XXX XXX XXXX
+            +234 806 664 4210
           </a>
           <!-- REPLACE: Your actual email -->
           <a href="mailto:hello@bursara.com.ng" class="contact-item">
@@ -1678,6 +1700,91 @@
 
     document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
   </script>
+
+<!-- ══════════════════ PDF GUIDE MODAL ══════════════════ -->
+<div id="pdf-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(4,13,24,0.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:9999;align-items:center;justify-content:center;padding:24px;">
+  <div style="background:var(--navy-900);border:1px solid rgba(201,150,15,0.25);border-radius:20px;padding:40px 36px;max-width:440px;width:100%;position:relative;animation:fadeUp 0.25s ease both;">
+
+    <button onclick="document.getElementById('pdf-modal-overlay').style.display='none'"
+      style="position:absolute;top:16px;right:16px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:var(--slate-light);width:32px;height:32px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;line-height:1;">✕</button>
+
+    <div style="width:52px;height:52px;background:rgba(201,150,15,0.1);border:1px solid rgba(201,150,15,0.2);border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:20px;font-size:24px;">📄</div>
+
+    <h3 style="font-family:var(--font-display);font-size:26px;font-weight:600;color:var(--white);margin-bottom:8px;line-height:1.2;">Get the Bursara Guide</h3>
+    <p style="font-size:14px;color:var(--slate);margin-bottom:28px;line-height:1.6;">Enter your WhatsApp number and we'll send you the full pricing and features PDF directly.</p>
+
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:12px;font-weight:600;color:var(--slate-light);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">Your Name</label>
+      <input id="modal-name" type="text" placeholder="e.g. Mrs. Adeyemi"
+        style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:12px 16px;color:var(--white);font-size:15px;font-family:var(--font-body);outline:none;transition:border-color 0.2s;box-sizing:border-box;"
+        onfocus="this.style.borderColor='rgba(201,150,15,0.5)'"
+        onblur="this.style.borderColor='rgba(255,255,255,0.12)'" />
+    </div>
+
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:12px;font-weight:600;color:var(--slate-light);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">School Name</label>
+      <input id="modal-school" type="text" placeholder="e.g. Grace Academy"
+        style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:12px 16px;color:var(--white);font-size:15px;font-family:var(--font-body);outline:none;transition:border-color 0.2s;box-sizing:border-box;"
+        onfocus="this.style.borderColor='rgba(201,150,15,0.5)'"
+        onblur="this.style.borderColor='rgba(255,255,255,0.12)'" />
+    </div>
+
+    <div style="margin-bottom:28px;">
+      <label style="display:block;font-size:12px;font-weight:600;color:var(--slate-light);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">WhatsApp Number</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:12px 14px;color:var(--slate);font-size:15px;white-space:nowrap;">🇳🇬 +234</div>
+        <input id="modal-phone" type="tel" placeholder="0801 234 5678"
+          style="flex:1;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:12px 16px;color:var(--white);font-size:15px;font-family:var(--font-body);outline:none;transition:border-color 0.2s;min-width:0;"
+          onfocus="this.style.borderColor='rgba(201,150,15,0.5)'"
+          onblur="this.style.borderColor='rgba(255,255,255,0.12)'" />
+      </div>
+    </div>
+
+    <button onclick="handleGuideModalSubmit()"
+      style="width:100%;background:linear-gradient(135deg,var(--gold-600),var(--gold-500));color:var(--navy-950);font-size:15px;font-weight:700;padding:14px;border-radius:8px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-family:var(--font-body);transition:opacity 0.2s;box-shadow:0 4px 24px rgba(201,150,15,0.35);">
+      💬 &nbsp;Send me the guide on WhatsApp
+    </button>
+
+    <p style="font-size:11px;color:var(--slate);text-align:center;margin-top:14px;line-height:1.6;">
+      By requesting the guide you agree to be contacted about Bursara.<br/>
+      One message, your PDF, done.
+    </p>
+  </div>
+</div>
+
+<script>
+  function handleGuideModalSubmit() {
+    const name   = document.getElementById('modal-name').value.trim();
+    const school = document.getElementById('modal-school').value.trim();
+    const phone  = document.getElementById('modal-phone').value.trim();
+
+    if (!name || !phone) {
+      alert('Please enter your name and WhatsApp number.');
+      return;
+    }
+
+    const msg = encodeURIComponent(
+      `Hi, I'd like to receive the Bursara Pricing Guide.\n\nName: ${name}\nSchool: ${school || 'Not provided'}\nWhatsApp: +234${phone.replace(/^0/, '')}`
+    );
+
+    // REPLACE 234XXXXXXXXXX with your actual WhatsApp number
+    window.open(`https://wa.me/2348066644210?text=${msg}`, '_blank');
+
+    document.getElementById('pdf-modal-overlay').style.display = 'none';
+  }
+
+  // Close modal on backdrop click
+  document.getElementById('pdf-modal-overlay').addEventListener('click', function(e) {
+    if (e.target === this) this.style.display = 'none';
+  });
+
+  // Close modal on Escape key
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      document.getElementById('pdf-modal-overlay').style.display = 'none';
+    }
+  });
+</script>
 
 </body>
 </html>

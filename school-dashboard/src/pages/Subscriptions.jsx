@@ -53,6 +53,7 @@ export default function Subscriptions() {
     fetchBankDetails()
   }, [])
 
+
   const downloadInvoice = async () => {
     if (!sub?.id) return
     const res = await api.get(`/subscriptions/${sub.id}/invoice`, { responseType: 'blob' })
@@ -92,6 +93,7 @@ export default function Subscriptions() {
       setTosSaving(false)
     }
   }
+
 
   return (
     <div className="animate-in">

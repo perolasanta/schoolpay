@@ -77,23 +77,35 @@ async def _resolve_account(bank_code: str, account_number: str) -> dict:
     return data
 
 
+async def _fetch_banks() -> list[dict]:
+    """
+    Fetch Paystack bank list for dropdowns and lookups.
+    Returns raw bank objects from Paystack.
+    """
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(
+            f"{settings.PAYSTACK_BASE_URL}/bank",
+            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            params={"country": "nigeria", "perPage": 200},
+        )
+    if resp.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail="Bank list is temporarily unavailable. Please try again shortly.",
+        )
+    return resp.json().get("data", [])
+
+
 async def _get_bank_name(bank_code: str) -> str:
     """
     Fetch human-readable bank name from Paystack /bank list.
     Falls back to bank_code if lookup fails — not critical.
     """
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
-                f"{settings.PAYSTACK_BASE_URL}/bank",
-                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
-                params={"country": "nigeria", "perPage": 100},
-            )
-        if resp.status_code == 200:
-            banks = resp.json().get("data", [])
-            for bank in banks:
-                if str(bank.get("code", "")) == str(bank_code):
-                    return bank["name"]
+        banks = await _fetch_banks()
+        for bank in banks:
+            if str(bank.get("code", "")) == str(bank_code):
+                return bank["name"]
     except Exception as exc:
         logger.warning("Bank name lookup failed for code %s: %s", bank_code, exc)
     return bank_code     # fallback — not critical
@@ -251,6 +263,8 @@ async def create_bank_account(
     )
 
 
+
+
 @router.get("", response_model=APIResponse[BankAccountResponse])
 async def get_bank_account(
     user: CurrentUser = Depends(get_active_user),
@@ -357,3 +371,21 @@ async def update_bank_account(
         data=BankAccountResponse.from_db(updated),
         message=f"Bank account updated. New account: {account_name}.",
     )
+
+
+@router.get("/banks", response_model=APIResponse[list[dict]])
+async def list_banks(
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    """
+    Returns Paystack bank list for dropdowns.
+    Only school_admin can call this.
+    """
+    banks = await _fetch_banks()
+    simplified = [
+        {"name": b.get("name"), "code": str(b.get("code"))}
+        for b in banks
+        if b.get("name") and b.get("code") and b.get("active", True)
+    ]
+    simplified.sort(key=lambda b: b["name"].lower())
+    return APIResponse(data=simplified)

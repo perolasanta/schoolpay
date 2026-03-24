@@ -116,6 +116,21 @@ def _normalize_platform_role(raw_role: Optional[str]) -> str:
     raise HTTPException(status_code=403, detail="Invalid platform role configuration.")
 
 
+@router.get("/banks", response_model=APIResponse[list[dict]])
+async def list_banks(
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """Return Paystack bank list for onboarding dropdowns."""
+    banks = await _fetch_banks()
+    simplified = [
+        {"name": b.get("name"), "code": str(b.get("code"))}
+        for b in banks
+        if b.get("name") and b.get("code") and b.get("active", True)
+    ]
+    simplified.sort(key=lambda b: b["name"].lower())
+    return APIResponse(data=simplified)
+
+
 async def _resolve_account(bank_code: str, account_number: str) -> dict:
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.get(
@@ -144,20 +159,28 @@ async def _resolve_account(bank_code: str, account_number: str) -> dict:
 
 async def _get_bank_name(bank_code: str) -> str:
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
-                f"{settings.PAYSTACK_BASE_URL}/bank",
-                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
-                params={"country": "nigeria", "perPage": 100},
-            )
-        if resp.status_code == 200:
-            banks = resp.json().get("data", [])
-            for bank in banks:
-                if str(bank.get("code", "")) == str(bank_code):
-                    return bank["name"]
+        banks = await _fetch_banks()
+        for bank in banks:
+            if str(bank.get("code", "")) == str(bank_code):
+                return bank["name"]
     except Exception:
         pass
     return bank_code
+
+
+async def _fetch_banks() -> list[dict]:
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(
+            f"{settings.PAYSTACK_BASE_URL}/bank",
+            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            params={"country": "nigeria", "perPage": 200},
+        )
+    if resp.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail="Bank list is temporarily unavailable. Please try again shortly.",
+        )
+    return resp.json().get("data", [])
 
 
 async def _create_paystack_subaccount(
@@ -549,11 +572,22 @@ async def get_school_detail(
     )
     total_payments = sum(Decimal(str(p["amount"])) for p in (payments.data or []))
 
+    # Bank / subaccount status
+    bank_account = (
+        supabase_admin.table("school_bank_accounts")
+        .select("bank_name, bank_code, account_number, account_name, paystack_subaccount_code, is_verified")
+        .eq("school_id", school_id)
+        .limit(1)
+        .execute()
+    )
+    bank_row = bank_account.data[0] if bank_account.data else None
+
     return {
         "school": school.data[0],
         "subscriptions": subs.data or [],
         "staff_count": staff.count or 0,
         "total_payments_processed": float(total_payments),
+        "bank_account": bank_row,
     }
 
 

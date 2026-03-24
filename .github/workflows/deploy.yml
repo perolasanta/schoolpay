@@ -231,6 +231,15 @@ jobs:
           source: "docker-compose.yml"
           target: ${{ secrets.VPS_DEPLOY_PATH }}
 
+      - name: Copy landing bundle to VPS repo
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "nginx/www/"
+          target: "/home/bursara/bursara/nginx/"
+
       - name: Deploy
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -250,6 +259,9 @@ jobs:
             echo "── Restarting services ──"
             docker compose up -d --no-build --remove-orphans \
               backend frontend super-admin
+
+            echo "── Deploying landing page ──"
+            sudo /usr/local/bin/deploy-landing.sh
 
             echo "── Health check ──"
             sleep 15
