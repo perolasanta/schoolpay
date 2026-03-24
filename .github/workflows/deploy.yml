@@ -238,7 +238,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           source: "nginx/www/"
-          target: "/home/bursara/bursara/nginx/"
+          target: "/home/bursara/bursara/"
 
       - name: Deploy
         uses: appleboy/ssh-action@v1.0.3
