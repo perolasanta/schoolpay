@@ -19,7 +19,11 @@ from supabase.lib.client_options import SyncClientOptions
 from pathlib import Path
 from dotenv import load_dotenv
 
-SCHEMA = "bursara"
+try:
+    from app.core.config import settings
+    SCHEMA = settings.DB_SCHEMA
+except Exception:
+    SCHEMA = os.environ.get("DB_SCHEMA", "bursara")
 
 # Load .env automatically for local runs
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")

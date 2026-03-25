@@ -13,6 +13,7 @@ from supabase.lib.client_options import SyncClientOptions
 
 from app.core.config import settings
 from app.core.database import supabase_admin
+from app.core.config import settings
 from app.core.security import (
     TokenData, create_access_token, create_refresh_token, verify_refresh_token
 )
@@ -35,7 +36,7 @@ async def login_user(request: LoginRequest) -> TokenResponse:
         auth_client = create_client(
             settings.SUPABASE_URL,
             settings.SUPABASE_ANON_KEY,
-            options=SyncClientOptions(schema="bursara"),
+            options=SyncClientOptions(schema=settings.DB_SCHEMA),
         )
         auth_response = auth_client.auth.sign_in_with_password({
             "email": request.email,

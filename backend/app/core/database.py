@@ -50,7 +50,7 @@ logger = logging.getLogger(__name__)
 # ── Raw clients ───────────────────────────────────────────────
 def _make_admin_client() -> Client:
     # Use the standard initialization
-    options = SyncClientOptions(schema="bursara")
+    options = SyncClientOptions(schema=settings.DB_SCHEMA)
     client = create_client(
         settings.SUPABASE_URL,
         settings.SUPABASE_SERVICE_KEY,
@@ -72,7 +72,7 @@ def make_query_client() -> Client:
     return create_client(
         settings.SUPABASE_URL,
         settings.SUPABASE_SERVICE_KEY,
-        options=SyncClientOptions(schema="bursara")
+        options=SyncClientOptions(schema=settings.DB_SCHEMA)
     )
 
 # ── School-scoped DB wrapper ──────────────────────────────────

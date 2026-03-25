@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, EmailStr
 
 from app.core.database import make_query_client
+from app.core.config import settings
 from app.core.security import CurrentUser, require_platform_admin
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ VALID_PLATFORM_ROLES = {"platform_admin", "platform_support"}
 async def list_team(current_user: CurrentUser = Depends(require_platform_admin)):
     try:
         db = make_query_client()
-        db.postgrest.schema("bursara")
+        db.postgrest.schema(settings.DB_SCHEMA)
         try:
             result = (
                 db.table("platform_users")
@@ -92,7 +93,7 @@ async def create_team_member(
     # Insert into platform_users
     try:
         db = make_query_client()
-        db.postgrest.schema("bursara")
+        db.postgrest.schema(settings.DB_SCHEMA)
         payload = {
             "auth_id": str(auth_id),
             "full_name": body.full_name,
@@ -137,7 +138,7 @@ async def update_team_member(
 
     try:
         db = make_query_client()
-        db.postgrest.schema("bursara")
+        db.postgrest.schema(settings.DB_SCHEMA)
         result = (
             db.table("platform_users")
             .update(updates)
@@ -161,7 +162,7 @@ async def delete_team_member(
         raise HTTPException(status_code=400, detail="You cannot delete your own account.")
 
     db = make_query_client()
-    db.postgrest.schema("bursara")
+    db.postgrest.schema(settings.DB_SCHEMA)
 
     existing = (
         db.table("platform_users")
@@ -180,7 +181,7 @@ async def delete_team_member(
     member = rows[0]
 
     db2 = make_query_client()
-    db2.postgrest.schema("bursara")
+    db2.postgrest.schema(settings.DB_SCHEMA)
     db2.table("platform_users").delete().eq("id", str(member_id)).execute()
 
     auth_id = member.get("auth_id")

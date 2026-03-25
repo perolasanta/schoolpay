@@ -230,7 +230,7 @@ async def platform_login(body: PlatformLoginRequest):
         auth_client = create_client(
             settings.SUPABASE_URL,
             settings.SUPABASE_ANON_KEY,
-            options=SyncClientOptions(schema="bursara"),
+            options=SyncClientOptions(schema=settings.DB_SCHEMA),
         )
         auth_res = auth_client.auth.sign_in_with_password({
             "email": body.email,
