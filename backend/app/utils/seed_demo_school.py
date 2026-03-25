@@ -44,23 +44,21 @@ def _resolve_client(client=None):
 
 
 def _make_client_for_schema(schema: str):
-    try:
-        from app.core.config import settings as app_settings
-        url = app_settings.SUPABASE_URL
-        key = app_settings.SUPABASE_SERVICE_KEY
-    except Exception:
-        url = os.environ["SUPABASE_URL"]
-        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SERVICE_KEY")
-    if not key:
-        raise KeyError("SUPABASE_SERVICE_ROLE_KEY missing")
-    
-    # Pass schema directly into SyncClientOptions — this is the reliable way
-    return create_client(
-        url,
-        key,
-        options=SyncClientOptions(schema=schema)  # ← schema set at construction time
+    from app.core.config import settings
+
+    client = create_client(
+        settings.SUPABASE_URL,
+        settings.SUPABASE_SERVICE_KEY,
+        options=SyncClientOptions(schema=schema)
     )
 
+    # Force schema for PostgREST
+    try:
+        client.postgrest.schema(schema)
+    except Exception:
+        pass
+
+    return client
 def _set_schema(client, schema: str) -> None:
     try:
         client.postgrest.schema(schema)
