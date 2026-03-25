@@ -22,7 +22,7 @@ services:
     ports:
       - "8000:8000"           # no 127.0.0.1 restriction locally
     env_file:
-      - backend/.env
+      - .env
     environment:
       ENVIRONMENT: development
       FRONTEND_URL: http://localhost:3000
