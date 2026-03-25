@@ -43,34 +43,94 @@ def _resolve_client(client=None):
         return create_client(url, key, options=SyncClientOptions(schema=SCHEMA))
 
 
+def _make_client_for_schema(schema: str):
+    try:
+        from app.core.config import settings as app_settings
+        url = app_settings.SUPABASE_URL
+        key = app_settings.SUPABASE_SERVICE_KEY
+    except Exception:
+        url = os.environ["SUPABASE_URL"]
+        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SERVICE_KEY")
+    if not key:
+        raise KeyError("SUPABASE_SERVICE_ROLE_KEY missing")
+    return create_client(url, key, options=SyncClientOptions(schema=schema))
+
+
+def _set_schema(client, schema: str) -> None:
+    try:
+        client.postgrest.schema(schema)
+    except Exception:
+        # Best effort; supabase-py versions differ
+        pass
+
+
 def _env(name: str, default: Optional[str] = None) -> Optional[str]:
     value = os.environ.get(name)
     return value if value is not None and value.strip() != "" else default
 
 
 def _ensure_demo_school(sb) -> str:
+    """
+    Resolve the demo school deterministically and keep it in sync with env.
+    This protects against renames when the codebase changes from schoolpay → bursara.
+    """
+    name = _env("DEMO_SCHOOL_NAME", "Bursara Demo School")
+    subdomain = _env("DEMO_SCHOOL_SUBDOMAIN", "demo")
+    email = _env("DEMO_SCHOOL_EMAIL", "demo@bursara.com.ng")
+    phone = _env("DEMO_SCHOOL_PHONE")
+    demo_phone = _env("DEMO_NOTIFICATION_PHONE") or phone
+    explicit_id = _env("DEMO_SCHOOL_ID")
+
+    def _update_if_needed(school_id: str):
+        updates = {
+            "name": name,
+            "subdomain": subdomain,
+            "email": email,
+            "phone": phone,
+            "mode": "demo",
+            "demo_notification_phone": demo_phone,
+        }
+        sb.table("schools").update(updates).eq("id", school_id).execute()
+
+    # 1) Explicit ID wins
+    if explicit_id:
+        existing = (
+            sb.table("schools")
+            .select("id")
+            .eq("id", explicit_id)
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            _update_if_needed(explicit_id)
+            return explicit_id
+
+    # 2) Match by subdomain or email (stable identity), then fallback to mode=demo
     existing = (
         sb.table("schools")
-        .select("id, demo_notification_phone")
+        .select("id")
+        .or_(f"subdomain.eq.{subdomain},email.eq.{email}")
+        .limit(1)
+        .execute()
+    )
+    if existing.data:
+        school_id = existing.data[0]["id"]
+        _update_if_needed(school_id)
+        return school_id
+
+    existing = (
+        sb.table("schools")
+        .select("id")
         .eq("mode", "demo")
         .limit(1)
         .execute()
     )
     if existing.data:
         school_id = existing.data[0]["id"]
-        demo_phone = _env("DEMO_NOTIFICATION_PHONE")
-        if demo_phone and not existing.data[0].get("demo_notification_phone"):
-            sb.table("schools").update({
-                "demo_notification_phone": demo_phone,
-            }).eq("id", school_id).execute()
+        _update_if_needed(school_id)
         return school_id
 
-    name = _env("DEMO_SCHOOL_NAME", "Bursara Demo School")
-    subdomain = _env("DEMO_SCHOOL_SUBDOMAIN", "demo")
-    email = _env("DEMO_SCHOOL_EMAIL", "demo@bursara.com.ng")
-    phone = _env("DEMO_SCHOOL_PHONE")
-    demo_phone = _env("DEMO_NOTIFICATION_PHONE") or phone
-
+    # 3) Create if missing
     result = sb.table("schools").insert({
         "name": name,
         "subdomain": subdomain,
@@ -160,6 +220,33 @@ def _table_exists(sb, table_name: str) -> bool:
         raise
 
 
+def _select_schema_client(base_client, preferred_schema: str):
+    candidates = []
+    for schema in [preferred_schema, "schoolpay", "bursara", "public"]:
+        if schema and schema not in candidates:
+            candidates.append(schema)
+
+    # Try current client first (assumes it uses preferred_schema)
+    _set_schema(base_client, preferred_schema)
+    if _table_exists(base_client, "academic_sessions") and _table_exists(base_client, "terms"):
+        return base_client, preferred_schema
+
+    # Try fallbacks
+    for schema in candidates:
+        if schema == preferred_schema:
+            continue
+        try:
+            test_client = _make_client_for_schema(schema)
+        except Exception:
+            continue
+        _set_schema(test_client, schema)
+        if _table_exists(test_client, "academic_sessions") and _table_exists(test_client, "terms"):
+            print(f"Using schema '{schema}' for demo seed (override).")
+            return test_client, schema
+
+    return base_client, preferred_schema
+
+
 def _clear_demo_school_data(sb, school_id: str) -> None:
     # Order matters for FK constraints.
     for table_name in [
@@ -186,6 +273,7 @@ def seed_demo_school(
     force_seed: Optional[bool] = None,
 ) -> dict:
     sb = _resolve_client(client)
+    sb, resolved_schema = _select_schema_client(sb, SCHEMA)
     t = sb.table
 
     if not school_id:
@@ -195,6 +283,9 @@ def seed_demo_school(
 
     if ensure_demo_user:
         _ensure_demo_user(sb, school_id)
+        # Auth operations can disturb the postgrest schema; rebuild data client.
+        sb = _make_client_for_schema(resolved_schema)
+        _set_schema(sb, resolved_schema)
 
     if force_seed is None:
         force_seed = _env("DEMO_FORCE_SEED") == "1"
@@ -230,7 +321,10 @@ def seed_demo_school(
             missing.append("academic_sessions")
         if not has_terms:
             missing.append("terms")
-        print(f"Skipping demo seed: missing tables: {', '.join(missing)}")
+        print(
+            f"Skipping demo seed: missing tables in schema '{resolved_schema}': "
+            f"{', '.join(missing)}"
+        )
         return {"school_id": school_id, "skipped": True, "reason": "missing_tables"}
 
     print(f"Demo school: {school_id}")
@@ -426,6 +520,36 @@ def seed_demo_school(
         "students": adm_counter - 1,
         "classes": len(classes),
     }
+
+
+def reset_demo_school_to_seed(
+    *,
+    client=None,
+    ensure_demo_user: Optional[bool] = True,
+) -> dict:
+    """
+    Single, deterministic entrypoint:
+    - Resolve demo school
+    - Clear all demo data
+    - Reseed demo data
+    Safe for manual reset or scheduler usage.
+    """
+    sb = _resolve_client(client)
+    sb, resolved_schema = _select_schema_client(sb, SCHEMA)
+    school_id = _ensure_demo_school(sb)
+
+    if ensure_demo_user:
+        _ensure_demo_user(sb, school_id)
+        sb = _make_client_for_schema(resolved_schema)
+        _set_schema(sb, resolved_schema)
+
+    _clear_demo_school_data(sb, school_id)
+    return seed_demo_school(
+        school_id=school_id,
+        client=sb,
+        ensure_demo_user=False,
+        force_seed=True,
+    )
 
 
 if __name__ == "__main__":

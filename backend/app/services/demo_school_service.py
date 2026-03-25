@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from app.core.config import settings
 from app.core.database import supabase_admin
-from app.utils.seed_demo_school import seed_demo_school
+from app.utils.seed_demo_school import reset_demo_school_to_seed
 from app.utils.datetime_utils import parse_iso_datetime
 
 logger = logging.getLogger(__name__)
@@ -73,8 +73,7 @@ def reset_demo_school(school_id: str, triggered_by: str = "manual") -> None:
     if school.data[0].get("mode") != "demo":
         raise ValueError("Can only reset demo schools")
 
-    _clear_demo_school_data(school_id)
-    seed_demo_school(school_id=school_id, ensure_demo_user=False, force_seed=True)
+    reset_demo_school_to_seed(client=supabase_admin, ensure_demo_user=False)
 
     now = datetime.now(timezone.utc).isoformat()
     supabase_admin.table("schools").update({

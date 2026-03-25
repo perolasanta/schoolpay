@@ -42,7 +42,7 @@ from app.core.security import require_platform_admin, CurrentUser, create_access
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 from app.services.notification_service import _termii_api_url
 from app.services.demo_school_service import reset_demo_school as reset_demo_school_service
-from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util
+from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util, reset_demo_school_to_seed
 
 router = APIRouter(prefix="/platform", tags=["Platform Admin"])
 
@@ -1054,7 +1054,10 @@ async def seed_demo_school(
     Create demo school + demo user if missing, and seed data.
     Safe by default — will skip if data already exists unless force_seed=True.
     """
-    result = seed_demo_school_util(ensure_demo_user=True, force_seed=force_seed)
+    if force_seed:
+        result = reset_demo_school_to_seed(ensure_demo_user=True)
+    else:
+        result = seed_demo_school_util(ensure_demo_user=True, force_seed=False)
     return APIResponse(
         success=True,
         data=result,
