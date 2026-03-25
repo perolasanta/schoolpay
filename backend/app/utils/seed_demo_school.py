@@ -134,20 +134,45 @@ def _ensure_demo_user(sb, school_id: str) -> None:
     }).execute()
 
 
+def _safe_delete_table(sb, table_name: str, school_id: str) -> None:
+    try:
+        sb.table(table_name).delete().eq("school_id", school_id).execute()
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "relation" in msg and "does not exist" in msg:
+            print(f"Skipping delete for missing table: {table_name}")
+            return
+        raise
+
+
+def _table_exists(sb, table_name: str) -> bool:
+    try:
+        sb.table(table_name).select("id").limit(1).execute()
+        return True
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "relation" in msg and "does not exist" in msg:
+            return False
+        raise
+
+
 def _clear_demo_school_data(sb, school_id: str) -> None:
     # Order matters for FK constraints.
-    sb.table("payments").delete().eq("school_id", school_id).execute()
-    sb.table("invoice_line_items").delete().eq("school_id", school_id).execute()
-    sb.table("invoices").delete().eq("school_id", school_id).execute()
-    sb.table("notification_logs").delete().eq("school_id", school_id).execute()
-    sb.table("activity_logs").delete().eq("school_id", school_id).execute()
-    sb.table("student_enrollments").delete().eq("school_id", school_id).execute()
-    sb.table("students").delete().eq("school_id", school_id).execute()
-    sb.table("fee_line_items").delete().eq("school_id", school_id).execute()
-    sb.table("fee_structures").delete().eq("school_id", school_id).execute()
-    sb.table("classes").delete().eq("school_id", school_id).execute()
-    sb.table("terms").delete().eq("school_id", school_id).execute()
-    sb.table("academic_sessions").delete().eq("school_id", school_id).execute()
+    for table_name in [
+        "payments",
+        "invoice_line_items",
+        "invoices",
+        "notification_logs",
+        "activity_logs",
+        "student_enrollments",
+        "students",
+        "fee_line_items",
+        "fee_structures",
+        "classes",
+        "terms",
+        "academic_sessions",
+    ]:
+        _safe_delete_table(sb, table_name, school_id)
 
 
 def seed_demo_school(
@@ -192,6 +217,17 @@ def seed_demo_school(
 
     if force_seed:
         _clear_demo_school_data(sb, school_id)
+
+    has_sessions = _table_exists(sb, "academic_sessions")
+    has_terms = _table_exists(sb, "terms")
+    if not has_sessions or not has_terms:
+        missing = []
+        if not has_sessions:
+            missing.append("academic_sessions")
+        if not has_terms:
+            missing.append("terms")
+        print(f"Skipping demo seed: missing tables: {', '.join(missing)}")
+        return {"school_id": school_id, "skipped": True, "reason": "missing_tables"}
 
     print(f"Demo school: {school_id}")
 

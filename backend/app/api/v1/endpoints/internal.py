@@ -28,6 +28,7 @@ import logging
 
 from app.core.config import settings
 from app.core.database import supabase_admin
+from app.utils.datetime_utils import parse_iso_datetime
 from app.schemas.common import APIResponse
 
 logger = logging.getLogger(__name__)
@@ -271,7 +272,9 @@ async def get_overdue_invoices(
             continue
 
         # Calculate actual days overdue
-        due_date = datetime.fromisoformat(inv["due_date"].replace("Z", "+00:00"))
+        due_date = parse_iso_datetime(inv.get("due_date"))
+        if not due_date:
+            continue
         days_overdue = (now - due_date).days
 
         overdue_list.append({

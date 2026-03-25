@@ -11,6 +11,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.database import supabase_admin
+from app.utils.datetime_utils import parse_iso_datetime
 from app.services.school_mode_service import sms_allowed, resolve_notification_phone
 from app.utils.phone import normalize_phone
 
@@ -319,8 +320,10 @@ def _get_subscription_reminder_stage(due_date_str: str, grace_ends_str: str) -> 
     Stages fire once each — checked against notification_logs.
     """
     now = datetime.now(timezone.utc)
-    due    = datetime.fromisoformat(due_date_str.replace("Z", "+00:00"))
-    grace  = datetime.fromisoformat(grace_ends_str.replace("Z", "+00:00"))
+    due = parse_iso_datetime(due_date_str)
+    grace = parse_iso_datetime(grace_ends_str)
+    if not due or not grace:
+        return None
     
     days_overdue     = (now - due).days
     days_to_grace    = (grace - now).days
@@ -864,7 +867,9 @@ async def run_daily_overdue_reminders() -> int:
                 if balance <= 0:
                     return 0
 
-                due_date    = datetime.fromisoformat(inv["due_date"].replace("Z", "+00:00"))
+                due_date = parse_iso_datetime(inv.get("due_date"))
+                if not due_date:
+                    return 0
                 days_overdue = (datetime.now(timezone.utc) - due_date).days
                 pay_link    = f"{settings.PAYMENT_PAGE_URL}/pay/{inv['payment_token']}"
 

@@ -13,6 +13,7 @@ from datetime import datetime, timezone, date, timedelta
 from fastapi import HTTPException, status
 
 from app.core.database import SchoolDB, supabase_admin
+from app.utils.datetime_utils import parse_iso_datetime
 from app.core.config import settings
 from app.services.pricing_service import calculate_subscription_quote, BillingCycle
 from app.schemas.fees import GenerateInvoicesRequest, GenerateInvoicesResponse
@@ -425,8 +426,9 @@ async def _generate_platform_subscription(
     created_at = (school.data[0] if school.data else {}).get("created_at")
     is_renewal = False
     if created_at:
-        created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
-        is_renewal = (datetime.now(timezone.utc) - created).days >= 365
+        created = parse_iso_datetime(created_at)
+        if created:
+            is_renewal = (datetime.now(timezone.utc) - created).days >= 365
 
     quote = calculate_subscription_quote(
         school_id=school_id,

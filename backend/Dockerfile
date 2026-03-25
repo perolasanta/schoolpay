@@ -32,7 +32,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 # ── Stage 2: runtime ─────────────────────────────────────────
 FROM python:3.12-slim AS runtime
 
-RUN groupadd -r appuser && useradd -r -g appuser appuser
+RUN groupadd -r appuser && useradd -r -g appuser -m -d /home/appuser appuser
 
 WORKDIR /app
 
@@ -57,6 +57,7 @@ COPY --chown=appuser:appuser . .
 
 # Ensure Python looks in the site-packages folder we just populated
 ENV PYTHONPATH=/usr/local/lib/python3.12/site-packages
+ENV HOME=/home/appuser
 
 USER appuser
 

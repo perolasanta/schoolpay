@@ -34,6 +34,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from app.core.database import supabase_admin
+from app.utils.datetime_utils import parse_iso_datetime
 from app.services.pricing_service import (
     MINIMUM_BILLABLE_STUDENTS,
     calculate_subscription_quote,
@@ -240,8 +241,8 @@ def apply_referral_credits(
 
     # Check expiry
     if expires_at:
-        expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-        if now > expiry:
+        expiry = parse_iso_datetime(expires_at)
+        if expiry and now > expiry:
             _clear_credits(school_id)
             logger.info("Referral credits expired and cleared: school=%s", school_id)
             return base_billable_students, base_amount, None

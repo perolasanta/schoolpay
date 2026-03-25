@@ -12,17 +12,13 @@ from zoneinfo import ZoneInfo
 from app.core.config import settings
 from app.core.database import supabase_admin
 from app.utils.seed_demo_school import seed_demo_school
+from app.utils.datetime_utils import parse_iso_datetime
 
 logger = logging.getLogger(__name__)
 
 
 def _parse_iso(ts: str | None) -> datetime | None:
-    if not ts:
-        return None
-    try:
-        return datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    except Exception:
-        return None
+    return parse_iso_datetime(ts)
 
 
 def _seconds_until_next_daily_run(hour: int, minute: int, tz_name: str) -> float:
@@ -34,20 +30,34 @@ def _seconds_until_next_daily_run(hour: int, minute: int, tz_name: str) -> float
     return max((run_today - now_local).total_seconds(), 1.0)
 
 
+def _safe_delete_table(table_name: str, school_id: str) -> None:
+    try:
+        supabase_admin.table(table_name).delete().eq("school_id", school_id).execute()
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "relation" in msg and "does not exist" in msg:
+            logger.warning("Skipping delete for missing table: %s", table_name)
+            return
+        raise
+
+
 def _clear_demo_school_data(school_id: str) -> None:
     # Order matters for FK constraints.
-    supabase_admin.table("payments").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("invoice_line_items").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("invoices").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("notification_logs").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("activity_logs").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("student_enrollments").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("students").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("fee_line_items").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("fee_structures").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("classes").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("terms").delete().eq("school_id", school_id).execute()
-    supabase_admin.table("academic_sessions").delete().eq("school_id", school_id).execute()
+    for table_name in [
+        "payments",
+        "invoice_line_items",
+        "invoices",
+        "notification_logs",
+        "activity_logs",
+        "student_enrollments",
+        "students",
+        "fee_line_items",
+        "fee_structures",
+        "classes",
+        "terms",
+        "academic_sessions",
+    ]:
+        _safe_delete_table(table_name, school_id)
 
 
 def reset_demo_school(school_id: str, triggered_by: str = "manual") -> None:

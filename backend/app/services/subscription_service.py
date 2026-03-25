@@ -17,6 +17,7 @@ from decimal import Decimal
 
 from app.core.config import settings
 from app.core.database import supabase_admin
+from app.utils.datetime_utils import parse_iso_datetime
 from app.services.pricing_service import calculate_late_penalty, calculate_subscription_quote, BillingCycle
 from app.services.notification_service import send_subscription_overdue_reminders
 from app.services.referral_service import apply_referral_credits
@@ -252,8 +253,8 @@ async def generate_term_subscription_invoices(
             student_count = enrollment_result.count or 0
 
         # Is this school's second year? (renewal fee applies)
-        created = datetime.fromisoformat(school["created_at"].replace("Z", "+00:00"))
-        is_renewal = (now - created).days >= 365
+        created = parse_iso_datetime(school.get("created_at"))
+        is_renewal = (now - created).days >= 365 if created else False
 
         quote = calculate_subscription_quote(
             school_id=school_id,
