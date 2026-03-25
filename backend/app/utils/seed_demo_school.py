@@ -53,8 +53,13 @@ def _make_client_for_schema(schema: str):
         key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SERVICE_KEY")
     if not key:
         raise KeyError("SUPABASE_SERVICE_ROLE_KEY missing")
-    return create_client(url, key, options=SyncClientOptions(schema=schema))
-
+    
+    # Pass schema directly into SyncClientOptions — this is the reliable way
+    return create_client(
+        url,
+        key,
+        options=SyncClientOptions(schema=schema)  # ← schema set at construction time
+    )
 
 def _set_schema(client, schema: str) -> None:
     try:
@@ -290,7 +295,7 @@ def seed_demo_school(
         _ensure_demo_user(sb, school_id)
         # Auth operations can disturb the postgrest schema; rebuild data client.
         sb = _make_client_for_schema(resolved_schema)
-        _set_schema(sb, resolved_schema)
+        
 
     if force_seed is None:
         force_seed = _env("DEMO_FORCE_SEED") == "1"
@@ -546,7 +551,7 @@ def reset_demo_school_to_seed(
     if ensure_demo_user:
         _ensure_demo_user(sb, school_id)
         sb = _make_client_for_schema(resolved_schema)
-        _set_schema(sb, resolved_schema)
+        
 
     _clear_demo_school_data(sb, school_id)
     return seed_demo_school(
