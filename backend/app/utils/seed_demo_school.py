@@ -171,7 +171,12 @@ def _ensure_demo_user(sb, school_id: str) -> None:
         if auth_res and getattr(auth_res, "user", None):
             auth_user_id = str(auth_res.user.id)
     except Exception as exc:
-        if "already registered" not in str(exc).lower():
+        msg = str(exc).lower()
+        if (
+            "already registered" not in msg
+            and "already been registered" not in msg
+            and "email address has already been registered" not in msg
+        ):
             raise
 
     if auth_user_id is None:
