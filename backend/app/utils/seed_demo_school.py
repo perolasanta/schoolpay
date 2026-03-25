@@ -284,6 +284,8 @@ def seed_demo_school(
 ) -> dict:
     sb = _resolve_client(client)
     sb, resolved_schema = _select_schema_client(sb, SCHEMA)
+    print(f"[seed] resolved_schema={resolved_schema}, SCHEMA={SCHEMA}")
+
     t = sb.table
 
     if not school_id:
@@ -295,6 +297,8 @@ def seed_demo_school(
         _ensure_demo_user(sb, school_id)
         # Auth operations can disturb the postgrest schema; rebuild data client.
         sb = _make_client_for_schema(resolved_schema)
+        t = sb.table # Rebind after client switch
+
         
 
     if force_seed is None:
