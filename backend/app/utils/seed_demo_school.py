@@ -30,6 +30,10 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 
 def _resolve_client(client=None):
+    """
+    Return a data client scoped to the configured schema.
+    If a client is passed in, trust it as-is.
+    """
     if client is not None:
         return client
     try:
@@ -43,28 +47,22 @@ def _resolve_client(client=None):
         return create_client(url, key, options=SyncClientOptions(schema=SCHEMA))
 
 
-def _make_client_for_schema(schema: str):
-    from app.core.config import settings
-
-    client = create_client(
-        settings.SUPABASE_URL,
-        settings.SUPABASE_SERVICE_KEY,
-        options=SyncClientOptions(schema=schema)
-    )
-
-    # Force schema for PostgREST
+def _make_client(schema: str):
     try:
-        client.postgrest.schema(schema)
+        from app.core.config import settings
+        url = settings.SUPABASE_URL
+        key = settings.SUPABASE_SERVICE_KEY
     except Exception:
-        pass
+        url = os.environ["SUPABASE_URL"]
+        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SERVICE_KEY")
+    if not key:
+        raise KeyError("SUPABASE_SERVICE_ROLE_KEY missing")
+    return create_client(url, key, options=SyncClientOptions(schema=schema))
 
-    return client
-def _set_schema(client, schema: str) -> None:
-    try:
-        client.postgrest.schema(schema)
-    except Exception:
-        # Best effort; supabase-py versions differ
-        pass
+
+def _make_auth_client():
+    # Auth calls should not interfere with the data client.
+    return _make_client(schema=SCHEMA)
 
 
 def _env(name: str, default: Optional[str] = None) -> Optional[str]:
@@ -147,14 +145,14 @@ def _ensure_demo_school(sb) -> str:
     return (result.data or [{}])[0].get("id")
 
 
-def _ensure_demo_user(sb, school_id: str) -> None:
+def _ensure_demo_user(data_client, auth_client, school_id: str) -> None:
     email = _env("DEMO_ADMIN_EMAIL", "user.demo@bursara.com.ng")
     password = _env("DEMO_ADMIN_PASSWORD", "DemoSchool123!")
     full_name = _env("DEMO_ADMIN_NAME", "Demo Viewer")
     role = _env("DEMO_ADMIN_ROLE", "demo_viewer")
 
     existing = (
-        sb.table("users")
+        data_client.table("users")
         .select("id")
         .eq("school_id", school_id)
         .eq("email", email)
@@ -164,39 +162,31 @@ def _ensure_demo_user(sb, school_id: str) -> None:
     if existing.data:
         return
 
+    # First try to find an existing auth user by email
     auth_user_id = None
     try:
-        auth_res = sb.auth.admin.create_user({
+        users_page = auth_client.auth.admin.list_users()
+        for u in users_page:
+            if (u.email or "").lower() == email.lower():
+                auth_user_id = str(u.id)
+                break
+    except Exception:
+        pass
+
+    # If missing, create it
+    if auth_user_id is None:
+        auth_res = auth_client.auth.admin.create_user({
             "email": email,
             "password": password,
             "email_confirm": True,
         })
         if auth_res and getattr(auth_res, "user", None):
             auth_user_id = str(auth_res.user.id)
-    except Exception as exc:
-        msg = str(exc).lower()
-        if (
-            "already registered" not in msg
-            and "already been registered" not in msg
-            and "email address has already been registered" not in msg
-        ):
-            raise
-
-    if auth_user_id is None:
-        # Fallback: find existing auth user by email
-        try:
-            users_page = sb.auth.admin.list_users()
-            for u in users_page:
-                if (u.email or "").lower() == email.lower():
-                    auth_user_id = str(u.id)
-                    break
-        except Exception:
-            pass
 
     if auth_user_id is None:
         raise RuntimeError("Could not resolve auth user for demo email.")
 
-    sb.table("users").insert({
+    data_client.table("users").insert({
         "school_id": school_id,
         "auth_id": auth_user_id,
         "full_name": full_name,
@@ -228,33 +218,6 @@ def _table_exists(sb, table_name: str) -> bool:
         raise
 
 
-def _select_schema_client(base_client, preferred_schema: str):
-    candidates = []
-    for schema in [preferred_schema, "schoolpay", "bursara", "public"]:
-        if schema and schema not in candidates:
-            candidates.append(schema)
-
-    # Try current client first (assumes it uses preferred_schema)
-    _set_schema(base_client, preferred_schema)
-    if _table_exists(base_client, "academic_sessions") and _table_exists(base_client, "terms"):
-        return base_client, preferred_schema
-
-    # Try fallbacks
-    for schema in candidates:
-        if schema == preferred_schema:
-            continue
-        try:
-            test_client = _make_client_for_schema(schema)
-        except Exception:
-            continue
-        _set_schema(test_client, schema)
-        if _table_exists(test_client, "academic_sessions") and _table_exists(test_client, "terms"):
-            print(f"Using schema '{schema}' for demo seed (override).")
-            return test_client, schema
-
-    return base_client, preferred_schema
-
-
 def _clear_demo_school_data(sb, school_id: str) -> None:
     # Order matters for FK constraints.
     for table_name in [
@@ -281,9 +244,7 @@ def seed_demo_school(
     force_seed: Optional[bool] = None,
 ) -> dict:
     sb = _resolve_client(client)
-    sb, resolved_schema = _select_schema_client(sb, SCHEMA)
-    print(f"[seed] resolved_schema={resolved_schema}, SCHEMA={SCHEMA}")
-
+    auth_client = _make_auth_client()
     t = sb.table
 
     if not school_id:
@@ -292,10 +253,7 @@ def seed_demo_school(
             ensure_demo_user = True
 
     if ensure_demo_user:
-        _ensure_demo_user(sb, school_id)
-        # Auth operations can disturb the postgrest schema; rebuild data client.
-        sb = _make_client_for_schema(resolved_schema)
-        t = sb.table # Rebind after client switch
+        _ensure_demo_user(sb, auth_client, school_id)
 
         
 
@@ -333,10 +291,7 @@ def seed_demo_school(
             missing.append("academic_sessions")
         if not has_terms:
             missing.append("terms")
-        print(
-            f"Skipping demo seed: missing tables in schema '{resolved_schema}': "
-            f"{', '.join(missing)}"
-        )
+        print(f"Skipping demo seed: missing tables: {', '.join(missing)}")
         return {"school_id": school_id, "skipped": True, "reason": "missing_tables"}
 
     print(f"Demo school: {school_id}")
@@ -547,14 +502,11 @@ def reset_demo_school_to_seed(
     Safe for manual reset or scheduler usage.
     """
     sb = _resolve_client(client)
-    sb, resolved_schema = _select_schema_client(sb, SCHEMA)
+    auth_client = _make_auth_client()
     school_id = _ensure_demo_school(sb)
 
     if ensure_demo_user:
-        _ensure_demo_user(sb, school_id)
-        sb = _make_client_for_schema(resolved_schema)
-        
-
+        _ensure_demo_user(sb, auth_client, school_id)
     _clear_demo_school_data(sb, school_id)
     return seed_demo_school(
         school_id=school_id,
