@@ -223,7 +223,7 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Copy docker-compose.yml to VPS
-        uses: appleboy/scp-action@v1.2.5
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -232,7 +232,7 @@ jobs:
           target: ${{ secrets.VPS_DEPLOY_PATH }}
 
       - name: Copy landing bundle to VPS repo
-        uses: appleboy/scp-action@v1.2.5
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
