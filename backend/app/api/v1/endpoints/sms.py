@@ -103,7 +103,7 @@ async def get_sms_balance(
 async def sms_blast(
     body: SmsBlastRequest,
     background_tasks: BackgroundTasks,
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "demo_viewer")),
 ):
     """
     Trigger a bulk SMS + WhatsApp reminder to all debtors for a given term.

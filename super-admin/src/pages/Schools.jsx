@@ -27,6 +27,25 @@ function slugify(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
 }
 
+function formatCountdown(targetIso, nowMs) {
+  if (!targetIso) return null
+  const target = new Date(targetIso).getTime()
+  if (!Number.isFinite(target)) return null
+  const diffMs = target - nowMs
+  if (diffMs <= 0) return { text: 'Reset due', due: true }
+  const totalSeconds = Math.floor(diffMs / 1000)
+  const days = Math.floor(totalSeconds / 86400)
+  const hours = Math.floor((totalSeconds % 86400) / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  const parts = []
+  if (days > 0) parts.push(`${days}d`)
+  parts.push(`${String(hours).padStart(2, '0')}h`)
+  parts.push(`${String(minutes).padStart(2, '0')}m`)
+  if (days === 0) parts.push(`${String(seconds).padStart(2, '0')}s`)
+  return { text: parts.join(' '), due: false }
+}
+
 export default function Schools() {
   const [schools, setSchools]         = useState([])
   const [loading, setLoading]         = useState(true)
@@ -38,6 +57,7 @@ export default function Schools() {
   const [actionLoading, setActionLoading] = useState(null)
   const [demoResetLoading, setDemoResetLoading] = useState(null)
   const [demoSeedLoading, setDemoSeedLoading] = useState(false)
+  const [nowMs, setNowMs]             = useState(() => Date.now())
 
   // Onboarding modal state
   const [showOnboard, setShowOnboard] = useState(false)
@@ -60,6 +80,10 @@ export default function Schools() {
   }, [search, statusFilter])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
 
   useEffect(() => {
     if (!showOnboard || bankList.length) return
@@ -256,13 +280,17 @@ export default function Schools() {
                 {schools.map(sc => {
                   const isLoading = actionLoading === sc.id
                   const sub = sc.latest_subscription
+                  const countdown = sc.mode === 'demo' ? formatCountdown(sc.demo_expires_at, nowMs) : null
                   return (
                     <tr key={sc.id}>
                       <td>
                         <div style={{ fontWeight: 500 }}>{sc.name}</div>
                         {sc.mode === 'demo' && (
-                          <div style={{ marginTop: 6 }}>
+                          <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span className="badge badge-demo">demo</span>
+                            <span style={{ fontSize: 11, color: countdown?.due ? 'var(--danger)' : 'var(--text-muted)' }}>
+                              Next reset: {countdown?.text || '—'}
+                            </span>
                           </div>
                         )}
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{sc.email}</div>
@@ -540,6 +568,11 @@ export default function Schools() {
                   ['Trial Ends', detailData.school.trial_ends_at ? detailData.school.trial_ends_at.slice(0,10) : '—'],
                   ['Mode', detailData.school.mode || 'live'],
                   ['Last Reset', detailData.school.demo_last_reset_at ? detailData.school.demo_last_reset_at.slice(0,10) : '—'],
+                  ['Next Reset', (() => {
+                    if (detailData.school.mode !== 'demo') return '—'
+                    const countdown = formatCountdown(detailData.school.demo_expires_at, nowMs)
+                    return countdown?.text || '—'
+                  })()],
                 ].map(([label, value]) => (
                   <div key={label} style={{ background: 'var(--navy-800)', borderRadius: 'var(--radius-sm)', padding: '10px 12px' }}>
                     <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{label}</div>

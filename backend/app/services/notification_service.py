@@ -554,7 +554,7 @@ async def send_payment_success_notifications(
     }.get(payment_method, payment_method)
 
     receipt_url = (
-        f"{settings.PAYMENT_PAGE_URL}/pay/{payment_token}/receipt"
+        f"{settings.PAYMENT_PAGE_URL}/api/v1/pay/{payment_token}/receipt"
         if payment_token else None
     )
     logger.info("Receipt URL for SMS: %s", receipt_url)

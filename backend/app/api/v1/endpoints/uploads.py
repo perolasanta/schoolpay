@@ -202,7 +202,7 @@ async def upload_proof_public(
 async def upload_proof_staff(
     payment_id: str,
     file: UploadFile = File(...),
-    user: CurrentUser = Depends(require_roles("school_admin", "bursar")),
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "demo_viewer")),
 ):
     """
     School staff uploads proof on behalf of a parent.

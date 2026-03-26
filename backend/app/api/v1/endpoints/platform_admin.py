@@ -479,7 +479,7 @@ async def list_schools(
     query = supabase_admin.table("schools").select(
         "id, name, subdomain, email, phone, subscription_status, "
         "is_active, trial_ends_at, referred_by, referral_discount, "
-        "created_at, mode, demo_last_reset_at"
+        "created_at, mode, demo_last_reset_at, demo_expires_at"
     ).order("created_at", desc=True)
 
     if status_filter:
