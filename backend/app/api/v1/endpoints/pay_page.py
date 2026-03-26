@@ -32,6 +32,7 @@ from app.core.database import supabase_admin, make_query_client
 from app.core.sentry import capture_payment_error
 from app.services.invoice_service import get_invoice_by_token
 from app.services.pricing_service import build_paystack_charge
+from app.services.school_mode_service import resolve_paystack_credentials, is_demo
 from app.utils.pdf_receipt import generate_receipt_pdf
 
 router = APIRouter(prefix="/pay", tags=["Parent Payment Page"])
@@ -64,7 +65,11 @@ async def get_payment_page(token: str):
     inv = await get_invoice_by_token(token)
 
     # Enrich with Paystack public key (safe — this is the PUBLIC key)
-    inv["paystack_public_key"] = settings.PAYSTACK_PUBLIC_KEY
+    if school_id:
+        _, paystack_public = resolve_paystack_credentials(str(school_id))
+        inv["paystack_public_key"] = paystack_public
+    else:
+        inv["paystack_public_key"] = settings.PAYSTACK_PUBLIC_KEY
     inv["payment_token"] = token
 
     # Don't show the payment form if already fully paid
@@ -164,18 +169,20 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
             .execute()
         )
         _subaccount_code = None
-        if _bank_result.data and _bank_result.data[0].get("is_verified"):
-            _subaccount_code = _bank_result.data[0].get("paystack_subaccount_code")
+        if not is_demo(str(inv["school_id"])):
+            if _bank_result.data and _bank_result.data[0].get("is_verified"):
+                _subaccount_code = _bank_result.data[0].get("paystack_subaccount_code")
 
         # Compute convenience fee (gross-up) so school receives full invoice amount
         payable_amount = float(min(Decimal(str(body.amount)), balance)) if body.amount else float(balance)
         charge = build_paystack_charge(payable_amount)
 
         # Initialize with Paystack
+        paystack_secret, _ = resolve_paystack_credentials(str(inv["school_id"]))
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
                 f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
-                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+                headers={"Authorization": f"Bearer {paystack_secret}"},
                 json={
                     "email":    body.email,
                     "amount":   charge["paystack_kobo"],  # Paystack uses kobo
