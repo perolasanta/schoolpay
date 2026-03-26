@@ -65,6 +65,19 @@ def _make_auth_client():
     return _make_client(schema=SCHEMA)
 
 
+def _with_schema(client):
+    try:
+        client.postgrest.schema(SCHEMA)
+    except Exception:
+        pass
+    return client
+
+
+def _table(client, name: str):
+    _with_schema(client)
+    return client.table(name)
+
+
 def _env(name: str, default: Optional[str] = None) -> Optional[str]:
     value = os.environ.get(name)
     return value if value is not None and value.strip() != "" else default
@@ -91,12 +104,12 @@ def _ensure_demo_school(sb) -> str:
             "mode": "demo",
             "demo_notification_phone": demo_phone,
         }
-        sb.table("schools").update(updates).eq("id", school_id).execute()
+        _table(sb, "schools").update(updates).eq("id", school_id).execute()
 
     # 1) Explicit ID wins
     if explicit_id:
         existing = (
-            sb.table("schools")
+            _table(sb, "schools")
             .select("id")
             .eq("id", explicit_id)
             .limit(1)
@@ -108,7 +121,7 @@ def _ensure_demo_school(sb) -> str:
 
     # 2) Match by subdomain or email (stable identity), then fallback to mode=demo
     existing = (
-        sb.table("schools")
+        _table(sb, "schools")
         .select("id")
         .or_(f"subdomain.eq.{subdomain},email.eq.{email}")
         .limit(1)
@@ -120,7 +133,7 @@ def _ensure_demo_school(sb) -> str:
         return school_id
 
     existing = (
-        sb.table("schools")
+        _table(sb, "schools")
         .select("id")
         .eq("mode", "demo")
         .limit(1)
@@ -132,7 +145,7 @@ def _ensure_demo_school(sb) -> str:
         return school_id
 
     # 3) Create if missing
-    result = sb.table("schools").insert({
+    result = _table(sb, "schools").insert({
         "name": name,
         "subdomain": subdomain,
         "email": email,
@@ -152,7 +165,7 @@ def _ensure_demo_user(data_client, auth_client, school_id: str) -> None:
     role = _env("DEMO_ADMIN_ROLE", "demo_viewer")
 
     existing = (
-        data_client.table("users")
+        _table(data_client, "users")
         .select("id")
         .eq("school_id", school_id)
         .eq("email", email)
@@ -186,7 +199,7 @@ def _ensure_demo_user(data_client, auth_client, school_id: str) -> None:
     if auth_user_id is None:
         raise RuntimeError("Could not resolve auth user for demo email.")
 
-    data_client.table("users").insert({
+    _table(data_client, "users").insert({
         "school_id": school_id,
         "auth_id": auth_user_id,
         "full_name": full_name,
@@ -198,7 +211,7 @@ def _ensure_demo_user(data_client, auth_client, school_id: str) -> None:
 
 def _safe_delete_table(sb, table_name: str, school_id: str) -> None:
     try:
-        sb.table(table_name).delete().eq("school_id", school_id).execute()
+        _table(sb, table_name).delete().eq("school_id", school_id).execute()
     except Exception as exc:
         msg = str(exc).lower()
         if "relation" in msg and "does not exist" in msg:
@@ -209,7 +222,7 @@ def _safe_delete_table(sb, table_name: str, school_id: str) -> None:
 
 def _table_exists(sb, table_name: str) -> bool:
     try:
-        sb.table(table_name).select("id").limit(1).execute()
+        _table(sb, table_name).select("id").limit(1).execute()
         return True
     except Exception as exc:
         msg = str(exc).lower()
@@ -245,7 +258,7 @@ def seed_demo_school(
 ) -> dict:
     sb = _resolve_client(client)
     auth_client = _make_auth_client()
-    t = sb.table
+    t = lambda name: _table(sb, name)
 
     if not school_id:
         school_id = _ensure_demo_school(sb)
@@ -478,7 +491,7 @@ def seed_demo_school(
         adm_counter += 1
 
     print("✅ Demo school seeded successfully")
-    sb.table("schools").update({
+    _table(sb, "schools").update({
         "demo_last_reset_at": datetime.now(timezone.utc).isoformat(),
         "demo_expires_at": None,
     }).eq("id", school_id).execute()
