@@ -64,6 +64,11 @@ async def get_payment_page(token: str):
     """
     inv = await get_invoice_by_token(token)
 
+    # Attach bank account details for the manual transfer option.
+    # Parents need account name, number, and bank name to make a transfer.
+    # We use school_id from the invoice — no cross-school data possible.
+    school_id = inv.get("school_id")
+
     # Enrich with Paystack public key (safe — this is the PUBLIC key)
     if school_id:
         _, paystack_public = resolve_paystack_credentials(str(school_id))
@@ -75,11 +80,6 @@ async def get_payment_page(token: str):
     # Don't show the payment form if already fully paid
     balance = Decimal(str(inv["balance"]))
     inv["can_pay_online"] = balance > 0 and inv["status"] != "paid"
-
-    # Attach bank account details for the manual transfer option.
-    # Parents need account name, number, and bank name to make a transfer.
-    # We use school_id from the invoice — no cross-school data possible.
-    school_id = inv.get("school_id")
     inv["bank_account"] = None
     if school_id:
         bank_result = (
@@ -179,6 +179,9 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
 
         # Initialize with Paystack
         paystack_secret, _ = resolve_paystack_credentials(str(inv["school_id"]))
+        payment_base_url = settings.PAYMENT_PAGE_URL.rstrip("/")
+        if payment_base_url.endswith("/pay"):
+            payment_base_url = payment_base_url[:-4]
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
                 f"{settings.PAYSTACK_BASE_URL}/transaction/initialize",
@@ -201,7 +204,7 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
                             }
                         ],
                     },
-                    "callback_url": f"{settings.PAYMENT_PAGE_URL}/pay/{token}/callback",
+                    "callback_url": f"{payment_base_url}/pay/{token}/callback",
                     **({"subaccount": _subaccount_code, "bearer": "subaccount"} if _subaccount_code else {}),
                 },
             )

@@ -17,6 +17,13 @@ from app.utils.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
 
+
+def _payment_base_url() -> str:
+    base = settings.PAYMENT_PAGE_URL.rstrip("/")
+    if base.endswith("/pay"):
+        base = base[:-4]
+    return base
+
 from enum import StrEnum
 
 class NotifChannel(StrEnum):
@@ -386,7 +393,10 @@ async def send_subscription_overdue_reminders() -> int:
         if not stage:
             continue   # not a reminder day for this subscription
 
-        if _already_sent_subscription_stage(school_id=school_id, stage=stage):
+        subscription_id = sub.get("id")
+
+        if _already_sent_subscription_stage(school_id=school_id, stage=stage, 
+                                            subscription_id=subscription_id):
             continue   # already sent this stage
 
         phone = normalize_phone(school.get("phone"))
@@ -554,7 +564,7 @@ async def send_payment_success_notifications(
     }.get(payment_method, payment_method)
 
     receipt_url = (
-        f"{settings.PAYMENT_PAGE_URL}/api/v1/pay/{payment_token}/receipt"
+        f"{_payment_base_url()}/api/v1/pay/{payment_token}/receipt"
         if payment_token else None
     )
     logger.info("Receipt URL for SMS: %s", receipt_url)
@@ -712,7 +722,7 @@ async def trigger_fee_reminder_blast(
 
     async def _send_one(debtor: dict) -> None:
         async with sem:
-            pay_link = f"{settings.PAYMENT_PAGE_URL}/pay/{debtor['payment_token']}"
+            pay_link = f"{_payment_base_url()}/pay/{debtor['payment_token']}"
 
             # Use guardian_name with initial-aware shortening
             guardian_name = debtor["guardian_name"]
@@ -871,7 +881,7 @@ async def run_daily_overdue_reminders() -> int:
                 if not due_date:
                     return 0
                 days_overdue = (datetime.now(timezone.utc) - due_date).days
-                pay_link    = f"{settings.PAYMENT_PAGE_URL}/pay/{inv['payment_token']}"
+                pay_link    = f"{_payment_base_url()}/pay/{inv['payment_token']}"
 
                 if days_overdue <= 7:
                     urgency  = "gentle"

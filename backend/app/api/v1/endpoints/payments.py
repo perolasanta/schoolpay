@@ -55,7 +55,7 @@ from app.utils.idempotency import (
     mark_webhook_event_seen,
 )
 from app.services.pricing_service import build_paystack_charge
-from app.services.school_mode_service import resolve_paystack_credentials
+from app.services.school_mode_service import resolve_paystack_credentials, is_demo
 
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
@@ -125,8 +125,9 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
         
 
         subaccount_code: str | None = None
-        if subaccount_result.data and subaccount_result.data[0].get("is_verified"):
-            subaccount_code = subaccount_result.data[0].get("paystack_subaccount_code")
+        if not is_demo(school_id):
+            if subaccount_result.data and subaccount_result.data[0].get("is_verified"):
+                subaccount_code = subaccount_result.data[0].get("paystack_subaccount_code")
 
         # Build Paystack payload — subaccount is optional (graceful if not set up yet)
         paystack_payload: dict = {
