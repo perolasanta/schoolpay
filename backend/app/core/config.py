@@ -88,6 +88,7 @@ class Settings(BaseSettings):
     PAYSTACK_TEST_SECRET_KEY: str = "" # sk_test_ — for demo schools
     PAYSTACK_TEST_PUBLIC_KEY: str = "" # pk_test_ — for demo schools
     PAYSTACK_WEBHOOK_SECRET: str            # Set in Paystack dashboard → Webhooks
+    PAYSTACK_TEST_WEBHOOK_SECRET: str = ""  # Optional: test webhook secret for demo/test mode
     PAYSTACK_BASE_URL: str = "https://api.paystack.co"
     # Platform fee percentage taken from each online payment via Paystack split.
     # 1.0 = 1%. School receives (100 - this) percent of the charged amount,

@@ -221,14 +221,30 @@ async def paystack_webhook(request: Request):
         body_bytes = await request.body()
 
         # Verify HMAC — reject immediately if wrong
-        expected = hmac.new(
-            settings.PAYSTACK_WEBHOOK_SECRET.encode(),
-            body_bytes,
-            hashlib.sha512,
-        ).hexdigest()
         received = request.headers.get("x-paystack-signature", "")
+        # Paystack signs webhooks with the account's SECRET key.
+        # Accept both live + test secrets (and legacy webhook secrets, if set).
+        secrets = [
+            settings.PAYSTACK_SECRET_KEY,
+            settings.PAYSTACK_TEST_SECRET_KEY,
+            settings.PAYSTACK_WEBHOOK_SECRET,
+            settings.PAYSTACK_TEST_WEBHOOK_SECRET,
+        ]
 
-        if not hmac.compare_digest(expected, received):
+        valid = False
+        for secret in secrets:
+            if not secret:
+                continue
+            expected = hmac.new(
+                secret.encode(),
+                body_bytes,
+                hashlib.sha512,
+            ).hexdigest()
+            if hmac.compare_digest(expected, received):
+                valid = True
+                break
+
+        if not valid:
             raise HTTPException(status_code=400, detail="Invalid signature")
 
         event = json.loads(body_bytes)
@@ -246,7 +262,7 @@ async def paystack_webhook(request: Request):
         school_id = metadata.get("school_id")
 
 
-        if not reference or not invoice_id:
+        if not reference:
             return {"status": "missing_data"}
 
         ttl_seconds = settings.IDEMPOTENCY_TTL_SECONDS

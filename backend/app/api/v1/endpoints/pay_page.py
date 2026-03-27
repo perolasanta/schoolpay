@@ -19,6 +19,7 @@
 #   GET  /pay/{token}/status    → Polls payment status (after Paystack callback)
 # ============================================================
 
+from asyncio.log import logger
 from decimal import Decimal
 from datetime import datetime, timezone
 
@@ -34,6 +35,7 @@ from app.services.invoice_service import get_invoice_by_token
 from app.services.pricing_service import build_paystack_charge
 from app.services.school_mode_service import resolve_paystack_credentials, is_demo
 from app.utils.pdf_receipt import generate_receipt_pdf
+from app.utils.receipt import generate_receipt_number
 
 router = APIRouter(prefix="/pay", tags=["Parent Payment Page"])
 
@@ -263,13 +265,12 @@ async def get_payment_status(token: str, reference: str | None = None):
     The React page polls this after Paystack callback to decide
     whether to show "Payment Confirmed" or "Still Processing".
 
-    We check the payments table (not Paystack directly) because
-    the webhook is the source of truth. If the webhook hasn't fired yet,
-    status will still be 'pending' — the page shows a "processing" state.
+    If webhook hasn't fired yet, falls back to Paystack verify API
+    and reconciles the payment directly so the parent isn't left waiting.
     """
     inv_result = (
         supabase_admin.table("invoices")
-        .select("id, total_amount, amount_paid, status")
+        .select("id, school_id, total_amount, amount_paid, status")
         .eq("payment_token", token)
         .limit(1)
         .execute()
@@ -279,29 +280,81 @@ async def get_payment_status(token: str, reference: str | None = None):
 
     inv = inv_result.data[0]
 
-    # If a reference was provided (from Paystack callback), check that payment
     payment_data = None
     if reference:
         pay = (
             supabase_admin.table("payments")
-            .select("status, receipt_number, amount, payment_date")
+            .select("id, status, receipt_number, amount, payment_date, school_id, student_id")
             .eq("reference", reference)
             .limit(1)
             .execute()
         )
         payment_data = pay.data[0] if pay.data else None
 
+        # ── Paystack verify fallback ──────────────────────────────────
+        # Webhook may not have arrived yet. If payment is still pending,
+        # ask Paystack directly and reconcile immediately.
+        if payment_data and payment_data["status"] == "pending":
+            try:
+                school_id = str(payment_data.get("school_id") or inv.get("school_id") or "")
+                paystack_secret, _ = resolve_paystack_credentials(school_id) if school_id else (settings.PAYSTACK_SECRET_KEY, "")
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.get(
+                        f"https://api.paystack.co/transaction/verify/{reference}",
+                        headers={
+                            "Authorization": f"Bearer {paystack_secret}"
+                        },
+                    )
+                if resp.status_code == 200:
+                    ps_data = resp.json().get("data", {})
+                    if ps_data.get("status") == "success":
+                        actual_amount = Decimal(str(ps_data.get("amount", 0))) / 100
+
+                        # Generate receipt number same way your webhook does
+                        receipt_number =generate_receipt_number()
+                        
+
+                        updated = (
+                            supabase_admin.table("payments")
+                            .update({
+                                "status":          "success",
+                                "approval_status": "approved",
+                                "receipt_number":  receipt_number,
+                                "total_charged":   float(actual_amount),
+                                "payment_date":    datetime.now(timezone.utc).isoformat(),
+                            })
+                            .eq("id", payment_data["id"])
+                            .eq("status", "pending")  # guard against double update
+                            .execute()
+                        )
+
+                        if updated.data:
+                            # Re-fetch invoice so balance reflects the update
+                            inv_result = (
+                                supabase_admin.table("invoices")
+                                .select("id, total_amount, amount_paid, status")
+                                .eq("payment_token", token)
+                                .limit(1)
+                                .execute()
+                            )
+                            inv = inv_result.data[0]
+                            payment_data["status"] = "success"
+                            payment_data["receipt_number"] = receipt_number
+
+            except Exception as exc:
+                # Fallback must never break the status response
+                logger.warning("Paystack verify fallback failed for ref=%s: %s", reference, exc)
+
     balance = Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
 
     return {
-        "invoice_status":   inv["status"],
-        "total_amount":     float(inv["total_amount"]),
-        "amount_paid":      float(inv["amount_paid"]),
-        "outstanding":      float(max(balance, Decimal("0"))),
-        "is_paid":          inv["status"] == "paid",
-        "payment":          payment_data,
+        "invoice_status": inv["status"],
+        "total_amount":   float(inv["total_amount"]),
+        "amount_paid":    float(inv["amount_paid"]),
+        "outstanding":    float(max(balance, Decimal("0"))),
+        "is_paid":        inv["status"] == "paid",
+        "payment":        payment_data,
     }
-
 
 class PublicTransferRequest(BaseModel):
     amount: float
