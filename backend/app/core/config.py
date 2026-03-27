@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     # settlement when bearer = "subaccount").
     # Example: school charges ₦50,000. Platform fee = 1% = ₦500 → your account.
     # School receives ₦49,500 minus Paystack's fee (~1.5% + ₦100 cap).
-    PAYSTACK_PLATFORM_FEE_PERCENT: float = 1.0   # Override in .env
+    #PAYSTACK_PLATFORM_FEE_PERCENT: float = 1.0   # Override in .env
 
     # ── Demo mode ────────────────────────────────────────────────
     DEMO_SCHOOL_DEFAULT_EXPIRY_DAYS: int = 30

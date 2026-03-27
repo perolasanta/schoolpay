@@ -140,7 +140,7 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
                 "student_id":    inv["student_id"],
                 "payment_token": str(body.payment_token),
             },
-            "callback_url": f"{settings.FRONTEND_URL}/payment/callback",
+            "callback_url": f"{settings.PAYMENT_PAGE_URL}/pay/{body.payment_token}/callback",
         }
         if subaccount_code:
             paystack_payload["subaccount"] = subaccount_code
