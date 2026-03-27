@@ -66,6 +66,10 @@ export default function Schools() {
   const [showPassword, setShowPassword] = useState(false)
   const [bankList, setBankList]       = useState([])
   const [bankListLoading, setBankListLoading] = useState(false)
+  const [resolvingAccount, setResolvingAccount] = useState(false)
+  const [resolvedAccountName, setResolvedAccountName] = useState('')
+  const [resolveAccountError, setResolveAccountError] = useState('')
+  const [lastResolvedKey, setLastResolvedKey] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -177,6 +181,36 @@ export default function Schools() {
       }
       return next
     })
+  }
+
+  const normalizeAccountNumber = (value) => (value || '').replace(/\D/g, '').slice(0, 10)
+
+  const triggerAccountResolve = async (bankCode, accountNumber) => {
+    const acct = normalizeAccountNumber(accountNumber)
+    if (!bankCode || acct.length !== 10) return
+    const key = `${bankCode}:${acct}`
+    if (key === lastResolvedKey) return
+
+    setResolvingAccount(true)
+    setResolvedAccountName('')
+    setResolveAccountError('')
+    try {
+      const res = await api.get('/platform/banks/resolve', {
+        params: { account_number: acct, bank_code: bankCode },
+      })
+      const name = res.data?.data?.account_name || ''
+      if (name) {
+        setResolvedAccountName(name)
+      } else {
+        setResolveAccountError('Could not verify account. Check number and bank.')
+      }
+      setLastResolvedKey(key)
+    } catch (err) {
+      setResolveAccountError(err.response?.data?.detail || 'Could not verify account. Please try again.')
+      setLastResolvedKey(key)
+    } finally {
+      setResolvingAccount(false)
+    }
   }
 
   const handleSubdomainChange = (value) => {
@@ -458,7 +492,14 @@ export default function Schools() {
                 <select
                   style={{ ...iStyle, cursor: 'pointer' }}
                   value={form.bank_code}
-                  onChange={e => handleFormChange('bank_code', e.target.value)}
+                  onChange={e => {
+                    const bankCode = e.target.value
+                    handleFormChange('bank_code', bankCode)
+                    setResolvedAccountName('')
+                    setResolveAccountError('')
+                    setLastResolvedKey('')
+                    if (form.account_number) triggerAccountResolve(bankCode, form.account_number)
+                  }}
                   disabled={bankListLoading}
                 >
                   <option value="">{bankListLoading ? 'Loading banks…' : 'Select a bank'}</option>
@@ -469,7 +510,32 @@ export default function Schools() {
               </div>
               <div>
                 <label style={lStyle}>Account Number</label>
-                <input style={iStyle} value={form.account_number} onChange={e => handleFormChange('account_number', e.target.value)} placeholder="10-digit account number" />
+                <input
+                  style={iStyle}
+                  value={form.account_number}
+                  onChange={e => {
+                    const next = normalizeAccountNumber(e.target.value)
+                    handleFormChange('account_number', next)
+                    setResolvedAccountName('')
+                    setResolveAccountError('')
+                    setLastResolvedKey('')
+                  }}
+                  onBlur={() => triggerAccountResolve(form.bank_code, form.account_number)}
+                  placeholder="10-digit account number"
+                />
+                {resolvingAccount && (
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>Verifying account…</div>
+                )}
+                {resolvedAccountName && !resolvingAccount && (
+                  <div style={{ fontSize: 12, color: 'var(--success)', marginTop: 6, fontWeight: 600 }}>
+                    ✓ {resolvedAccountName}
+                  </div>
+                )}
+                {resolveAccountError && !resolvingAccount && (
+                  <div style={{ fontSize: 11, color: 'var(--danger)', marginTop: 6 }}>
+                    ✗ {resolveAccountError}
+                  </div>
+                )}
               </div>
             </div>
 

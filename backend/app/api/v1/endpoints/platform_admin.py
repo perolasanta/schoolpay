@@ -131,6 +131,21 @@ async def list_banks(
     return APIResponse(data=simplified)
 
 
+@router.get("/banks/resolve", response_model=APIResponse[dict])
+async def resolve_bank_account(
+    account_number: str,
+    bank_code: str,
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    account_number = "".join([c for c in (account_number or "") if c.isdigit()])
+    if len(account_number) != 10:
+        raise HTTPException(status_code=422, detail="Account number must be 10 digits.")
+    if not bank_code:
+        raise HTTPException(status_code=422, detail="Bank code is required.")
+    data = await _resolve_account(bank_code, account_number)
+    return APIResponse(data=data)
+
+
 async def _resolve_account(bank_code: str, account_number: str) -> dict:
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.get(
