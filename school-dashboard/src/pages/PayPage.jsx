@@ -224,14 +224,14 @@ function Shell({ children, invoice }) {
           fontFamily: 'Georgia, serif', fontWeight: 700, fontSize: 22,
           color: '#0d1526', margin: '0 auto 12px',
           boxShadow: '0 0 24px rgba(212,168,67,0.35)',
-        }}>S</div>
+        }}>B</div>
         {invoice?.school_name && (
           <div style={{ fontSize: 18, fontWeight: 600, color: '#f0f4f8', letterSpacing: '-0.02em' }}>
             {invoice.school_name}
           </div>
         )}
         <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 3, letterSpacing: '0.05em' }}>
-          POWERED BY SCHOOLPAY
+          POWERED BY BURSARA
         </div>
       </div>
 
