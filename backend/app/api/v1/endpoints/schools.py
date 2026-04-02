@@ -9,6 +9,8 @@ from pydantic import BaseModel, EmailStr
 
 from app.core.security import CurrentUser, get_active_user, require_roles
 from app.core.database import supabase_admin
+from app.services.school_mode_service import is_demo
+from app.utils.phone import normalize_phone
 from app.schemas.common import APIResponse
 
 router = APIRouter(prefix="/schools", tags=["Schools"])
@@ -26,6 +28,10 @@ class AcceptTermsRequest(BaseModel):
     tos_version: str
 
 
+class UpdateDemoPhoneRequest(BaseModel):
+    phone: str
+
+
 # GET /schools/current
 # Returns basic school state used by the frontend to determine
 # demo mode, subscription state, and expiry banners.
@@ -38,7 +44,10 @@ async def get_current_school(
 
     result = (
         supabase_admin.table("schools")
-        .select("id, name, mode, demo_expires_at, subscription_status")
+        .select(
+            "id, name, mode, demo_expires_at, subscription_status, "
+            "demo_notification_phone, demo_sms_count, demo_sms_cap"
+        )
         .eq("id", school_id)
         .limit(1)
         .execute()
@@ -48,6 +57,30 @@ async def get_current_school(
         raise HTTPException(status_code=404, detail="School not found")
 
     return APIResponse(data=result.data[0])
+
+
+@router.patch("/demo/notification-phone")
+async def update_demo_notification_phone(
+    body: UpdateDemoPhoneRequest,
+    user: CurrentUser = Depends(require_roles("school_admin", "bursar", "accountant", "demo_viewer")),
+):
+    school_id = str(user.school_id)
+    if not is_demo(school_id):
+        raise HTTPException(status_code=403, detail="Not a demo school")
+
+    phone = normalize_phone(body.phone)
+    if not phone:
+        raise HTTPException(status_code=400, detail="Invalid phone number")
+
+    res = (
+        supabase_admin.table("schools")
+        .update({"demo_notification_phone": phone})
+        .eq("id", school_id)
+        .execute()
+    )
+    if not res.data:
+        raise HTTPException(status_code=404, detail="School not found")
+    return APIResponse(data={"demo_notification_phone": phone}, message="Demo phone updated")
 
 @router.get("/profile")
 async def get_school_profile(

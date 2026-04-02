@@ -675,7 +675,7 @@ async def list_subscriptions(
 ):
     """
     All platform subscription invoices — what schools owe you.
-    Filterable by status: pending, paid, overdue, waived.
+    Filterable by status: pending, paid, overdue, waived, suspended.
     """
     query = (
         supabase_admin.table("platform_subscriptions")

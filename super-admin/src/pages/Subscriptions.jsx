@@ -69,7 +69,7 @@ export default function Subscriptions() {
       <div style={{ marginBottom: 16 }}>
         <select value={statusFilter} onChange={e => setStatus(e.target.value)}
           style={{ background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '9px 14px', color: 'var(--text-primary)', outline: 'none', cursor: 'pointer' }}>
-          {['', 'pending', 'paid', 'overdue', 'waived'].map(s => (
+          {['', 'pending', 'paid', 'overdue', 'waived', 'suspended'].map(s => (
             <option key={s} value={s}>{s ? s.charAt(0).toUpperCase() + s.slice(1) : 'All statuses'}</option>
           ))}
         </select>

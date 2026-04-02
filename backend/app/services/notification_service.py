@@ -465,10 +465,6 @@ async def send_payment_success_notifications(
     payment_method: str,
     payment_token: str | None = None,
 ) -> None:
-    
-    if not sms_allowed(school_id):
-        logger.info("SMS skipped — demo school=%s", school_id)
-        return 
     # Resolve credentials once for this school
     creds = _resolve_termii_credentials(school_id)
 
@@ -514,7 +510,7 @@ async def send_payment_success_notifications(
     phone = resolve_notification_phone(
         school_id,
         normalize_phone(raw_phone)
-)
+    )
 
 
     student_row = student.data[0]
@@ -548,6 +544,10 @@ async def send_payment_success_notifications(
             whatsapp_status="skipped:no_phone",
             message_preview=f"Missing phone for {student_name}",
         )
+        return
+
+    if not sms_allowed(school_id, consume=True):
+        logger.info("SMS skipped — demo cap reached school=%s", school_id)
         return
 
     logger.info(
@@ -705,9 +705,6 @@ def count_debtors_for_term(*, school_id: str, term_id: str, class_id: str | None
 async def trigger_fee_reminder_blast(
     *, school_id: str, term_id: str, message_template: str | None, class_id: str | None = None
 ) -> int:
-    if not sms_allowed(school_id):
-        logger.info("SMS blast skipped — demo school=%s", school_id)
-        return 0
     debtors = _collect_debtors(school_id=school_id, term_id=term_id, class_id=class_id)
     if not debtors:
         return 0
@@ -719,8 +716,10 @@ async def trigger_fee_reminder_blast(
         message_template = DEFAULT_FEE_REMINDER_TEMPLATE
 
     sem = asyncio.Semaphore(8)
+    cap_reached = False
 
     async def _send_one(debtor: dict) -> None:
+        nonlocal cap_reached
         async with sem:
             pay_link = f"{_payment_base_url()}/pay/{debtor['payment_token']}"
 
@@ -752,6 +751,11 @@ async def trigger_fee_reminder_blast(
                 f"Pay securely: {pay_link}\n\n"
                 f"_This is an automated reminder powered by Bursara._"
             )
+            if not sms_allowed(school_id, consume=True):
+                if not cap_reached:
+                    logger.info("SMS blast skipped — demo cap reached school=%s", school_id)
+                    cap_reached = True
+                return
             sms_res = await _send_termii("generic",   debtor["phone"], sms_text, creds)
             wa_res = (
                 await _send_termii("whatsapp", debtor["phone"], wa_text, creds)
@@ -845,10 +849,6 @@ async def run_daily_overdue_reminders() -> int:
     total_sent = 0
 
     for school_id, invoices in by_school.items():
-        
-        if not sms_allowed(school_id):
-            logger.info("Overdue SMS skipped — demo school=%s", school_id)
-            continue
         # One DB call per school for credentials
         creds = _resolve_termii_credentials(school_id)
 
@@ -864,6 +864,9 @@ async def run_daily_overdue_reminders() -> int:
                 if _already_sent_overdue_this_week(
                     school_id=inv["school_id"], student_id=inv["student_id"]
                 ):
+                    return 0
+                if not sms_allowed(school_id, consume=True):
+                    logger.info("Overdue SMS skipped — demo cap reached school=%s", school_id)
                     return 0
 
                 student_name = (

@@ -1,8 +1,8 @@
 // src/pages/Dashboard.jsx
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DollarSign, Users, AlertCircle, Clock, TrendingUp, ArrowRight, CheckCircle, XCircle } from 'lucide-react'
-import { StatCard, Button, PageHeader } from '../components/ui'
+import { DollarSign, Users, AlertCircle, Clock, TrendingUp, ArrowRight, CheckCircle, XCircle, Phone, Sparkles } from 'lucide-react'
+import { StatCard, Button, PageHeader, Modal, Input } from '../components/ui'
 import api, { formatNaira, formatDate, methodLabel } from '../lib/api'
 import toast from 'react-hot-toast'
 import ClassBreakdown from '../components/ClassBreakdown'
@@ -16,6 +16,11 @@ export default function Dashboard() {
   const [recent, setRecent]       = useState([])
   const [loading, setLoading]     = useState(true)
   const [subscription, setSubscription] = useState(null)
+  const [school, setSchool] = useState(null)
+  const [demoModalOpen, setDemoModalOpen] = useState(false)
+  const [demoPhone, setDemoPhone] = useState('')
+  const [demoError, setDemoError] = useState('')
+  const [demoSaving, setDemoSaving] = useState(false)
 
   // Load dashboard data — uses the v_student_fee_status view via internal endpoint
   useEffect(() => {
@@ -46,13 +51,114 @@ export default function Dashboard() {
     load()
   }, [])
 
+  useEffect(() => {
+    let mounted = true
+    const loadSchool = async () => {
+      try {
+        const res = await api.get('/schools/current')
+        if (!mounted) return
+        const data = res?.data?.data || null
+        setSchool(data)
+        setDemoPhone(data?.demo_notification_phone || '')
+      } catch (_err) {
+        if (mounted) setSchool(null)
+      }
+    }
+    loadSchool()
+    return () => { mounted = false }
+  }, [])
+
   const collectionRate = stats ? Math.round(stats.collection_rate || 0) : 0
 
   const subStatus = subscription?.status || 'unpaid'
   const isOverdue = subStatus === 'overdue'
+  const demoCap = school?.demo_sms_cap ?? 0
+  const demoCount = school?.demo_sms_count ?? 0
+  const demoRemaining = Math.max(0, demoCap - demoCount)
+  const demoPhoneLabel = school?.demo_notification_phone
+    ? (school.demo_notification_phone.startsWith('234') ? `+${school.demo_notification_phone}` : school.demo_notification_phone)
+    : 'Not set'
+
+  const saveDemoPhone = async () => {
+    setDemoError('')
+    if (!demoPhone || demoPhone.replace(/\D/g, '').length < 10) {
+      setDemoError('Enter a valid phone number')
+      return
+    }
+    try {
+      setDemoSaving(true)
+      const res = await api.patch('/schools/demo/notification-phone', { phone: demoPhone })
+      const updated = res?.data?.data?.demo_notification_phone || demoPhone
+      setSchool(prev => prev ? { ...prev, demo_notification_phone: updated } : prev)
+      setDemoPhone(updated)
+      toast.success('Demo phone updated')
+      setDemoModalOpen(false)
+    } catch (err) {
+      const msg = err?.response?.data?.detail || 'Could not update demo phone'
+      setDemoError(msg)
+      toast.error(msg)
+    } finally {
+      setDemoSaving(false)
+    }
+  }
 
   return (
     <div className="animate-in">
+      {school?.mode === 'demo' && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 20,
+            border: '1px solid rgba(250,204,21,0.25)',
+            background: 'linear-gradient(120deg, rgba(250,204,21,0.08), rgba(30,41,59,0.75))',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 16,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+            <div style={{
+              width: 42, height: 42, borderRadius: 12,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: 'rgba(250,204,21,0.18)',
+              border: '1px solid rgba(250,204,21,0.3)',
+              color: 'var(--gold-400)',
+              flexShrink: 0,
+            }}>
+              <Sparkles size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--gold-400)', fontWeight: 600 }}>
+                Demo Mode
+              </div>
+              <div style={{ fontSize: 16, fontFamily: 'var(--font-display)', marginTop: 4 }}>
+                Send demo SMS to your phone
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Current demo phone: <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{demoPhoneLabel}</span>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{
+              padding: '6px 10px',
+              borderRadius: 10,
+              background: 'rgba(15,23,42,0.6)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              fontSize: 12,
+              color: 'var(--text-secondary)',
+            }}>
+              SMS remaining: <strong style={{ color: 'var(--gold-400)' }}>{demoRemaining}</strong> / {demoCap || 0}
+            </div>
+            <Button variant="secondary" onClick={() => setDemoModalOpen(true)}>
+              <Phone size={14} /> Set demo phone
+            </Button>
+          </div>
+        </div>
+      )}
       <PageHeader
         title="Dashboard"
         subtitle={stats?.term_name ? `${stats.term_name} overview` : 'Current term overview'}
@@ -80,6 +186,27 @@ export default function Dashboard() {
   </div>
 }
       />
+
+      {demoModalOpen && (
+        <Modal title="Demo SMS Phone" onClose={() => setDemoModalOpen(false)} width={520}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+              This number will receive all demo SMS notifications instead of guardian phone numbers.
+            </div>
+            <Input
+              label="Demo Phone Number"
+              placeholder="e.g. 0803 123 4567"
+              value={demoPhone}
+              onChange={e => setDemoPhone(e.target.value)}
+              error={demoError}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button variant="ghost" onClick={() => setDemoModalOpen(false)}>Cancel</Button>
+              <Button onClick={saveDemoPhone} loading={demoSaving}>Save Phone</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* ── Stat Cards ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>

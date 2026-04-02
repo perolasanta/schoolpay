@@ -54,14 +54,35 @@ def resolve_paystack_credentials(school_id: str) -> tuple[str, str]:
     return settings.PAYSTACK_SECRET_KEY, settings.PAYSTACK_PUBLIC_KEY
 
 
-def sms_allowed(school_id: str) -> bool:
+def sms_allowed(school_id: str, *, consume: bool = False) -> bool:
     """
-    Returns False for demo schools unless explicitly enabled.
-    Protects your SMS credits from demo activity.
+    Demo schools are allowed to send SMS only within a cap.
+    When consume=True, we increment the demo counter for an allowed send.
     """
     if not is_demo(school_id):
         return True
-    return True
+    if not consume:
+        return True
+    try:
+        result = (
+            supabase_admin.table("schools")
+            .select("demo_sms_count, demo_sms_cap")
+            .eq("id", school_id)
+            .limit(1)
+            .execute()
+        )
+        row = (result.data or [{}])[0]
+        count = int(row.get("demo_sms_count") or 0)
+        cap = int(row.get("demo_sms_cap") or 20)
+        if count >= cap:
+            return False
+        supabase_admin.table("schools").update({
+            "demo_sms_count": count + 1
+        }).eq("id", school_id).execute()
+        return True
+    except Exception as exc:
+        logger.warning("Could not apply demo SMS cap school=%s err=%s", school_id, exc)
+        return False
 
 
 def resolve_notification_phone(
@@ -73,21 +94,22 @@ def resolve_notification_phone(
     In live mode: use the real guardian phone.
     This means during demos, YOU receive all SMS on your phone.
     """
-    if real_phone:
-        return normalize_phone(real_phone)
     try:
         result = (
             supabase_admin.table("schools")
-            .select("demo_notification_phone")
+            .select("demo_notification_phone, mode")
             .eq("id", school_id)
             .limit(1)
             .execute()
         )
         row = (result.data or [{}])[0]
         demo_phone = row.get("demo_notification_phone")
-        if demo_phone:
-            return normalize_phone(demo_phone)
+        if row.get("mode") == "demo":
+            return normalize_phone(demo_phone) if demo_phone else None
     except Exception as exc:
         logger.warning("Could not resolve demo phone school=%s err=%s", school_id, exc)
+
+    if real_phone:
+        return normalize_phone(real_phone)
 
     return None
