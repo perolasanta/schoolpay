@@ -32,7 +32,9 @@ api.interceptors.response.use(
       status === 401 &&
       !original._retry &&
       !url.includes('/auth/login') &&
-      !url.includes('/auth/refresh')
+      !url.includes('/auth/refresh') &&
+      !url.includes('/auth/forgot-password') &&
+      !url.includes('/auth/reset-password')
     ) {
       original._retry = true
       const refreshToken = localStorage.getItem('sp_refresh_token')
@@ -61,7 +63,7 @@ api.interceptors.response.use(
       }
     }
 
-    if (status === 401) {
+    if (status === 401 && !url.includes('/auth/forgot-password') && !url.includes('/auth/reset-password')) {
       localStorage.removeItem('sp_token')
       localStorage.removeItem('sp_refresh_token')
       localStorage.removeItem('sp_user')

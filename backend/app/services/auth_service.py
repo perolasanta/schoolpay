@@ -10,6 +10,7 @@ import logging
 from fastapi import HTTPException, status
 from supabase import create_client
 from supabase.lib.client_options import SyncClientOptions
+import httpx
 
 from app.core.config import settings
 from app.core.database import supabase_admin
@@ -17,7 +18,8 @@ from app.core.config import settings
 from app.core.security import (
     TokenData, create_access_token, create_refresh_token, verify_refresh_token
 )
-from app.schemas.auth import LoginRequest, TokenResponse, UserProfile
+from app.schemas.auth import LoginRequest, TokenResponse, UserProfile, PasswordStatusResponse
+from app.core.security import CurrentUser
 from app.services.activity_service import log_activity
 from app.core.database import make_query_client
 
@@ -266,6 +268,251 @@ async def refresh_access_token(refresh_token_str: str) -> TokenResponse:
             subscription_status=school.get("subscription_status", "trial"),
         ),
     )
+
+
+async def get_password_status(current_user: CurrentUser) -> PasswordStatusResponse:
+    try:
+        result = (
+            make_query_client()
+            .table("users")
+            .select("must_change_password, password_changed_at")
+            .eq("id", str(current_user.user_id))
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        logger.error(f"Password status lookup failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch password status.",
+        )
+
+    rows = getattr(result, "data", None) or []
+    if not rows:
+        return PasswordStatusResponse(must_change_password=False)
+
+    row = rows[0]
+    return PasswordStatusResponse(
+        must_change_password=bool(row.get("must_change_password", False)),
+        password_changed_at=row.get("password_changed_at"),
+    )
+
+
+async def change_password(
+    current_user: CurrentUser,
+    current_password: str,
+    new_password: str,
+) -> dict:
+    if current_password == new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from current password.",
+        )
+
+    # Verify current password by signing in with a dedicated auth client.
+    try:
+        auth_client = create_client(
+            settings.SUPABASE_URL,
+            settings.SUPABASE_ANON_KEY,
+            options=SyncClientOptions(schema=settings.DB_SCHEMA),
+        )
+        auth_client.auth.sign_in_with_password({
+            "email": current_user.email,
+            "password": current_password,
+        })
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    # Resolve auth_id + flags for this user
+    try:
+        user_result = (
+            make_query_client()
+            .table("users")
+            .select("id, auth_id, school_id, must_change_password")
+            .eq("id", str(current_user.user_id))
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        logger.error(f"Failed to fetch auth_id for password change: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update password.",
+        )
+
+    rows = getattr(user_result, "data", None) or []
+    if not rows or not rows[0].get("auth_id"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User profile not found.",
+        )
+
+    auth_id = rows[0]["auth_id"]
+    school_id = rows[0].get("school_id")
+    was_forced = bool(rows[0].get("must_change_password"))
+
+    # Update password in Supabase Auth
+    try:
+        supabase_admin.auth.admin.update_user_by_id(
+            str(auth_id),
+            {"password": new_password},
+        )
+    except Exception as exc:
+        logger.error(f"Supabase password update failed: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update password.",
+        )
+
+    # Clear the must_change_password flag
+    try:
+        make_query_client().table("users").update({
+            "must_change_password": False,
+            "password_changed_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", str(current_user.user_id)).execute()
+    except Exception:
+        # Non-critical, but log it
+        logger.warning("Failed to update password change flags for user %s", current_user.user_id)
+
+    # Audit log (non-blocking)
+    try:
+        await log_activity(
+            school_id=school_id,
+            user_id=current_user.user_id,
+            action="auth.password_changed",
+            entity_type="user",
+            entity_id=current_user.user_id,
+            metadata={"method": "self_service", "forced": was_forced},
+        )
+    except Exception:
+        pass
+
+    return {"changed": True}
+
+
+async def send_password_reset_email(email: str) -> dict:
+    """
+    Triggers Supabase recovery email. Always returns success to avoid
+    account enumeration. Uses anon key.
+    """
+    redirect_to = f"{settings.FRONTEND_URL}/reset-password"
+    url = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/recover"
+    headers = {
+        "apikey": settings.SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(url, headers=headers, json={
+                "email": email,
+                "redirect_to": redirect_to,
+            })
+    except Exception as e:
+        logger.warning(f"Password reset email request failed: {e}")
+
+    # Best-effort audit log (if we can resolve user + school)
+    try:
+        result = (
+            make_query_client()
+            .table("users")
+            .select("id, school_id")
+            .eq("email", email)
+            .limit(1)
+            .execute()
+        )
+        rows = getattr(result, "data", None) or []
+        if rows:
+            await log_activity(
+                school_id=rows[0].get("school_id"),
+                user_id=rows[0].get("id"),
+                action="auth.password_reset_requested",
+                entity_type="user",
+                entity_id=rows[0].get("id"),
+                metadata={"method": "recovery_email"},
+            )
+    except Exception:
+        pass
+
+    return {"requested": True}
+
+
+async def reset_password_with_token(access_token: str, new_password: str) -> dict:
+    """
+    Complete password reset using a Supabase recovery access token.
+    """
+    base_url = settings.SUPABASE_URL.rstrip("/")
+    headers = {
+        "apikey": settings.SUPABASE_ANON_KEY,
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+    }
+
+    # Update password
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.put(f"{base_url}/auth/v1/user", headers=headers, json={
+                "password": new_password,
+            })
+            if resp.status_code >= 400:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Reset link is invalid or expired.",
+                )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Reset password failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to reset password.",
+        )
+
+    # Fetch auth user to resolve auth_id
+    auth_id = None
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            user_res = await client.get(f"{base_url}/auth/v1/user", headers=headers)
+            if user_res.status_code < 400:
+                payload = user_res.json() or {}
+                auth_id = payload.get("id")
+    except Exception:
+        pass
+
+    # Update local flags + audit log
+    if auth_id:
+        try:
+            result = (
+                make_query_client()
+                .table("users")
+                .select("id, school_id")
+                .eq("auth_id", auth_id)
+                .limit(1)
+                .execute()
+            )
+            rows = getattr(result, "data", None) or []
+            if rows:
+                user_row = rows[0]
+                make_query_client().table("users").update({
+                    "must_change_password": False,
+                    "password_changed_at": datetime.now(timezone.utc).isoformat(),
+                }).eq("id", user_row["id"]).execute()
+
+                await log_activity(
+                    school_id=user_row.get("school_id"),
+                    user_id=user_row.get("id"),
+                    action="auth.password_reset_completed",
+                    entity_type="user",
+                    entity_id=user_row.get("id"),
+                    metadata={"method": "recovery_link"},
+                )
+        except Exception:
+            pass
+
+    return {"reset": True}
 
 
 async def create_school_user(

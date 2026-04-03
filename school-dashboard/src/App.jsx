@@ -23,32 +23,46 @@ import Reports         from './pages/Reports'
 import Settings        from './pages/Settings'
 import Terms           from './pages/Terms'
 import Privacy         from './pages/Privacy'
+import ChangePassword  from './pages/ChangePassword'
+import ForgotPassword  from './pages/ForgotPassword'
+import ResetPassword   from './pages/ResetPassword'
 
 // Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
-  const { user, loading } = useAuth()
+  const { user, loading, mustChangePassword } = useAuth()
   if (loading) return null
   if (!user) return <Navigate to="/login" replace />
+  if (mustChangePassword) return <Navigate to="/change-password" replace />
   return <AppLayout>{children}</AppLayout>
 }
 
 // Requires login + nav permission for routeId.
 // If the role doesn't have access, redirects to their home route.
 function RoleGuard({ routeId, children }) {
-  const { user, loading } = useAuth()
+  const { user, loading, mustChangePassword } = useAuth()
   if (loading) return null
   if (!user) return <Navigate to="/login" replace />
+  if (mustChangePassword) return <Navigate to="/change-password" replace />
   if (!allowedNav(user.role).includes(routeId)) {
     return <Navigate to={homeRoute(user.role)} replace />
   }
   return <AppLayout>{children}</AppLayout>
 }
 
-// Used for the root / and * fallback — sends each role to their correct home.
-function HomeRedirect() {
+// Requires login but does not enforce role or layout.
+function AuthOnly({ children }) {
   const { user, loading } = useAuth()
   if (loading) return null
   if (!user) return <Navigate to="/login" replace />
+  return children
+}
+
+// Used for the root / and * fallback — sends each role to their correct home.
+function HomeRedirect() {
+  const { user, loading, mustChangePassword } = useAuth()
+  if (loading) return null
+  if (!user) return <Navigate to="/login" replace />
+  if (mustChangePassword) return <Navigate to="/change-password" replace />
   return <Navigate to={homeRoute(user.role)} replace />
 }
 
@@ -59,10 +73,13 @@ export default function App() {
         <Routes>
           {/* Public */}
           <Route path="/login"               element={<Login />} />
+          <Route path="/forgot-password"     element={<ForgotPassword />} />
+          <Route path="/reset-password"      element={<ResetPassword />} />
           <Route path="/pay/:token"          element={<PayPage />} />
           <Route path="/pay/:token/callback" element={<PayPage />} />
           <Route path="/terms"               element={<Terms />} />
           <Route path="/privacy"             element={<Privacy />} />
+          <Route path="/change-password"     element={<AuthOnly><ChangePassword /></AuthOnly>} />
 
           {/* Dashboard — guarded: teachers get redirected to /students */}
           <Route path="/dashboard" element={

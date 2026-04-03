@@ -9,10 +9,25 @@
 # Business logic NEVER lives in routes.
 # ============================================================
 
-from fastapi import APIRouter, Depends, Request
-from app.schemas.auth import LoginRequest, TokenResponse, RefreshRequest
+from fastapi import APIRouter, Depends, Request, HTTPException, status
+from app.schemas.auth import (
+    LoginRequest,
+    TokenResponse,
+    RefreshRequest,
+    ChangePasswordRequest,
+    PasswordStatusResponse,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
+)
 from app.schemas.common import APIResponse
-from app.services.auth_service import login_user, refresh_access_token
+from app.services.auth_service import (
+    login_user,
+    refresh_access_token,
+    change_password,
+    get_password_status,
+    send_password_reset_email,
+    reset_password_with_token,
+)
 from app.core.security import get_current_user, CurrentUser
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -61,3 +76,61 @@ async def logout(user: CurrentUser = Depends(get_current_user)):
     For production, add a token blacklist in Redis.
     """
     return APIResponse(message="Logged out successfully")
+
+
+@router.get("/password-status", response_model=APIResponse[PasswordStatusResponse])
+async def password_status(user: CurrentUser = Depends(get_current_user)):
+    """
+    Returns whether the current user must change their password.
+    Frontend calls this after login and on app load.
+    """
+    result = await get_password_status(user)
+    return APIResponse(data=result, message="Password status fetched")
+
+
+@router.post("/change-password", response_model=APIResponse[dict])
+async def change_password_endpoint(
+    body: ChangePasswordRequest,
+    user: CurrentUser = Depends(get_current_user),
+):
+    """
+    Change password for the logged-in user.
+    Supports both first-time forced change and normal change.
+    """
+    if body.new_password != body.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Passwords do not match.",
+        )
+    result = await change_password(
+        current_user=user,
+        current_password=body.current_password,
+        new_password=body.new_password,
+    )
+    return APIResponse(data=result, message="Password changed successfully")
+
+
+@router.post("/forgot-password", response_model=APIResponse[dict])
+async def forgot_password(body: ForgotPasswordRequest):
+    """
+    Trigger a password reset email. Always returns success.
+    """
+    result = await send_password_reset_email(body.email)
+    return APIResponse(data=result, message="If the email exists, reset instructions were sent.")
+
+
+@router.post("/reset-password", response_model=APIResponse[dict])
+async def reset_password(body: ResetPasswordRequest):
+    """
+    Reset password using a Supabase recovery token.
+    """
+    if body.new_password != body.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Passwords do not match.",
+        )
+    result = await reset_password_with_token(
+        access_token=body.access_token,
+        new_password=body.new_password,
+    )
+    return APIResponse(data=result, message="Password reset successfully")

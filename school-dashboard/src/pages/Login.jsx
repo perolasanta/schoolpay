@@ -1,6 +1,6 @@
 // src/pages/Login.jsx
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { Button, Input } from '../components/ui'
 import toast from 'react-hot-toast'
@@ -15,8 +15,13 @@ export default function Login() {
     e.preventDefault()
     setLoading(true)
     try {
-      await login(form.email, form.password)
-      navigate('/dashboard')
+      const result = await login(form.email, form.password)
+      const mustChange = result?.passwordStatus?.must_change_password
+      if (mustChange) {
+        navigate('/change-password', { state: { forced: true } })
+      } else {
+        navigate('/dashboard')
+      }
     } catch (err) {
       const msg = err.response?.data?.detail || 'Invalid email or password'
       toast.error(msg)
@@ -109,6 +114,12 @@ export default function Login() {
             >
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
+            <Link
+              to="/forgot-password"
+              style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}
+            >
+              Forgot password?
+            </Link>
           </form>
         </div>
 

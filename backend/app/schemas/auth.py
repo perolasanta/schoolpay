@@ -38,6 +38,22 @@ class RefreshRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8)
+    confirm_password: str
+
+
+class PasswordStatusResponse(BaseModel):
+    must_change_password: bool = False
+    password_changed_at: Optional[datetime] = None
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    access_token: str
+    new_password: str = Field(min_length=8)
+    confirm_password: str
 
 
 # Update forward ref

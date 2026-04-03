@@ -1,5 +1,6 @@
 // src/pages/Settings.jsx
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { PageHeader, Button, Spinner, Skeleton } from '../components/ui'
 import api from '../lib/api'
 import ReferralCard from '../components/ReferralCard'
@@ -7,6 +8,7 @@ import { useAuth } from '../lib/auth'
 
 export default function Settings() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const isAdmin = user?.role === 'school_admin'
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -188,6 +190,18 @@ export default function Settings() {
             </div>
           </>
         )}
+      </div>
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <h3 style={{ fontSize: 15, marginBottom: 10 }}>Account Security</h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ color: 'var(--text-secondary)', fontSize: 13, maxWidth: 520 }}>
+            Update your password regularly to keep the account secure.
+          </div>
+          <Button variant="secondary" onClick={() => navigate('/change-password', { state: { forced: false } })}>
+            Change Password
+          </Button>
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>
