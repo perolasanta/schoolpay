@@ -19,7 +19,10 @@ from app.core.config import settings
 from app.core.database import supabase_admin
 from app.utils.datetime_utils import parse_iso_datetime
 from app.services.pricing_service import calculate_late_penalty, calculate_subscription_quote, BillingCycle
-from app.services.notification_service import send_subscription_overdue_reminders
+from app.services.notification_service import (
+    send_subscription_overdue_reminders,
+    _try_acquire_scheduler_lock,
+)
 from app.services.referral_service import apply_referral_credits
 from app.services.school_mode_service import is_demo
 
@@ -362,6 +365,9 @@ async def subscription_scheduler_loop(stop_event: asyncio.Event) -> None:
             break
 
         try:
+            if not _try_acquire_scheduler_lock("subscription_scheduler"):
+                logger.info("subscription_scheduler: skipped (lock not acquired)")
+                continue
             overdue    = await mark_overdue_subscriptions()
             await send_subscription_overdue_reminders()
             penalties  = await apply_late_penalties()

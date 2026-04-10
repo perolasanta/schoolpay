@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import socket
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -16,6 +18,32 @@ from app.services.school_mode_service import sms_allowed, resolve_notification_p
 from app.utils.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
+
+
+def _scheduler_owner() -> str:
+    return f"{socket.gethostname()}:{os.getpid()}"
+
+
+def _try_acquire_scheduler_lock(lock_name: str) -> bool:
+    """
+    Acquire a short-lived DB lock to ensure only one worker runs a scheduler.
+    Uses a TTL-based lock row so it's safe across process restarts.
+    """
+    try:
+        result = supabase_admin.rpc(
+            "acquire_scheduler_lock",
+            {
+                "p_lock_name": lock_name,
+                "p_ttl_seconds": settings.SCHEDULER_LOCK_TTL_SECONDS,
+                "p_owner": _scheduler_owner(),
+            },
+        ).execute()
+        return bool(result.data)
+    except Exception as exc:
+        logger.error(
+            "Scheduler lock acquisition failed lock=%s err=%s", lock_name, exc
+        )
+        return False
 
 
 def _payment_base_url() -> str:
@@ -971,6 +999,9 @@ async def overdue_scheduler_loop(stop_event: asyncio.Event) -> None:
         if stop_event.is_set():
             break
         try:
+            if not _try_acquire_scheduler_lock("overdue_reminder_scheduler"):
+                logger.info("overdue_reminder: skipped (lock not acquired)")
+                continue
             await run_daily_overdue_reminders()
             logger.info("overdue_reminder: cycle complete")
         except Exception as exc:

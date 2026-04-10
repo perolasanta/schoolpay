@@ -148,6 +148,8 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Africa/Lagos"
     OVERDUE_REMINDER_HOUR: int = 8      # ADD — 8 AM Lagos time
     OVERDUE_REMINDER_MINUTE: int = 0    # ADD
+    # Scheduler lock TTL to prevent multi-worker duplicate runs (seconds)
+    SCHEDULER_LOCK_TTL_SECONDS: int = 900
 
     # ── Sentry (Error Tracking) ─────────────────────────────────
     SENTRY_DSN: str = ""
