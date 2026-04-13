@@ -182,6 +182,14 @@ def _format_amount(value: float | Decimal) -> str:
     return "N" + f"{float(value):,.2f}"
 
 
+def _short_guardian_name(guardian_name: str | None) -> str:
+    name = (guardian_name or "Parent").strip()
+    parts = name.split()
+    if len(parts) >= 3 and len(parts[1].rstrip(".")) == 1:
+        return " ".join(parts[:3])   # "Mr. O. Saleh"
+    return " ".join(parts[:2])       # "Mr. Charles" / "Ola Saleh"
+
+
 
 
 # ── Core Termii sender — accepts credentials explicitly ───────
@@ -542,23 +550,14 @@ async def send_payment_success_notifications(
 
 
     student_row = student.data[0]
-    guardian_name = (student_row.get("guardian_name") or "Parent").strip()
-    # Use first word only for SMS brevity — "Mr. Charles Okafor" → "Mr. Charles"
-    # But for WhatsApp we can use the full name
-    parts = guardian_name.split()
-    # If second word looks like an initial (e.g. "O." or "O"), grab 3 words
-    if len(parts) >= 3 and len(parts[1].rstrip('.')) == 1:
-        guardian_first = " ".join(parts[:3])   # "Mr. O. Saleh"
-    else:
-        guardian_first = " ".join(parts[:2])   # "Mr. Charles" / "Ola Saleh"
+    guardian_name = student_row.get("guardian_name")
+    guardian_first = _short_guardian_name(guardian_name)
         
 
     student_name = (
         f"{student.data[0].get('first_name', '').strip()} "
         f"{student.data[0].get('last_name', '').strip()}"
     ).strip()
-    first_name = (student_name.split(" ")[0] if student_name else "Parent").strip()
-
     if not phone:
         await _log_notification(
             school_id=school_id,
@@ -609,7 +608,7 @@ async def send_payment_success_notifications(
     )
     wa_text = (
         f"*Payment Confirmed* ✅\n\n"
-        f"Dear {guardian_name},\n\n"
+        f"Dear {guardian_first},\n\n"
         f"We received payment for *{student_name}* at {school_name}.\n"
         f"Amount: *{_format_amount(amount)}*\n"
         f"Receipt No: {receipt_number}\n"
@@ -753,11 +752,7 @@ async def trigger_fee_reminder_blast(
 
             # Use guardian_name with initial-aware shortening
             guardian_name = debtor["guardian_name"]
-            parts = guardian_name.split()
-            if len(parts) >= 3 and len(parts[1].rstrip('.')) == 1:
-                guardian_first = " ".join(parts[:3])   # "Mr. O. Saleh"
-            else:
-                guardian_first = " ".join(parts[:2])   # "Mr. Charles" / "Ola Saleh"
+            guardian_first = _short_guardian_name(guardian_name)
 
             values = {
                 "name":          guardian_first,
@@ -773,7 +768,7 @@ async def trigger_fee_reminder_blast(
             sms_text = _render_template(message_template or "", values)
             wa_text = (
                 f"Fee Payment Reminder\n\n"
-                f"Dear {guardian_name},\n\n"
+                f"Dear {guardian_first},\n\n"
                 f"Your ward {debtor['student_name']} has an outstanding balance of "
                 f"{_format_amount(debtor['balance'])} for {debtor['term_name']}.\n"
                 f"Pay securely: {pay_link}\n\n"
@@ -831,7 +826,7 @@ def _get_overdue_rows(days_overdue_min: int = 3, days_overdue_max: int = 60) -> 
         supabase_admin.table("invoices")
         .select(
             "id, school_id, student_id, total_amount, amount_paid, due_date, payment_token, "
-            "students(first_name, last_name, guardian_phone), schools(name)"
+            "students(first_name, last_name, guardian_phone, guardian_name), schools(name)"
         )
         .in_("status", ["unpaid", "partial"])
         .in_("school_id", active_school_ids)
@@ -900,7 +895,8 @@ async def run_daily_overdue_reminders() -> int:
                 student_name = (
                     f"{s.get('first_name', '').strip()} {s.get('last_name', '').strip()}"
                 ).strip()
-                first_name   = (student_name.split(" ")[0] if student_name else "Parent")
+                guardian_name = s.get("guardian_name")
+                guardian_first = _short_guardian_name(guardian_name)
                 school_name  = _extract_school_name(inv.get("schools"))
                 balance      = float(
                     Decimal(str(inv["total_amount"])) - Decimal(str(inv["amount_paid"]))
@@ -917,13 +913,13 @@ async def run_daily_overdue_reminders() -> int:
                 if days_overdue <= 7:
                     urgency  = "gentle"
                     sms_text = (
-                        f"Dear {first_name}, reminder: {student_name} has outstanding fees of "
+                        f"Dear {guardian_first}, reminder: {student_name} has outstanding fees of "
                         f"{_format_amount(balance)} at {school_name}. Pay: {pay_link} - Bursara"
                     )
                 elif days_overdue <= 21:
                     urgency  = "firm"
                     sms_text = (
-                        f"Dear {first_name}, fees for {student_name} at {school_name} remain unpaid "
+                        f"Dear {guardian_first}, fees for {student_name} at {school_name} remain unpaid "
                         f"({_format_amount(balance)}, {days_overdue} days overdue). "
                         f"Pay: {pay_link} - Bursara"
                     )
@@ -935,7 +931,7 @@ async def run_daily_overdue_reminders() -> int:
                     )
 
                 wa_text = (
-                    f"Fee Reminder\n\nDear {first_name},\n"
+                    f"Fee Reminder\n\nDear {guardian_first},\n"
                     f"{student_name} has outstanding fees of {_format_amount(balance)} "
                     f"at {school_name}.\nOverdue: {days_overdue} days\nPay now: {pay_link}"
                 )
