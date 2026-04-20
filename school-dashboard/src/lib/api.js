@@ -80,6 +80,9 @@ api.interceptors.response.use(
   }
 )
 
+console.log("API URL:", import.meta.env.VITE_API_URL)
+console.log("BASE URL:", apiBaseUrl)
+
 export default api
 
 // ── Helper: format Naira amounts ──────────────────────────────
