@@ -1,7 +1,7 @@
 # docker-compose.local.yml
 # LOCAL TESTING — pulls pre-built images from GHCR
 # Use this after GitHub Actions builds succeed.
-# Much faster than building locally.
+# Much faster than building images locally.
 #
 # Setup:
 #   echo YOUR_GITHUB_PAT | docker login ghcr.io -u YOUR_USERNAME --password-stdin
