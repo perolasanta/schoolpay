@@ -11,8 +11,9 @@ import {
 import { Button, Input, Spinner, Skeleton } from '../components/ui'
 import axios from 'axios'
 import toast from 'react-hot-toast'
+import { apiBaseUrl, buildApiUrl } from '../lib/api'
 
-const pubApi = axios.create({ baseURL: '/api/v1' })
+const pubApi = axios.create({ baseURL: apiBaseUrl })
 const formatNaira = (n) => '₦' + Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })
 
 const PAYSTACK_PERCENTAGE = 0.015
@@ -712,7 +713,7 @@ function SuccessScreen({ invoice, receipt, token }) {
         </div>
       )}
 
-      <a href={`/api/v1/pay/${token}/receipt`} target="_blank" rel="noreferrer" style={{ display: 'block', textDecoration: 'none', marginBottom: 12 }}>
+      <a href={buildApiUrl(`/pay/${token}/receipt`)} target="_blank" rel="noreferrer" style={{ display: 'block', textDecoration: 'none', marginBottom: 12 }}>
         <button style={{ width: '100%', background: 'linear-gradient(135deg, #d4a843, #f0c060)', color: '#0d1526', border: 'none', borderRadius: 10, padding: '13px 20px', fontSize: 15, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <Download size={16} /> Download PDF Receipt
         </button>
@@ -737,7 +738,7 @@ function AlreadyPaidScreen({ invoice, token }) {
       <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 24, lineHeight: 1.7 }}>
         Fees for <strong style={{ color: '#f0f4f8' }}>{invoice?.student_name}</strong> have been fully paid for {invoice?.term_name}.
       </p>
-      <a href={`/api/v1/pay/${token}/receipt`} target="_blank" rel="noreferrer" style={{ display: 'block', textDecoration: 'none' }}>
+      <a href={buildApiUrl(`/pay/${token}/receipt`)} target="_blank" rel="noreferrer" style={{ display: 'block', textDecoration: 'none' }}>
         <button style={{ width: '100%', background: 'rgba(255,255,255,0.06)', color: '#f0f4f8', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '12px 20px', fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <Download size={15} /> Download Receipt
         </button>

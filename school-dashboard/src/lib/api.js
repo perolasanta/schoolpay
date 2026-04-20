@@ -5,8 +5,17 @@
 
 import axios from 'axios'
 
+const configuredApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+export const apiBaseUrl = configuredApiUrl ? `${configuredApiUrl}/api/v1` : '/api/v1'
+
+export const buildApiUrl = (path = '') => {
+  if (/^https?:\/\//i.test(path)) return path
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  return `${apiBaseUrl}${normalizedPath}`
+}
+
 const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL: apiBaseUrl,
   headers: { 'Content-Type': 'application/json' },
 })
 
@@ -41,9 +50,7 @@ api.interceptors.response.use(
       if (refreshToken) {
         try {
           if (!refreshPromise) {
-            refreshPromise = axios.post('/api/v1/auth/refresh', { refresh_token: refreshToken }, {
-              headers: { 'Content-Type': 'application/json' },
-            })
+            refreshPromise = api.post('/auth/refresh', { refresh_token: refreshToken })
           }
           const refreshRes = await refreshPromise
           const refreshed = refreshRes?.data?.data

@@ -4,7 +4,7 @@ import {
   Search, Phone, ChevronRight, Users, ArrowLeft, UserPlus, Upload, Download,
 } from 'lucide-react'
 import { PageHeader, Button, Select, EmptyState, Spinner, Modal, CardGridSkeleton, TableSkeleton } from '../components/ui'
-import api, { formatNaira } from '../lib/api'
+import api, { buildApiUrl, formatNaira } from '../lib/api'
 import toast from 'react-hot-toast'
 import { can } from '../lib/permissions'
 import { useAuth } from '../lib/auth'
@@ -385,7 +385,7 @@ export default function Students() {
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
                 Fill in student details. Class names must exactly match what you created in Academic Setup.
               </div>
-              <a href="/api/v1/students/bulk-import/template"
+              <a href={buildApiUrl('/students/bulk-import/template')}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(212,168,67,0.1)', color: 'var(--gold-400)', border: '1px solid rgba(212,168,67,0.2)', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
                 <Download size={13} /> Download Template (.xlsx)
               </a>
