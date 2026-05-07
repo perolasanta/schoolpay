@@ -1,7 +1,7 @@
 # app/utils/seed_demo_school.py
 #
 # Demo seeding is handled entirely by the Supabase stored procedure
-# bursara.seed_demo_school(). This file is a thin Python wrapper
+# schoolpay.seed_demo_school(). This file is a thin Python wrapper
 # that calls it via RPC — no schema negotiation, no client tricks.
 #
 # To run manually:
@@ -33,7 +33,7 @@ def _get_client(client=None):
         key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SERVICE_KEY")
         if not key:
             raise KeyError("SUPABASE_SERVICE_ROLE_KEY missing")
-        schema = os.environ.get("DB_SCHEMA", "bursara")
+        schema = os.environ.get("DB_SCHEMA", "schoolpay")
         return create_client(url, key, options=SyncClientOptions(schema=schema))
 
 
@@ -53,9 +53,9 @@ def _ensure_demo_user(client) -> None:
     except Exception:
         url = os.environ["SUPABASE_URL"]
         key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SERVICE_KEY")
-        schema = os.environ.get("DB_SCHEMA", "bursara")
+        schema = os.environ.get("DB_SCHEMA", "schoolpay")
 
-    email    = os.environ.get("DEMO_ADMIN_EMAIL",    "user.demo@bursara.com.ng")
+    email    = os.environ.get("DEMO_ADMIN_EMAIL",    "user.demo@schoolpay.com.ng")
     password = os.environ.get("DEMO_ADMIN_PASSWORD", "DemoSchool123!")
     name     = os.environ.get("DEMO_ADMIN_NAME",     "Demo Viewer")
     role     = os.environ.get("DEMO_ADMIN_ROLE",     "demo_viewer")
@@ -127,11 +127,11 @@ def seed_demo_school(
 ) -> dict:
     """
     Delegates all seeding to the Supabase stored procedure
-    bursara.seed_demo_school(). Schema is handled by Postgres — not Python.
+    schoolpay.seed_demo_school(). Schema is handled by Postgres — not Python.
     """
     sb = _get_client(client)
 
-    # Call the stored procedure — runs entirely in bursara schema
+    # Call the stored procedure — runs entirely in schoolpay schema
     result = sb.rpc("seed_demo_school", {}).execute()
 
     if not result.data:

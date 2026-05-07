@@ -56,7 +56,7 @@ def _make_admin_client() -> Client:
         settings.SUPABASE_SERVICE_KEY,
         options=options
     )
-    # Remove the manual .postgrest.schema("bursara") line 
+    # Remove the manual .postgrest.schema("schoolpay") line 
     # as it can cause duplicate headers leading to 406
     return client
 

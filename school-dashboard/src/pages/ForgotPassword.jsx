@@ -61,7 +61,7 @@ export default function ForgotPassword() {
             color: 'var(--navy-950)',
             margin: '0 auto 16px',
             boxShadow: 'var(--glow-gold)',
-          }}>B</div>
+          }}>S</div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 28, marginBottom: 6, letterSpacing: '-0.02em' }}>
             Reset your password
           </h1>

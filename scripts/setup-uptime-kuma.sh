@@ -3,7 +3,7 @@
 #
 # Run ONCE after Uptime Kuma first boots to create all monitors automatically.
 # Uptime Kuma must already be running and you must have created your admin account
-# at https://status.bursara.com.ng before running this script.
+# at https://status.schoolpay.com.ng before running this script.
 #
 # Usage:
 #   chmod +x scripts/setup-uptime-kuma.sh
@@ -37,7 +37,7 @@ if [ -z "$SLACK_WEBHOOK" ]; then
 fi
 
 echo "════════════════════════════════════════"
-echo "  Bursara — Uptime Kuma Setup"
+echo "  SchoolPay — Uptime Kuma Setup"
 echo "  Target: $KUMA_URL"
 echo "════════════════════════════════════════"
 
@@ -118,13 +118,13 @@ create_slack_notification() {
     -H "Content-Type: application/json" \
     -H "$AUTH_HEADER" \
     -d "{
-      \"name\": \"Bursara Slack Alerts\",
+      \"name\": \"SchoolPay Slack Alerts\",
       \"type\": \"slack\",
       \"isDefault\": true,
       \"applyExisting\": true,
       \"slackwebhookURL\": \"$SLACK_WEBHOOK\",
       \"slackchannel\": \"\",
-      \"slackusername\": \"Bursara Monitor\",
+      \"slackusername\": \"SchoolPay Monitor\",
       \"slackiconemo\": \":rotating_light:\"
     }")
 
@@ -143,38 +143,38 @@ echo "── [3/4] Creating monitors ──"
 # FastAPI health — checks every 60s, keyword "ok" must be in response
 # Your /health endpoint should return {"status": "ok"}
 create_monitor \
-  "Bursara API — Health" \
-  "https://api.bursara.com.ng/health" \
+  "SchoolPay API — Health" \
+  "https://api.schoolpay.com.ng/health" \
   60 3 "ok"
 
 # Frontend — checks every 2 min (static files, changes rarely)
 create_monitor \
-  "Bursara App — Dashboard" \
-  "https://app.bursara.com.ng" \
+  "SchoolPay App — Dashboard" \
+  "https://app.schoolpay.com.ng" \
   120 3
 
 # Super admin — checks every 2 min
 create_monitor \
-  "Bursara Admin — Super Admin" \
-  "https://admin.bursara.com.ng" \
+  "SchoolPay Admin — Super Admin" \
+  "https://admin.schoolpay.com.ng" \
   120 3
 
 # Super admin API (proxied) — checks every 2 min
 create_monitor \
-  "Bursara Admin — API" \
-  "https://admin.bursara.com.ng/health" \
+  "SchoolPay Admin — API" \
+  "https://admin.schoolpay.com.ng/health" \
   120 3
 
 # Public payment page — critical, parents pay here
 create_monitor \
-  "Bursara Pay — Payment Page" \
-  "https://pay.bursara.com.ng" \
+  "SchoolPay Pay — Payment Page" \
+  "https://pay.schoolpay.com.ng" \
   60 3
 
 # n8n — checks every 2 min
 create_monitor \
-  "Bursara n8n — Automation" \
-  "https://n8n.bursara.com.ng/healthz" \
+  "SchoolPay n8n — Automation" \
+  "https://n8n.schoolpay.com.ng/healthz" \
   120 3
 
 # Supabase REST API — your database gateway
@@ -188,8 +188,8 @@ create_monitor \
 # Uptime Kuma checks SSL automatically for HTTP monitors, but this
 # adds a dedicated cert check for the API domain
 create_monitor \
-  "SSL Certificate — api.bursara.com.ng" \
-  "https://api.bursara.com.ng" \
+  "SSL Certificate — api.schoolpay.com.ng" \
+  "https://api.schoolpay.com.ng" \
   3600 1   # check hourly, 1 retry for cert checks
 
 echo ""
@@ -198,7 +198,7 @@ echo ""
 echo "════════════════════════════════════════"
 echo "  ✅ Uptime Kuma configured"
 echo ""
-echo "  Open: https://status.bursara.com.ng"
+echo "  Open: https://status.schoolpay.com.ng"
 echo ""
 echo "  Manual steps still needed:"
 echo "  1. In Uptime Kuma UI → Notifications → assign"
@@ -207,5 +207,5 @@ echo "     with applyExisting=true which should auto-assign)"
 echo "  2. Update the Supabase URL with your real project ref"
 echo "  3. Create a public status page:"
 echo "     Uptime Kuma UI → Status Pages → Add Status Page"
-echo "     → name it 'Bursara Status' → add all monitors"
+echo "     → name it 'SchoolPay Status' → add all monitors"
 echo "════════════════════════════════════════"

@@ -135,10 +135,10 @@ async def _create_paystack_subaccount(
                 "settlement_bank":    bank_code,
                 "account_number":     account_number,
                 "percentage_charge":  0,
-                "description":        f"Bursara school account — {school_id}",
+                "description":        f"SchoolPay school account — {school_id}",
                 "metadata": {
                     "school_id": school_id,
-                    "platform":  "bursara",
+                    "platform":  "schoolpay",
                 },
             },
         )

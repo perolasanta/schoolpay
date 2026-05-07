@@ -14,8 +14,8 @@
 services:
 
   backend:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-backend:latest
-    container_name: bursara_backend_local
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-backend:latest
+    container_name: schoolpay_backend_local
     ports:
       - "8000:8000"
     env_file:
@@ -33,24 +33,24 @@ services:
       retries: 3
       start_period: 40s
     networks:
-      - bursara_local
+      - schoolpay_local
 
   frontend:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-frontend:latest
-    container_name: bursara_frontend_local
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-frontend:latest
+    container_name: schoolpay_frontend_local
     ports:
       - "3000:80"
     networks:
-      - bursara_local
+      - schoolpay_local
 
   super-admin:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bursara-super-admin:latest
-    container_name: bursara_super_admin_local
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/schoolpay-super-admin:latest
+    container_name: schoolpay_super_admin_local
     ports:
       - "3002:80"
     networks:
-      - bursara_local
+      - schoolpay_local
 
 networks:
-  bursara_local:
+  schoolpay_local:
     driver: bridge

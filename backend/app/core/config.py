@@ -31,15 +31,15 @@ class Settings(BaseSettings):
     )
 
     # ── App Identity ─────────────────────────────────────────
-    APP_NAME: str = "Bursara"
+    APP_NAME: str = "SchoolPay"
     APP_VERSION: str = "1.0.0"
 
     # ── Database Schema ───────────────────────────────────────
-    # Bursara tables live in the 'bursara' schema, not 'public'.
+    # SchoolPay tables live in the 'schoolpay' schema, not 'public'.
     # This keeps them isolated from your restaurant/n8n tables.
     # Migration 000 sets search_path automatically — you don't need
     # to prefix every table name in queries.
-    DB_SCHEMA: str = "bursara"
+    DB_SCHEMA: str = "schoolpay"
     ENVIRONMENT: str = "development"        # development | production
     DEBUG: bool = False
     # PRIORITY-0: Keep production logs at INFO and suppress verbose HTTP wire logs by default.
@@ -53,16 +53,16 @@ class Settings(BaseSettings):
     # PRIORITY-0: Idempotency cache TTL (initialize/webhook replay protection).
     IDEMPOTENCY_TTL_SECONDS: int = 600
     # Shared local store so idempotency works across multiple workers.
-    IDEMPOTENCY_DB_PATH: str = "/tmp/bursara_idempotency.db"
+    IDEMPOTENCY_DB_PATH: str = "/tmp/schoolpay_idempotency.db"
 
     # ── API Settings ─────────────────────────────────────────
     API_PREFIX: str = "/api/v1"
     ALLOWED_ORIGINS: List[str] = [
         "http://localhost:3000",            # React dev server
         "http://localhost:5173",            # Vite dev server
-        "https://app.bursara.com.ng",     # Production React dashboard
-        "https://admin.bursara.com.ng",   # Super admin
-        "https://pay.bursara.com.ng",     # Public payment page
+        "https://app.schoolpay.com.ng",     # Production React dashboard
+        "https://admin.schoolpay.com.ng",   # Super admin
+        "https://pay.schoolpay.com.ng",     # Public payment page
     ]
 
     # ── Supabase ─────────────────────────────────────────────
@@ -111,7 +111,7 @@ class Settings(BaseSettings):
     # ── Termii (SMS + WhatsApp) ──────────────────────────────
     TERMII_API_KEY: str                     # From Termii dashboard
     TERMII_BASE_URL: str = "https://v3.api.termii.com"
-    TERMII_SENDER_ID: str = "Bursara"    # Must be registered with Termii
+    TERMII_SENDER_ID: str = "SchoolPay"    # Must be registered with Termii
     TERMII_CHANNEL: str = "generic"        # generic | dnd | whatsapp
     WHATSAPP_ENABLED: bool = False  # flip to True when ready
 
@@ -132,13 +132,13 @@ class Settings(BaseSettings):
     GRACE_PERIOD_DAYS: int = 14                 # after subscription due date
 
     # ── Frontend URLs ────────────────────────────────────────
-    FRONTEND_URL: str = "https://app.bursara.com.ng"
-    PAYMENT_PAGE_URL: str = "https://pay.bursara.com.ng"
+    FRONTEND_URL: str = "https://app.schoolpay.com.ng"
+    PAYMENT_PAGE_URL: str = "https://pay.schoolpay.com.ng"
     # Parent payment links: {PAYMENT_PAGE_URL}/invoice/{token}
 
     # ── Public Assets ────────────────────────────────────────
     # Supabase Storage public URL for the bulk student import template.
-    STUDENT_IMPORT_TEMPLATE_URL: str = "https://rkzvvruzdifqssmmrclp.supabase.co/storage/v1/object/public/templates/Bursara_Student_Import_Template.xlsx"
+    STUDENT_IMPORT_TEMPLATE_URL: str = "https://rkzvvruzdifqssmmrclp.supabase.co/storage/v1/object/public/templates/SchoolPay_Student_Import_Template.xlsx"
 
     # ── File Storage ─────────────────────────────────────────
     MAX_FILE_SIZE_MB: int = 5               # Max upload size (bank transfer proof)

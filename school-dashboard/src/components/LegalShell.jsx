@@ -31,10 +31,10 @@ export default function LegalShell({ title, subtitle, effectiveDate, children })
               fontSize: 16,
               color: 'var(--navy-950)',
             }}>
-              B
+              S
             </div>
             <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>Bursara</div>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>SchoolPay</div>
               <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: -2 }}>Legal</div>
             </div>
           </Link>
@@ -49,7 +49,7 @@ export default function LegalShell({ title, subtitle, effectiveDate, children })
       <main style={{ maxWidth: 980, margin: '0 auto', padding: '28px 24px 60px' }}>
         <div className="card" style={{ marginBottom: 18 }}>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>
-            Bursara Legal
+            SchoolPay Legal
           </div>
           <h1 style={{ fontSize: 28, marginTop: 6 }}>{title}</h1>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>{subtitle}</div>

@@ -48,9 +48,9 @@ export default function AppLayout({ children }) {
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16,
               color: 'var(--navy-950)',
-            }}>B</div>
+            }}>S</div>
             <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>Bursara</div>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>SchoolPay</div>
               <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: -2 }}>Platform Admin</div>
             </div>
           </div>

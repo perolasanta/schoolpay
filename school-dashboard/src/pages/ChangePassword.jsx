@@ -88,7 +88,7 @@ export default function ChangePassword() {
             color: 'var(--navy-950)',
             margin: '0 auto 16px',
             boxShadow: 'var(--glow-gold)',
-          }}>B</div>
+          }}>S</div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 28, marginBottom: 6, letterSpacing: '-0.02em' }}>
             {isForced ? 'Set your password' : 'Change your password'}
           </h1>
@@ -177,7 +177,7 @@ export default function ChangePassword() {
         </div>
 
         <p style={{ textAlign: 'center', marginTop: 20, fontSize: 12, color: 'var(--text-muted)' }}>
-          Bursara — Secure access for school finance teams
+          SchoolPay — Secure access for school finance teams
         </p>
       </div>
     </div>

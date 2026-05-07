@@ -1,4 +1,4 @@
-# Bursara Context (Extended)
+# SchoolPay Context (Extended)
 
 ## Purpose of This File
 This companion file expands on `CONTEXT.md` with:
@@ -26,7 +26,7 @@ This companion file expands on `CONTEXT.md` with:
 3. `npm run dev` → `http://localhost:3002`
 
 ### Reverse Proxy (Production)
-- `nginx/bursara.conf` maps subdomains to docker services.
+- `nginx/schoolpay.conf` maps subdomains to docker services.
 - All containers bind to `127.0.0.1`; NGINX terminates SSL and proxies.
 
 ## Feature Map (UI → API)

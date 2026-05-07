@@ -9,13 +9,13 @@
 #   deploy            — SSHs into VPS and pulls new images (disabled until VPS ready)
 #
 # Images pushed to:
-#   GHCR:      ghcr.io/<owner>/bursara-{backend,frontend,super-admin}:latest + sha
-#   DockerHub: <username>/bursara-{backend,frontend,super-admin}:latest + sha
+#   GHCR:      ghcr.io/<owner>/schoolpay-{backend,frontend,super-admin}:latest + sha
+#   DockerHub: <username>/schoolpay-{backend,frontend,super-admin}:latest + sha
 #
 # Required GitHub Secrets:
 #   DOCKERHUB_USERNAME
 #   DOCKERHUB_TOKEN
-#   VITE_API_URL               https://api.bursara.com.ng
+#   VITE_API_URL               https://api.schoolpay.com.ng
 #   VITE_SENTRY_DSN            school dashboard Sentry DSN
 #   VITE_SUPERADMIN_SENTRY_DSN super admin Sentry DSN
 #   VPS_HOST                   (needed when deploy job is enabled)
@@ -38,9 +38,9 @@ on:
 
 env:
   GHCR_REGISTRY: ghcr.io
-  BACKEND_IMAGE:     bursara-backend
-  FRONTEND_IMAGE:    bursara-frontend
-  SUPER_ADMIN_IMAGE: bursara-super-admin
+  BACKEND_IMAGE:     schoolpay-backend
+  FRONTEND_IMAGE:    schoolpay-frontend
+  SUPER_ADMIN_IMAGE: schoolpay-super-admin
 
 
 # ──────────────────────────────────────────────────────────────
@@ -238,7 +238,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           source: "nginx/www/"
-          target: "/home/bursara/bursara/"
+          target: "/home/schoolpay/schoolpay/"
 
       - name: Deploy
         uses: appleboy/ssh-action@v1.1.0
@@ -277,11 +277,11 @@ jobs:
         run: |
           curl -s -X POST "${{ secrets.SLACK_WEBHOOK }}" \
             -H "Content-Type: application/json" \
-            -d "{\"text\": \"✅ Bursara deployed successfully — \`${{ github.sha }}\`\"}"
+            -d "{\"text\": \"✅ SchoolPay deployed successfully — \`${{ github.sha }}\`\"}"
 
       - name: Notify Slack on failure
         if: failure()
         run: |
           curl -s -X POST "${{ secrets.SLACK_WEBHOOK }}" \
             -H "Content-Type: application/json" \
-            -d "{\"text\": \"🚨 Bursara deployment FAILED — <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View logs>\"}"
+            -d "{\"text\": \"🚨 SchoolPay deployment FAILED — <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View logs>\"}"

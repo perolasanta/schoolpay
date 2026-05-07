@@ -7,7 +7,7 @@ export default function Privacy() {
   return (
     <LegalShell
       title="Privacy Policy"
-      subtitle="This Policy explains how Bursara collects, uses, and protects data."
+      subtitle="This Policy explains how SchoolPay collects, uses, and protects data."
       effectiveDate={EFFECTIVE_DATE}
     >
       <div className="card" style={{ marginBottom: 18 }}>
@@ -33,7 +33,7 @@ export default function Privacy() {
       <div className="card" id="introduction" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>1. Introduction</h2>
         <p>
-          This Privacy Policy explains how Bursara collects, uses, and protects user data when schools use the Platform.
+          This Privacy Policy explains how SchoolPay collects, uses, and protects user data when schools use the Platform.
         </p>
       </div>
 
@@ -128,7 +128,7 @@ export default function Privacy() {
       <div className="card" id="children" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>9. Children’s Data</h2>
         <p>
-          Bursara processes student data on behalf of schools. Schools are responsible for obtaining any required
+          SchoolPay processes student data on behalf of schools. Schools are responsible for obtaining any required
           parental or guardian consent before uploading student data to the Platform.
         </p>
       </div>
@@ -136,7 +136,7 @@ export default function Privacy() {
       <div className="card" id="third" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>10. Third-Party Services</h2>
         <p>
-          The Platform integrates with external services such as payment and messaging providers. Bursara is not
+          The Platform integrates with external services such as payment and messaging providers. SchoolPay is not
           responsible for the privacy practices of those services.
         </p>
       </div>
@@ -153,7 +153,7 @@ export default function Privacy() {
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>12. Contact</h2>
         <p>
           For privacy questions or requests, contact us at{' '}
-          <a href="mailto:support@bursara.com.ng">support@bursara.com.ng</a>.
+          <a href="mailto:support@schoolpay.com.ng">support@schoolpay.com.ng</a>.
         </p>
       </div>
     </LegalShell>

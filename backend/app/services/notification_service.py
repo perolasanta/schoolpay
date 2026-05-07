@@ -156,7 +156,7 @@ def _resolve_termii_credentials(school_id: str) -> TermiiCredentials:
         if api_key and api_key.strip():
             return TermiiCredentials(
                 api_key=api_key.strip(),
-                sender_id=(sender_id or "Bursara").strip(),
+                sender_id=(sender_id or "SchoolPay").strip(),
                 is_school_key=True,
             )
     except Exception as exc:
@@ -251,7 +251,7 @@ async def _send_termii(
 
 DEFAULT_FEE_REMINDER_TEMPLATE = (
     "Dear {name}, your ward {student} has an outstanding fee balance of {balance}. "
-    "Pay now: {link} - Bursara"
+    "Pay now: {link} - SchoolPay"
 )
 
 
@@ -446,23 +446,23 @@ async def send_subscription_overdue_reminders() -> int:
 
         messages = {
             "notice": (
-                f"Bursara: {school_name}, your subscription for {term_label} "
+                f"SchoolPay: {school_name}, your subscription for {term_label} "
                 f"is due ({_format_amount(amount)}). "
-                f"Please pay to avoid disruption. - Bursara"
+                f"Please pay to avoid disruption. - SchoolPay"
             ),
             "firm": (
-                f"Bursara: {school_name}, subscription for {term_label} "
+                f"SchoolPay: {school_name}, subscription for {term_label} "
                 f"({_format_amount(amount)}) is overdue. "
-                f"Grace period ends {grace_ends}. Pay now to avoid penalty. - Bursara"
+                f"Grace period ends {grace_ends}. Pay now to avoid penalty. - SchoolPay"
             ),
             "urgent": (
-                f"URGENT — Bursara: {school_name}, grace period ends in 5 days ({grace_ends}). "
+                f"URGENT — SchoolPay: {school_name}, grace period ends in 5 days ({grace_ends}). "
                 f"Outstanding: {_format_amount(amount)}. "
-                f"A 5% penalty applies after this date. - Bursara"
+                f"A 5% penalty applies after this date. - SchoolPay"
             ),
             "final_warning": (
-                f"FINAL NOTICE — Bursara: {school_name}, grace period ends TOMORROW. "
-                f"Pay {_format_amount(amount)} today to avoid penalty and suspension. - Bursara"
+                f"FINAL NOTICE — SchoolPay: {school_name}, grace period ends TOMORROW. "
+                f"Pay {_format_amount(amount)} today to avoid penalty and suspension. - SchoolPay"
             ),
         }
 
@@ -604,7 +604,7 @@ async def send_payment_success_notifications(
     sms_text = (
         f"Dear {guardian_first}, payment of {_format_amount(amount)} received via {method_label} "
         f"for {student_name} at {school_name}. Receipt: {receipt_number}. "
-        f"Download receipt: {receipt_url} {balance_text} - Bursara"
+        f"Download receipt: {receipt_url} {balance_text} - SchoolPay"
     )
     wa_text = (
         f"*Payment Confirmed* ✅\n\n"
@@ -619,7 +619,7 @@ async def send_payment_success_notifications(
             else "*Account fully paid for this term.*"
         )
         + f"\n\n📄 Download receipt: {receipt_url}"
-        + f"\n\n_This is an automated receipt powered by Bursara._"
+        + f"\n\n_This is an automated receipt powered by SchoolPay._"
     )
 
     sms_res = await _send_termii("generic", phone, sms_text, creds)
@@ -772,7 +772,7 @@ async def trigger_fee_reminder_blast(
                 f"Your ward {debtor['student_name']} has an outstanding balance of "
                 f"{_format_amount(debtor['balance'])} for {debtor['term_name']}.\n"
                 f"Pay securely: {pay_link}\n\n"
-                f"_This is an automated reminder powered by Bursara._"
+                f"_This is an automated reminder powered by SchoolPay._"
             )
             if not sms_allowed(school_id, consume=True):
                 if not cap_reached:
@@ -914,20 +914,20 @@ async def run_daily_overdue_reminders() -> int:
                     urgency  = "gentle"
                     sms_text = (
                         f"Dear {guardian_first}, reminder: {student_name} has outstanding fees of "
-                        f"{_format_amount(balance)} at {school_name}. Pay: {pay_link} - Bursara"
+                        f"{_format_amount(balance)} at {school_name}. Pay: {pay_link} - SchoolPay"
                     )
                 elif days_overdue <= 21:
                     urgency  = "firm"
                     sms_text = (
                         f"Dear {guardian_first}, fees for {student_name} at {school_name} remain unpaid "
                         f"({_format_amount(balance)}, {days_overdue} days overdue). "
-                        f"Pay: {pay_link} - Bursara"
+                        f"Pay: {pay_link} - SchoolPay"
                     )
                 else:
                     urgency  = "urgent"
                     sms_text = (
                         f"URGENT: {student_name}'s fees at {school_name} ({_format_amount(balance)}) "
-                        f"are {days_overdue} days overdue. Immediate payment required: {pay_link} - Bursara"
+                        f"are {days_overdue} days overdue. Immediate payment required: {pay_link} - SchoolPay"
                     )
 
                 wa_text = (

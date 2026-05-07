@@ -70,12 +70,12 @@ export default function Login() {
             color: 'var(--navy-950)',
             margin: '0 auto 20px',
             boxShadow: 'var(--glow-gold)',
-          }}>B</div>
+          }}>S</div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 30, marginBottom: 8, letterSpacing: '-0.02em' }}>
             Welcome back
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
-            Sign in to your Bursara dashboard
+            Sign in to your SchoolPay dashboard
           </p>
         </div>
 
@@ -124,7 +124,7 @@ export default function Login() {
         </div>
 
         <p style={{ textAlign: 'center', marginTop: 24, fontSize: 12, color: 'var(--text-muted)' }}>
-          Bursara — Fee Management for Nigerian Schools
+          SchoolPay — Fee Management for Nigerian Schools
         </p>
       </div>
     </div>

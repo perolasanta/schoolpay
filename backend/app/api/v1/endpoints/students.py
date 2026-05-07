@@ -527,7 +527,7 @@ async def download_bulk_import_template(
             resp = await client.get(settings.STUDENT_IMPORT_TEMPLATE_URL)
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail="Could not fetch import template.")
-        filename = "Bursara_Student_Import_Template.xlsx"
+        filename = "SchoolPay_Student_Import_Template.xlsx"
         headers = {
             "Content-Disposition": f'attachment; filename="{filename}"',
             "Cache-Control": "no-store",
@@ -551,7 +551,7 @@ async def bulk_import_students(
     user: CurrentUser = Depends(require_roles("school_admin")),
 ):
     """
-    Import students from a filled Bursara Excel template.
+    Import students from a filled SchoolPay Excel template.
     - Creates students that don't exist (matched by admission_number)
     - Skips students that already exist
     - Auto-enrolls into class if class_name matches and session_id provided
@@ -624,7 +624,7 @@ async def bulk_import_students(
         raise HTTPException(
             status_code=400,
             detail=f"Required columns not found: {', '.join(missing)}. "
-                   "Make sure you are using the Bursara import template."
+                   "Make sure you are using the SchoolPay import template."
         )
 
     # Load all classes for this school (for name → id mapping)

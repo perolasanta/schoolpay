@@ -94,14 +94,14 @@ async def lifespan(app: FastAPI):
         await client.aclose()
         logger.info("HTTP client closed")
 
-    logger.info("Shutting down Bursara API")
+    logger.info("Shutting down SchoolPay API")
 
 # ── Create App ───────────────────────────────────────────────
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description=(
-        "Bursara — Fee Management & Payment Automation for Nigerian Schools. "
+        "SchoolPay — Fee Management & Payment Automation for Nigerian Schools. "
         "Multi-tenant SaaS backend."
     ),
     docs_url="/docs" if not settings.is_production else None,   # Hide Swagger in prod

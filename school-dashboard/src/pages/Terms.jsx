@@ -7,7 +7,7 @@ export default function Terms() {
   return (
     <LegalShell
       title="Terms of Service"
-      subtitle="These Terms govern access to and use of the Bursara platform."
+      subtitle="These Terms govern access to and use of the SchoolPay platform."
       effectiveDate={EFFECTIVE_DATE}
     >
       <div className="card" style={{ marginBottom: 18 }}>
@@ -35,7 +35,7 @@ export default function Terms() {
       <div className="card" id="introduction" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>1. Introduction</h2>
         <p>
-          Welcome to Bursara (“Platform”, “Service”, “we”, “us”, “our”). By accessing or using the
+          Welcome to SchoolPay (“Platform”, “Service”, “we”, “us”, “our”). By accessing or using the
           Platform, you (“User”, “School”, “Administrator”) agree to be bound by these Terms of Service.
           If you do not agree, you may not use the Platform.
         </p>
@@ -43,7 +43,7 @@ export default function Terms() {
 
       <div className="card" id="service" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>2. Description of Service</h2>
-        <p>Bursara provides a cloud-based platform that may include:</p>
+        <p>SchoolPay provides a cloud-based platform that may include:</p>
         <ul style={{ marginTop: 8, paddingLeft: 18 }}>
           <li>School management tools</li>
           <li>Fee payment and invoicing systems</li>
@@ -70,13 +70,13 @@ export default function Terms() {
 
       <div className="card" id="data" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>4. Student & Parent Data</h2>
-        <p>Schools using Bursara are responsible for ensuring that:</p>
+        <p>Schools using SchoolPay are responsible for ensuring that:</p>
         <ul style={{ marginTop: 8, paddingLeft: 18 }}>
           <li>Student and parent data are collected lawfully</li>
           <li>Proper consent is obtained from parents or guardians where required</li>
         </ul>
         <p style={{ marginTop: 8 }}>
-          In data protection terms, the School acts as the Data Controller and Bursara acts as the Data Processor.
+          In data protection terms, the School acts as the Data Controller and SchoolPay acts as the Data Processor.
         </p>
       </div>
 
@@ -84,7 +84,7 @@ export default function Terms() {
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>5. Payments</h2>
         <p>
           Payments processed through the Platform are handled by third-party providers such as Paystack or Flutterwave.
-          Bursara does not store full card details and is not responsible for payment provider outages or failures.
+          SchoolPay does not store full card details and is not responsible for payment provider outages or failures.
         </p>
         <p style={{ marginTop: 8 }}>
           <strong>Refunds:</strong> Platform subscription fees are calculated after invoice generation, which means the
@@ -111,7 +111,7 @@ export default function Terms() {
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>7. Service Availability</h2>
         <p>
           We aim to maintain high system uptime. However, we do not guarantee uninterrupted service or error-free operation.
-          Bursara is not liable for service interruptions caused by hosting outages, internet failures,
+          SchoolPay is not liable for service interruptions caused by hosting outages, internet failures,
           third-party service disruptions, or force majeure events.
         </p>
       </div>
@@ -130,7 +130,7 @@ export default function Terms() {
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>9. Intellectual Property</h2>
         <p>
           All platform components including software code, interface design, branding, and documentation are the
-          intellectual property of Bursara. Users may not copy, reverse engineer, redistribute, or resell any part
+          intellectual property of SchoolPay. Users may not copy, reverse engineer, redistribute, or resell any part
           of the Platform without permission.
         </p>
       </div>
@@ -138,7 +138,7 @@ export default function Terms() {
       <div className="card" id="liability" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>10. Limitation of Liability</h2>
         <p>
-          To the maximum extent permitted by Nigerian law, Bursara shall not be liable for financial loss,
+          To the maximum extent permitted by Nigerian law, SchoolPay shall not be liable for financial loss,
           data loss, business interruption, or any indirect or consequential damages resulting from the use or
           inability to use the Platform.
         </p>
@@ -147,7 +147,7 @@ export default function Terms() {
       <div className="card" id="indemnity" style={{ marginBottom: 14 }}>
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>11. Indemnification</h2>
         <p>
-          You agree to indemnify and hold Bursara harmless from any claims, damages, or liabilities arising from
+          You agree to indemnify and hold SchoolPay harmless from any claims, damages, or liabilities arising from
           your use of the Platform, violation of applicable laws, or violation of third-party rights.
         </p>
       </div>
@@ -169,7 +169,7 @@ export default function Terms() {
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>14. Contact</h2>
         <p>
           For questions regarding these Terms, contact us at{' '}
-          <a href="mailto:support@bursara.com.ng">support@bursara.com.ng</a>.
+          <a href="mailto:support@schoolpay.com.ng">support@schoolpay.com.ng</a>.
         </p>
       </div>
     </LegalShell>

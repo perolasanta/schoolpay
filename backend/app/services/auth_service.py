@@ -125,7 +125,7 @@ async def login_user(request: LoginRequest) -> TokenResponse:
     if not school.get("is_active", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your school account is inactive. Contact Bursara support.",
+            detail="Your school account is inactive. Contact SchoolPay support.",
         )
 
     # Step 4: Update last_login
@@ -240,7 +240,7 @@ async def refresh_access_token(refresh_token_str: str) -> TokenResponse:
     if not school.get("is_active", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your school account is inactive. Contact Bursara support.",
+            detail="Your school account is inactive. Contact SchoolPay support.",
         )
 
     token_data = TokenData(

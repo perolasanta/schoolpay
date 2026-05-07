@@ -24,7 +24,7 @@ export default function Dashboard() {
 
   return (
     <div className="animate-in">
-      <PageHeader title="Platform Overview" subtitle="Bursara — all schools at a glance" />
+      <PageHeader title="Platform Overview" subtitle="SchoolPay — all schools at a glance" />
 
       {loading ? (
         <CardGridSkeleton cards={4} />

@@ -1,6 +1,6 @@
 # app/core/sentry.py
 #
-# Sentry initialisation for Bursara FastAPI backend.
+# Sentry initialisation for SchoolPay FastAPI backend.
 # Call init_sentry() once in app/main.py before the FastAPI app is created.
 #
 # Install:

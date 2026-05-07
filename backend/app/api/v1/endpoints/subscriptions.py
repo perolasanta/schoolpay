@@ -81,7 +81,7 @@ async def download_subscription_invoice(
         sub=sub.data[0],
         bank=settings_row.data or {},
     )
-    filename = f"bursara-subscription-{sub_id}.pdf"
+    filename = f"schoolpay-subscription-{sub_id}.pdf"
     return StreamingResponse(
         iter([pdf_bytes]),
         media_type="application/pdf",

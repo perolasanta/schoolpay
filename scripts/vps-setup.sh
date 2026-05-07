@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/vps-setup.sh
 #
-# Run ONCE on a fresh bursara 22.04 / 24.04 VPS as root or with sudo.
+# Run ONCE on a fresh schoolpay 22.04 / 24.04 VPS as root or with sudo.
 # After this, the VPS is ready to receive GitHub Actions deployments.
 #
 # Usage:
@@ -10,11 +10,11 @@
 
 set -e
 
-DEPLOY_USER=${SUDO_USER:-bursara}
-DEPLOY_DIR="/home/${DEPLOY_USER}/bursara"
+DEPLOY_USER=${SUDO_USER:-schoolpay}
+DEPLOY_DIR="/home/${DEPLOY_USER}/schoolpay"
 
 echo "════════════════════════════════════════════"
-echo "  Bursara VPS Setup"
+echo "  SchoolPay VPS Setup"
 echo "  Deploy user: ${DEPLOY_USER}"
 echo "  Deploy dir:  ${DEPLOY_DIR}"
 echo "════════════════════════════════════════════"
@@ -78,20 +78,20 @@ echo "     scp .env.template ${DEPLOY_USER}@<vps-ip>:${DEPLOY_DIR}/.env"
 echo "     ssh ${DEPLOY_USER}@<vps-ip> nano ${DEPLOY_DIR}/.env"
 echo ""
 echo "  3. Copy NGINX config:"
-echo "     scp nginx/bursara.conf ${DEPLOY_USER}@<vps-ip>:/tmp/"
-echo "     sudo mv /tmp/bursara.conf /etc/nginx/sites-available/"
-echo "     sudo ln -s /etc/nginx/sites-available/bursara.conf \\"
+echo "     scp nginx/schoolpay.conf ${DEPLOY_USER}@<vps-ip>:/tmp/"
+echo "     sudo mv /tmp/schoolpay.conf /etc/nginx/sites-available/"
+echo "     sudo ln -s /etc/nginx/sites-available/schoolpay.conf \\"
 echo "                /etc/nginx/sites-enabled/"
 echo "     sudo nginx -t"
 echo ""
 echo "  4. Get SSL certificates:"
 echo "     sudo certbot --nginx \\"
-echo "       -d app.bursara.com.ng \\"
-echo "       -d admin.bursara.com.ng \\"
-echo "       -d api.bursara.com.ng \\"
-echo "       -d n8n.bursara.com.ng \\"
-echo "       -d pay.bursara.com.ng \\"
-echo "       -d status.bursara.com.ng"
+echo "       -d app.schoolpay.com.ng \\"
+echo "       -d admin.schoolpay.com.ng \\"
+echo "       -d api.schoolpay.com.ng \\"
+echo "       -d n8n.schoolpay.com.ng \\"
+echo "       -d pay.schoolpay.com.ng \\"
+echo "       -d status.schoolpay.com.ng"
 echo ""
 echo "  5. Create n8n basic auth:"
 echo "     sudo htpasswd -c /etc/nginx/.htpasswd yourname"
@@ -101,7 +101,7 @@ echo "  6. Add GitHub Secrets (repo → Settings → Secrets → Actions):"
 echo "     DOCKERHUB_USERNAME, DOCKERHUB_TOKEN"
 echo "     VPS_HOST, VPS_USER, VPS_SSH_KEY"
 echo "     VPS_DEPLOY_PATH=${DEPLOY_DIR}"
-echo "     VITE_API_URL=https://api.bursara.com.ng"
+echo "     VITE_API_URL=https://api.schoolpay.com.ng"
 echo ""
 echo "  7. Push to main — GitHub Actions does the rest."
 echo "════════════════════════════════════════════"

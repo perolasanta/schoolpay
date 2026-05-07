@@ -16,16 +16,16 @@ jobs:
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.DEPLOY_HOST }}
-          username: bursara
+          username: schoolpay
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           source: "nginx/www/"
-          target: "/home/bursara/bursara/nginx/"
+          target: "/home/schoolpay/schoolpay/nginx/"
 
-      - name: Deploy to /var/www/bursara
+      - name: Deploy to /var/www/schoolpay
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEPLOY_HOST }}
-          username: bursara
+          username: schoolpay
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             sudo /usr/local/bin/deploy-landing.sh

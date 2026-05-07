@@ -1,4 +1,4 @@
-# Bursara Frontend Skill
+# SchoolPay Frontend Skill
 # Place at project root. Upload at the start of any frontend-heavy session.
 # Last updated: Session 8
 
@@ -178,7 +178,7 @@ const { data, loading, error, refetch } = useStudents(termId);
 const { data, isLoading, error } = useQuery(['students', termId], fetchStudents);
 
 // API base URL always from environment
-const API = import.meta.env.VITE_API_URL; // https://api.bursara.com.ng
+const API = import.meta.env.VITE_API_URL; // https://api.schoolpay.com.ng
 ```
 
 ### API Response Shape

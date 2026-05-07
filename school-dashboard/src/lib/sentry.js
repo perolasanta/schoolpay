@@ -1,6 +1,6 @@
 // src/lib/sentry.js
 //
-// Sentry initialisation for Bursara React frontend.
+// Sentry initialisation for SchoolPay React frontend.
 // Import and call initSentry() once in main.jsx before rendering.
 //
 // Install:
@@ -56,8 +56,8 @@ export function initSentry() {
 
     // Only report errors from your own domain — not browser extensions etc.
     allowUrls: [
-      /https:\/\/app\.bursara\.com\.ng/,
-      /https:\/\/pay\.bursara\.com\.ng/,
+      /https:\/\/app\.schoolpay\.com\.ng/,
+      /https:\/\/pay\.schoolpay\.com\.ng/,
     ],
 
     // Ignore common noise that isn't actionable

@@ -44,7 +44,7 @@ export default function Login() {
             boxShadow: 'var(--glow-gold)',
             fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 24,
             color: 'var(--navy-950)',
-          }}>B</div>
+          }}>S</div>
           <h1 style={{ fontSize: 28, marginBottom: 6, letterSpacing: '-0.02em' }}>Super Admin</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>Platform control panel — restricted access</p>
         </div>
@@ -52,7 +52,7 @@ export default function Login() {
         {/* Card */}
         <div style={{ background: 'var(--navy-900)', border: '1px solid var(--border)', borderRadius: 'var(--radius-xl)', padding: 32, boxShadow: 'var(--shadow-lg)' }}>
           <form onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <Input label="Admin Email" type="email" placeholder="you@bursara.com.ng" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required autoComplete="email" />
+            <Input label="Admin Email" type="email" placeholder="you@schoolpay.com.ng" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required autoComplete="email" />
             <Input label="Password" type="password" placeholder="••••••••" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} required autoComplete="current-password" />
             <Button type="submit" size="lg" loading={loading} style={{ width: '100%', marginTop: 4 }}>
               Access Platform
@@ -61,7 +61,7 @@ export default function Login() {
         </div>
 
         <p style={{ textAlign: 'center', marginTop: 20, fontSize: 11, color: 'var(--text-muted)' }}>
-          This panel is only accessible to Bursara platform staff.
+          This panel is only accessible to SchoolPay platform staff.
         </p>
       </div>
     </div>
