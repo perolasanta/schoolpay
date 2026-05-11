@@ -12,7 +12,14 @@ import { Button, Input, Spinner, Skeleton } from '../components/ui'
 import axios from 'axios'
 import toast from 'react-hot-toast'
 
-const pubApi = axios.create({ baseURL: '/api/v1' })
+const configuredApiUrl = import.meta.env.VITE_API_URL?.replace(/\/+$/, '')
+const apiBaseUrl = configuredApiUrl
+  ? configuredApiUrl.endsWith('/api/v1')
+    ? configuredApiUrl
+    : `${configuredApiUrl}/api/v1`
+  : '/api/v1'
+
+const pubApi = axios.create({ baseURL: apiBaseUrl })
 const formatNaira = (n) => '₦' + Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })
 
 const PAYSTACK_PERCENTAGE = 0.015
