@@ -128,6 +128,7 @@ create_slack_notification() {
       \"slackiconemo\": \":rotating_light:\"
     }")
 
+
   NOTIF_ID=$(echo "$RESP" | python3 -c "import sys, json; print(json.load(sys.stdin).get('id', 'error'))" 2>/dev/null)
   echo "  ✅ Slack channel created (ID: $NOTIF_ID)"
   echo "$NOTIF_ID"
