@@ -75,7 +75,7 @@ api.interceptors.response.use(
       localStorage.removeItem('sp_refresh_token')
       localStorage.removeItem('sp_user')
       window.location.href = '/login'
-    }
+    } 
     return Promise.reject(err)
   }
 )
