@@ -231,14 +231,14 @@ jobs:
           source: "docker-compose.yml"
           target: ${{ secrets.VPS_DEPLOY_PATH }}
 
-      - name: Copy landing bundle to VPS repo
-        uses: appleboy/scp-action@v1.0.0
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: "nginx/www/"
-          target: "/home/schoolpay/schoolpay/"
+     # - name: Copy landing bundle to VPS repo
+     #   uses: appleboy/scp-action@v1.0.0
+     #   with:
+     #     host: ${{ secrets.VPS_HOST }}
+     #    username: ${{ secrets.VPS_USER }}
+     #    key: ${{ secrets.VPS_SSH_KEY }}
+     #     source: "nginx/www/"
+     #     target: "/home/schoolpay/schoolpay/"
 
       - name: Deploy
         uses: appleboy/ssh-action@v1.1.0
