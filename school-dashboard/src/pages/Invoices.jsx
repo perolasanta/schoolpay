@@ -54,7 +54,8 @@ export default function Invoices() {
       if (classId) params.set('class_id', classId)
       if (statusFilter) params.set('status', statusFilter)
       const res = await api.get(`/fees/invoices?${params}`)
-      setInvoices(Array.isArray(res.data?.data) ? res.data.data : [])
+      const payload = res.data?.data
+      setInvoices(Array.isArray(payload) ? payload : payload?.items || [])
     } catch {
       setInvoices([])
       toast.error('Failed to load invoices')
