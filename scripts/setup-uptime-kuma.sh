@@ -142,7 +142,6 @@ echo ""
 echo "── [3/4] Creating monitors ──"
 
 
-
 # FastAPI health — checks every 60s, keyword "ok" must be in response
 # Your /health endpoint should return {"status": "ok"}
 create_monitor \
