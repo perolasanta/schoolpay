@@ -17,6 +17,8 @@ export default function Dashboard() {
   const [loading, setLoading]     = useState(true)
   const [subscription, setSubscription] = useState(null)
   const [school, setSchool] = useState(null)
+  const [accountBlocked, setAccountBlocked] = useState(false)
+  const [accountBlockMessage, setAccountBlockMessage] = useState('')
   const [demoModalOpen, setDemoModalOpen] = useState(false)
   const [demoPhone, setDemoPhone] = useState('')
   const [demoError, setDemoError] = useState('')
@@ -25,18 +27,46 @@ export default function Dashboard() {
   // Load dashboard data — uses the v_student_fee_status view via internal endpoint
   useEffect(() => {
     const load = async () => {
+      let blocked = false
+      let blockedMessage = ''
       try {
         // Get active term invoices summary
-        const [invoicesRes, paymentsRes, subRes] = await Promise.all([
+        const [invoicesRes, paymentsRes, subRes] = await Promise.allSettled([
           api.get('/fees/invoices/summary'),
           api.get('/payments/recent?limit=8'),
           api.get('/subscriptions/current'),
         ])
-        setStats(invoicesRes.data.data)
-        setRecent(paymentsRes.data.data || [])
-        setSubscription(subRes.data?.data || null)
-      } catch (err) {
-        // If summary endpoint isn't ready yet, show placeholder stats
+
+        if (invoicesRes.status === 'fulfilled') {
+          setStats(invoicesRes.value.data.data)
+        } else {
+          if (invoicesRes.reason?.response?.status === 402) {
+            blocked = true
+            blockedMessage = invoicesRes.reason?.response?.data?.detail || 'Your school account needs attention before dashboard data can load.'
+          }
+          setStats({
+            total_invoiced: 0, total_collected: 0, total_outstanding: 0,
+            paid_count: 0, partial_count: 0, unpaid_count: 0,
+            collection_rate: 0, term_name: 'Current Term',
+          })
+        }
+
+        if (paymentsRes.status === 'fulfilled') {
+          setRecent(paymentsRes.value.data.data || [])
+        } else {
+          if (paymentsRes.reason?.response?.status === 402) {
+            blocked = true
+            blockedMessage = blockedMessage || paymentsRes.reason?.response?.data?.detail || 'Your school account needs attention before dashboard data can load.'
+          }
+          setRecent([])
+        }
+
+        if (subRes.status === 'fulfilled') {
+          setSubscription(subRes.value.data?.data || null)
+        } else {
+          setSubscription(null)
+        }
+      } catch (_err) {
         setStats({
           total_invoiced: 0, total_collected: 0, total_outstanding: 0,
           paid_count: 0, partial_count: 0, unpaid_count: 0,
@@ -45,6 +75,8 @@ export default function Dashboard() {
         setRecent([])
         setSubscription(null)
       } finally {
+        setAccountBlocked(blocked)
+        setAccountBlockMessage(blockedMessage)
         setLoading(false)
       }
     }
@@ -60,7 +92,11 @@ export default function Dashboard() {
         const data = res?.data?.data || null
         setSchool(data)
         setDemoPhone(data?.demo_notification_phone || '')
-      } catch (_err) {
+      } catch (err) {
+        if (err?.response?.status === 402) {
+          setAccountBlocked(true)
+          setAccountBlockMessage(prev => prev || err?.response?.data?.detail || 'Your school account needs attention before dashboard data can load.')
+        }
         if (mounted) setSchool(null)
       }
     }
@@ -71,7 +107,7 @@ export default function Dashboard() {
   const collectionRate = stats ? Math.round(stats.collection_rate || 0) : 0
 
   const subStatus = subscription?.status || 'unpaid'
-  const isOverdue = subStatus === 'overdue'
+  const isOverdue = accountBlocked || subStatus === 'overdue'
   const demoCap = school?.demo_sms_cap ?? 0
   const demoCount = school?.demo_sms_count ?? 0
   const demoRemaining = Math.max(0, demoCap - demoCount)
@@ -159,6 +195,44 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+      {accountBlocked && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 20,
+            border: '1px solid rgba(239,68,68,0.35)',
+            background: 'linear-gradient(120deg, rgba(239,68,68,0.12), rgba(30,41,59,0.78))',
+            display: 'flex',
+            gap: 14,
+            alignItems: 'flex-start',
+          }}
+        >
+          <div style={{
+            width: 42, height: 42, borderRadius: 12,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(239,68,68,0.16)',
+            border: '1px solid rgba(239,68,68,0.3)',
+            color: 'var(--danger)',
+            flexShrink: 0,
+          }}>
+            <AlertCircle size={18} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--danger)', fontWeight: 700 }}>
+              Account Suspended
+            </div>
+            <div style={{ fontSize: 16, fontFamily: 'var(--font-display)', marginTop: 4 }}>
+              Dashboard data is locked until the subscription is resolved.
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+              {accountBlockMessage || 'Please pay your SchoolPay subscription to continue.'}
+            </div>
+          </div>
+          <Button variant="danger" onClick={() => navigate('/subscriptions')}>
+            Pay Now
+          </Button>
+        </div>
+      )}
       <PageHeader
         title="Dashboard"
         subtitle={stats?.term_name ? `${stats.term_name} overview` : 'Current term overview'}
@@ -178,7 +252,7 @@ export default function Dashboard() {
       title="View subscription"
     >
       {isOverdue ? <XCircle size={14} /> : <CheckCircle size={14} />}
-      {isOverdue ? 'Payment Overdue (Pay Now)' : 'Subscription: Active'}
+      {accountBlocked ? 'Account Suspended' : isOverdue ? 'Payment Overdue (Pay Now)' : 'Subscription: Active'}
     </button>
     <Button onClick={() => navigate('/payments')}>
       Record Payment
