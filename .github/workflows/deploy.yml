@@ -260,8 +260,8 @@ jobs:
             docker compose up -d --no-build --remove-orphans \
               backend frontend super-admin
 
-            echo "── Deploying landing page ──"
-            sudo /usr/local/bin/deploy-landing.sh
+         #   echo "── Deploying landing page ──"
+         #   sudo /usr/local/bin/deploy-landing.sh
 
             echo "── Health check ──"
             sleep 15
