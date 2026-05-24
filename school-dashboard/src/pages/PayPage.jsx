@@ -141,7 +141,7 @@ export default function PayPage() {
 
   if (screen === 'processing') return (
     <Shell invoice={invoice}>
-      <ProcessingScreen token={token} onSuccess={(pay) => { setReceipt(pay); setScreen('success') }} onFailed={() => setScreen('failed')} />
+      <ProcessingScreen />
     </Shell>
   )
 
@@ -596,54 +596,13 @@ function BankRow({ label, value, copyable, last }) {
 // ─────────────────────────────────────────────────────────────
 // PROCESSING SCREEN (shown immediately after Paystack redirect)
 // ─────────────────────────────────────────────────────────────
-function ProcessingScreen({ token, onSuccess, onFailed }) {
+function ProcessingScreen() {
   const [dots, setDots] = useState('.')
-  const pollRef = useRef(null)
 
   useEffect(() => {
-    // Animate dots
     const dotInterval = setInterval(() => setDots(d => d.length >= 3 ? '.' : d + '.'), 600)
 
-    // Poll for confirmation
-    let attempts = 0
-    const params = new URLSearchParams(window.location.search)
-    const ref = params.get('reference') || params.get('trxref')
-
-    if (ref) {
-      const check = async () => {
-        attempts++
-        try {
-          const res = await pubApi.get(`/pay/${token}/status?reference=${ref}`)
-          if (res.data.payment?.status === 'success') {
-            clearInterval(dotInterval)
-            clearInterval(pollRef.current)
-            onSuccess(res.data.payment)
-            return
-          }
-        } catch {}
-        if (attempts >= 20) {
-          clearInterval(dotInterval)
-          clearInterval(pollRef.current)
-          onFailed()
-        }
-      }
-      check()
-      pollRef.current = setInterval(check, 3000)
-    } else {
-      // No reference — just show processing briefly then check invoice status
-      setTimeout(async () => {
-        try {
-          const res = await pubApi.get(`/pay/${token}/status`)
-          if (res.data.is_paid) { onSuccess(null); return }
-        } catch {}
-        onFailed()
-      }, 4000)
-    }
-
-    return () => {
-      clearInterval(dotInterval)
-      clearInterval(pollRef.current)
-    }
+    return () => clearInterval(dotInterval)
   }, [])
 
   return (
