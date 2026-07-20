@@ -50,7 +50,7 @@ async def get_current_school(
         supabase_admin.table("schools")
         .select(
             "id, name, mode, demo_expires_at, subscription_status, "
-            "demo_notification_phone, demo_sms_count, demo_sms_cap"
+            "demo_notification_phone, demo_sms_count, demo_sms_cap, logo_url"
         )
         .eq("id", school_id)
         .limit(1)
@@ -93,7 +93,7 @@ async def get_school_profile(
     school_id = str(user.school_id)
     result = (
         supabase_admin.table("schools")
-        .select("id, name, email, phone, address, state")
+        .select("id, name, email, phone, address, state, logo_url")
         .eq("id", school_id)
         .limit(1)
         .execute()

@@ -94,7 +94,7 @@ async def download_receipt(
 
     # Fetch school details
     school_result = (
-        db.select("schools", "name, address, phone")
+        db.select("schools", "name, address, phone, logo_url")   # <-- added logo_url
         .eq("id", str(user.school_id))
         .limit(1)
         .execute()
@@ -127,28 +127,26 @@ async def download_receipt(
 
     # Generate PDF
     pdf_bytes = generate_receipt_pdf(
+        receipt_number=p.get("receipt_number", ""),
         school_name=school.get("name", "Your School"),
-        school_address=school.get("address"),
-        school_phone=school.get("phone"),
         student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
-        admission_number=student.get("admission_number"),
+        student_admission=student.get("admission_number"),
         class_name=class_name,
         term_name=term.get("name", ""),
         session_name=session.get("name", ""),
-        receipt_number=p.get("receipt_number", ""),
         payment_method=p.get("payment_method", ""),
         payment_date=p.get("payment_date"),
-        recorded_by=(p.get("users") or {}).get("full_name"),
-        line_items=inv.get("invoice_line_items") or [],
-        subtotal=float(inv.get("subtotal", 0)),
-        discount_amount=float(inv.get("discount_amount", 0)),
-        arrears_amount=float(inv.get("arrears_amount", 0)),
-        late_fee_amount=float(inv.get("late_fee_amount", 0)),
+        amount_paid=p.get("amount", 0),
         total_amount=total_amount,
-        amount_paid_this_time=float(p.get("amount", 0)),
-        total_amount_paid=total_paid,
-        outstanding_balance=outstanding,
-        invoice_status=inv.get("status", "partial"),
+        amount_paid_before=total_paid - float(p.get("amount", 0)),
+        outstanding_after=outstanding,
+        line_items=inv.get("invoice_line_items") or [],
+        recorded_by=(p.get("users") or {}).get("full_name", ""),
+        reference=p.get("reference", ""),
+        narration=p.get("narration", ""),
+        school_address=school.get("address", ""),
+        school_phone=school.get("phone", ""),
+        school_logo_url=school.get("logo_url", ""),   # <-- added
     )
 
     receipt_number = p.get("receipt_number", payment_id)

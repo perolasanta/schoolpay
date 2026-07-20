@@ -13,6 +13,7 @@ from reportlab.platypus import (
     HRFlowable, Image,
 )
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT, TA_LEFT
+import requests
 
 NAVY         = colors.HexColor("#0F2D4A")
 GOLD         = colors.HexColor("#D4A843")
@@ -52,6 +53,25 @@ def _make_qr(url: str, size_mm: float = 22) -> Image:
     size = size_mm * mm
     return Image(buf, width=size, height=size)
 
+
+def _fetch_logo_image(url: str, size_mm: float = 16) -> Image | None:
+    """
+    Fetches a school logo and returns a platypus Image sized for the
+    receipt header. Returns None on any failure — receipt generation
+    must never fail because a logo couldn't be fetched.
+    """
+    if not url:
+        return None
+    try:
+        resp = requests.get(url, timeout=5)
+        resp.raise_for_status()
+        buf = BytesIO(resp.content)
+        size = size_mm * mm
+        return Image(buf, width=size, height=size)
+    except Exception:
+        return None
+
+
 def generate_receipt_pdf(
     *,
     receipt_number: str,
@@ -74,6 +94,7 @@ def generate_receipt_pdf(
     school_address: str = "",
     school_phone: str = "",
     verify_url: str = "",
+    school_logo_url: str = "",   # <-- add this parameter
 ) -> BytesIO:
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A5,
@@ -114,15 +135,37 @@ def generate_receipt_pdf(
         header_rows.append([Paragraph(contact, styles["school_sub"])])
     header_rows.append([Paragraph("OFFICIAL PAYMENT RECEIPT", styles["receipt_label"])])
     header_rows.append([Paragraph(receipt_number, styles["receipt_num"])])
-    header_tbl = Table(header_rows, colWidths=[page_w])
-    header_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0,0), (-1,-1), NAVY),
-        ("TOPPADDING", (0,0), (-1,-1), 5),
-        ("BOTTOMPADDING", (0,0), (-1,-1), 5),
-        ("LEFTPADDING", (0,0), (-1,-1), 8),
-        ("RIGHTPADDING", (0,0), (-1,-1), 8),
-    ]))
+
+    logo_img = _fetch_logo_image(school_logo_url, size_mm=16)
+
+    if logo_img:
+        text_stack = Table(header_rows, colWidths=[page_w - 22*mm])
+        text_stack.setStyle(TableStyle([
+            ("LEFTPADDING", (0,0), (-1,-1), 0), ("RIGHTPADDING", (0,0), (-1,-1), 0),
+            ("TOPPADDING", (0,0), (-1,-1), 0), ("BOTTOMPADDING", (0,0), (-1,-1), 1),
+        ]))
+        header_tbl = Table([[logo_img, text_stack]], colWidths=[18*mm, page_w - 18*mm])
+        header_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0,0), (-1,-1), NAVY),
+            ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+            ("ALIGN", (0,0), (0,0), "CENTER"),
+            ("TOPPADDING", (0,0), (-1,-1), 5),
+            ("BOTTOMPADDING", (0,0), (-1,-1), 5),
+            ("LEFTPADDING", (0,0), (0,0), 4),
+            ("RIGHTPADDING", (1,0), (1,0), 8),
+        ]))
+    else:
+        header_tbl = Table(header_rows, colWidths=[page_w])
+        header_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0,0), (-1,-1), NAVY),
+            ("TOPPADDING", (0,0), (-1,-1), 5),
+            ("BOTTOMPADDING", (0,0), (-1,-1), 5),
+            ("LEFTPADDING", (0,0), (-1,-1), 8),
+            ("RIGHTPADDING", (0,0), (-1,-1), 8),
+        ]))
+
     story.append(header_tbl)
+
     story.append(Table([[""]], colWidths=[page_w], style=TableStyle([
         ("BACKGROUND", (0,0), (-1,-1), GOLD),
         ("TOPPADDING", (0,0), (-1,-1), 2),
