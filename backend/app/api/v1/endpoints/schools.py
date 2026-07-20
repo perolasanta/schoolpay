@@ -4,16 +4,20 @@
 
 from typing import Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, EmailStr
 
 from app.core.security import CurrentUser, get_active_user, require_roles
-from app.core.database import supabase_admin
+from app.core.database import supabase_admin, SchoolDB
+from app.core.constants import ALLOWED_TYPES, MAX_SIZE_BYTES
 from app.services.school_mode_service import is_demo
 from app.utils.phone import normalize_phone
 from app.schemas.common import APIResponse
 
 router = APIRouter(prefix="/schools", tags=["Schools"])
+
+ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
+MAX_SIZE_BYTES = 2 * 1024 * 1024  # 2MB
 
 
 class SchoolProfileUpdate(BaseModel):
@@ -118,6 +122,74 @@ async def update_school_profile(
         raise HTTPException(status_code=404, detail="School not found")
     return APIResponse(data=res.data[0], message="Profile updated")
 
+
+@router.post("/logo")
+async def upload_school_logo(
+    file: UploadFile = File(...),
+    current_user=Depends(require_roles("school_admin")),  # restrict to school admins
+):
+    school_id = current_user["school_id"]
+
+    # Validate type
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Logo must be PNG, JPEG, or WebP",
+        )
+
+    contents = await file.read()
+
+    # Validate size
+    if len(contents) > MAX_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail="Logo must be under 2MB")
+
+    # Determine extension from content type
+    ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[
+        file.content_type
+    ]
+    storage_path = f"{school_id}/logo.{ext}"
+
+    # Upload to Supabase Storage (upsert = true replaces any existing logo)
+    supabase_admin.storage.from_("school-logos").upload(
+        path=storage_path,
+        file=contents,
+        file_options={"content-type": file.content_type, "upsert": "true"},
+    )
+
+    # Get the public URL
+    public_url = supabase_admin.storage.from_("school-logos").get_public_url(
+        storage_path
+    )
+
+    # Save to schools.logo_url
+    SchoolDB(school_id).table("schools").update(
+        {"logo_url": public_url}
+    ).eq("id", school_id).execute()
+
+    # Log for audit trail, matching your activity_logs pattern
+    SchoolDB(school_id).table("activity_logs").insert(
+        {
+            "school_id": school_id,
+            "user_id": current_user["id"],
+            "action": "logo_updated",
+            "details": {"logo_url": public_url},
+        }
+    ).execute()
+
+    return {"logo_url": public_url}
+
+
+@router.delete("/logo")
+async def remove_school_logo(
+    current_user=Depends(require_roles("school_admin")),
+):
+    school_id = current_user["school_id"]
+
+    SchoolDB(school_id).table("schools").update(
+        {"logo_url": None}
+    ).eq("id", school_id).execute()
+
+    return {"message": "Logo removed"}
 
 @router.post("/accept-terms")
 async def accept_terms(
