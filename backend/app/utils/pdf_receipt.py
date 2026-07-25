@@ -1,6 +1,7 @@
 from io import BytesIO
 from datetime import datetime
 from decimal import Decimal
+import logging
 
 import qrcode
 from qrcode.image.pil import PilImage
@@ -15,29 +16,22 @@ from reportlab.platypus import (
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT, TA_LEFT
 import requests
 
-# TEMPORARY — add this near the top of app/utils/pdf_receipt.py
-import logging
 logger = logging.getLogger(__name__)
 
-# Replace _fetch_logo_image with this logging version temporarily:
 
 def _fetch_logo_image(url: str, size_mm: float = 16):
+    """Fetch a school logo and return a ReportLab platypus Image, or None on failure."""
     if not url:
-        logger.warning("LOGO DEBUG: no logo_url was passed in at all")
         return None
     try:
         resp = requests.get(url, timeout=5)
         resp.raise_for_status()
         buf = BytesIO(resp.content)
+        buf.seek(0)          # ← must seek to 0; ReportLab reads lazily during doc.build()
         size = size_mm * mm
-        img = Image(buf, width=size, height=size)
-        logger.info(f"LOGO DEBUG: successfully loaded logo from {url}")
-        return img
+        return Image(buf, width=size, height=size)
     except Exception as e:
-        # THIS is the line that matters — it will tell you exactly
-        # what's failing: network error, HTTP status, or PIL/ReportLab
-        # choking on the image file itself.
-        logger.error(f"LOGO DEBUG: failed to load logo from {url} — {type(e).__name__}: {e}")
+        logger.warning(f"Logo fetch failed ({url}): {e}")
         return None
 
 NAVY         = colors.HexColor("#0F2D4A")
@@ -79,22 +73,6 @@ def _make_qr(url: str, size_mm: float = 22) -> Image:
     return Image(buf, width=size, height=size)
 
 
-#def _fetch_logo_image(url: str, size_mm: float = 16) -> Image | None:
-#    """
-#    Fetches a school logo and returns a platypus Image sized for the
-#    receipt header. Returns None on any failure — receipt generation
-#    must never fail because a logo couldn't be fetched.
-#    """
-#    if not url:
-#        return None
-#    try:
-#        resp = requests.get(url, timeout=5)
-#        resp.raise_for_status()
-#        buf = BytesIO(resp.content)
-#        size = size_mm * mm
-#        return Image(buf, width=size, height=size)
-#    except Exception:
-#        return None
 
 
 def generate_receipt_pdf(

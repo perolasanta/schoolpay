@@ -73,13 +73,14 @@ def _gen_date() -> str:
     return datetime.now().strftime("%d %B %Y")
 
 
-def _fetch_logo_reader(url: str) -> ImageReader | None:
+def _fetch_logo_bytes(url: str) -> bytes | None:
+    """Fetch logo once, return raw bytes. Returns None on any failure."""
     if not url:
         return None
     try:
         resp = requests.get(url, timeout=5)
         resp.raise_for_status()
-        return ImageReader(BytesIO(resp.content))
+        return resp.content
     except Exception as e:
         logger.warning(f"Report logo fetch failed: {url} — {e}")
         return None
@@ -89,7 +90,7 @@ def _fetch_logo_reader(url: str) -> ImageReader | None:
 
 def _make_canvas_callback(
     school_name: str, report_title: str, term_name: str,
-    logo_reader: ImageReader | None = None,
+    logo_bytes: bytes | None = None,
 ):
     """
     Returns an onFirstPage / onLaterPages function.
@@ -109,14 +110,20 @@ def _make_canvas_callback(
         # Left: logo (if available) then school name
         LOGO_SIZE = 14 * mm
         text_x = 12 * mm
-        if logo_reader:
-            logo_y = h - BAND_H + (BAND_H - LOGO_SIZE) / 2
-            canvas.drawImage(
-                logo_reader, 12 * mm, logo_y,
-                width=LOGO_SIZE, height=LOGO_SIZE,
-                preserveAspectRatio=True, mask="auto",
-            )
-            text_x = 12 * mm + LOGO_SIZE + 3 * mm
+        if logo_bytes:
+            try:
+                # Create a fresh ImageReader per draw call — reusing one
+                # exhausts the internal BytesIO on the first page.
+                logo_reader = ImageReader(BytesIO(logo_bytes))
+                logo_y = h - BAND_H + (BAND_H - LOGO_SIZE) / 2
+                canvas.drawImage(
+                    logo_reader, 12 * mm, logo_y,
+                    width=LOGO_SIZE, height=LOGO_SIZE,
+                    preserveAspectRatio=True, mask="auto",
+                )
+                text_x = 12 * mm + LOGO_SIZE + 3 * mm
+            except Exception as e:
+                logger.warning(f"Logo draw failed: {e}")
         canvas.setFillColor(WHITE)
         canvas.setFont("Helvetica-Bold", 13)
         canvas.drawString(text_x, h - 10 * mm, school_name)
@@ -209,8 +216,8 @@ def generate_term_summary_pdf(
         leftMargin=12*mm, rightMargin=12*mm,
         topMargin=28*mm, bottomMargin=18*mm,
     )
-    logo_reader = _fetch_logo_reader(school_logo_url)
-    cb = _make_canvas_callback(school_name, "Term Financial Summary", term_name, logo_reader)
+    logo_bytes = _fetch_logo_bytes(school_logo_url)
+    cb = _make_canvas_callback(school_name, "Term Financial Summary", term_name, logo_bytes)
     story = []
 
     rate        = float(summary.get("collection_rate", 0) or 0)
@@ -350,8 +357,8 @@ def generate_contact_sheet_pdf(
         leftMargin=10*mm, rightMargin=10*mm,
         topMargin=28*mm, bottomMargin=18*mm,
     )
-    logo_reader = _fetch_logo_reader(school_logo_url)
-    cb = _make_canvas_callback(school_name, "Defaulters Contact Sheet", term_name, logo_reader)
+    logo_bytes = _fetch_logo_bytes(school_logo_url)
+    cb = _make_canvas_callback(school_name, "Defaulters Contact Sheet", term_name, logo_bytes)
     story = []
 
     total_out = sum(
@@ -453,8 +460,8 @@ def generate_class_revenue_pdf(
         leftMargin=12*mm, rightMargin=12*mm,
         topMargin=28*mm, bottomMargin=18*mm,
     )
-    logo_reader = _fetch_logo_reader(school_logo_url)
-    cb = _make_canvas_callback(school_name, "Class Revenue Report", term_name, logo_reader)
+    logo_bytes = _fetch_logo_bytes(school_logo_url)
+    cb = _make_canvas_callback(school_name, "Class Revenue Report", term_name, logo_bytes)
     story = []
 
     rate = float(collection_rate or 0)
