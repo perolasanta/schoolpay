@@ -750,7 +750,7 @@ async def download_receipt_pdf(
     # Fetch school details for the receipt header
     school_result = (
         supabase_admin.table("schools")
-        .select("name, address, phone")
+        .select("name, address, phone, logo_url")
         .eq("id", str(user.school_id))
         .limit(1)
         .execute()
@@ -796,6 +796,7 @@ async def download_receipt_pdf(
         school_address=school.get("address", ""),
         school_phone=school.get("phone", ""),
         verify_url=f"{settings.PAYMENT_PAGE_URL}/pay/{inv.get('payment_token', '')}",
+        school_logo_url=school.get("logo_url", ""),
     )
 
     receipt_no = pay.get("receipt_number") or payment_id[:8]
