@@ -442,7 +442,7 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
             "status, currency, term_id, "
             "students(first_name, last_name, admission_number), "
             "terms(name, session_id, academic_sessions(name)), "
-            "schools(name, address, phone), "
+            "schools(name, address, phone, logo_url), "
             "invoice_line_items(*)"
         )
         .eq("payment_token", token)
@@ -532,6 +532,7 @@ async def download_receipt_by_token(token: str, payment_ref: str | None = None):
         narration=pay.get("narration", ""),
         school_address=school.get("address", ""),
         school_phone=school.get("phone", ""),
+        school_logo_url=school.get("logo_url", ""),
         verify_url=f"{settings.PAYMENT_PAGE_URL}/pay/{token}",
     )
 
