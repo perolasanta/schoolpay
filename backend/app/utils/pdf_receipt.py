@@ -1,7 +1,6 @@
 from io import BytesIO
 from datetime import datetime
 from decimal import Decimal
-import logging
 
 import qrcode
 from qrcode.image.pil import PilImage
@@ -14,25 +13,6 @@ from reportlab.platypus import (
     HRFlowable, Image,
 )
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT, TA_LEFT
-import requests
-
-logger = logging.getLogger(__name__)
-
-
-def _fetch_logo_image(url: str, size_mm: float = 16):
-    """Fetch a school logo and return a ReportLab platypus Image, or None on failure."""
-    if not url:
-        return None
-    try:
-        resp = requests.get(url, timeout=5)
-        resp.raise_for_status()
-        buf = BytesIO(resp.content)
-        buf.seek(0)          # ← must seek to 0; ReportLab reads lazily during doc.build()
-        size = size_mm * mm
-        return Image(buf, width=size, height=size)
-    except Exception as e:
-        logger.warning(f"Logo fetch failed ({url}): {e}")
-        return None
 
 from app.utils.pdf_assets import get_school_logo_bytes
 
@@ -98,9 +78,8 @@ def generate_receipt_pdf(
     narration: str = "",
     school_address: str = "",
     school_phone: str = "",
-    school_logo_url: str = "",
     verify_url: str = "",
-    school_logo_url: str = "",   # <-- add this parameter
+    school_logo_url: str = "",
 ) -> BytesIO:
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A5,
@@ -159,40 +138,6 @@ def generate_receipt_pdf(
     header_text_cell = (lambda paragraph: ["", paragraph]) if logo_bytes else (lambda paragraph: [paragraph])
     if school_address or school_phone:
         contact = "  |  ".join(filter(None, [school_address, school_phone]))
-<<<<<<< Updated upstream
-        header_rows.append([Paragraph(contact, styles["school_sub"])])
-    header_rows.append([Paragraph("OFFICIAL PAYMENT RECEIPT", styles["receipt_label"])])
-    header_rows.append([Paragraph(receipt_number, styles["receipt_num"])])
-
-    logo_img = _fetch_logo_image(school_logo_url, size_mm=16)
-
-    if logo_img:
-        text_stack = Table(header_rows, colWidths=[page_w - 22*mm])
-        text_stack.setStyle(TableStyle([
-            ("LEFTPADDING", (0,0), (-1,-1), 0), ("RIGHTPADDING", (0,0), (-1,-1), 0),
-            ("TOPPADDING", (0,0), (-1,-1), 0), ("BOTTOMPADDING", (0,0), (-1,-1), 1),
-        ]))
-        header_tbl = Table([[logo_img, text_stack]], colWidths=[18*mm, page_w - 18*mm])
-        header_tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0,0), (-1,-1), NAVY),
-            ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
-            ("ALIGN", (0,0), (0,0), "CENTER"),
-            ("TOPPADDING", (0,0), (-1,-1), 5),
-            ("BOTTOMPADDING", (0,0), (-1,-1), 5),
-            ("LEFTPADDING", (0,0), (0,0), 4),
-            ("RIGHTPADDING", (1,0), (1,0), 8),
-        ]))
-    else:
-        header_tbl = Table(header_rows, colWidths=[page_w])
-        header_tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0,0), (-1,-1), NAVY),
-            ("TOPPADDING", (0,0), (-1,-1), 5),
-            ("BOTTOMPADDING", (0,0), (-1,-1), 5),
-            ("LEFTPADDING", (0,0), (-1,-1), 8),
-            ("RIGHTPADDING", (0,0), (-1,-1), 8),
-        ]))
-
-=======
         header_rows.append(header_text_cell(Paragraph(contact, styles["school_sub"])))
     header_rows.append(header_text_cell(Paragraph("OFFICIAL PAYMENT RECEIPT", styles["receipt_label"])))
     header_rows.append(header_text_cell(Paragraph(receipt_number, styles["receipt_num"])))
@@ -207,7 +152,6 @@ def generate_receipt_pdf(
         ("LEFTPADDING", (0,0), (-1,-1), 8),
         ("RIGHTPADDING", (0,0), (-1,-1), 8),
     ]))
->>>>>>> Stashed changes
     story.append(header_tbl)
 
     story.append(Table([[""]], colWidths=[page_w], style=TableStyle([
