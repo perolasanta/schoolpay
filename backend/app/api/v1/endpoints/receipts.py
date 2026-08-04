@@ -95,7 +95,8 @@ async def download_receipt(
 
     # Fetch school details
     school_result = (
-        db.select("schools", "name, address, phone, logo_url")
+        supabase_admin.table("schools")
+        .select("name, address, phone, logo_url")
         .eq("id", str(user.school_id))
         .limit(1)
         .execute()

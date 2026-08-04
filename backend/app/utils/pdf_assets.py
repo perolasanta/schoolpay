@@ -29,7 +29,7 @@ def get_school_logo_bytes(logo_url: str | None) -> bytes | None:
 
     try:
         request = Request(logo_url, headers={"User-Agent": "SchoolPay-PDF/1.0"})
-        with urlopen(request, timeout=5) as response:
+        with urlopen(request, timeout=10) as response:
             image_bytes = response.read(_MAX_LOGO_BYTES + 1)
         if not image_bytes or len(image_bytes) > _MAX_LOGO_BYTES:
             logger.warning("School logo is empty or exceeds the 2 MB limit")
@@ -39,5 +39,10 @@ def get_school_logo_bytes(logo_url: str | None) -> bytes | None:
         ImageReader(BytesIO(image_bytes))
         return image_bytes
     except (HTTPError, URLError, OSError, ValueError) as exc:
-        logger.warning("Could not load school logo for PDF: %s", exc)
+        logger.warning(
+            "Could not load school logo for PDF (url=%s): %r",
+            logo_url,
+            exc,
+            exc_info=True,
+        )
         return None
