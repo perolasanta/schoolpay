@@ -14,6 +14,7 @@
 # ============================================================
 
 import logging
+from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
@@ -83,7 +84,7 @@ async def download_receipt(
     if not payment_result.data:
         raise HTTPException(status_code=404, detail="Payment not found")
 
-    p   = payment_result.data
+    p   = payment_result.data[0]
     inv = p.get("invoices") or {}
 
     if p.get("status") != "success" or p.get("is_voided"):
@@ -94,12 +95,16 @@ async def download_receipt(
 
     # Fetch school details
     school_result = (
+<<<<<<< Updated upstream
         db.select("schools", "name, address, phone, logo_url")   # <-- added logo_url
+=======
+        db.select("schools", "name, address, phone, logo_url")
+>>>>>>> Stashed changes
         .eq("id", str(user.school_id))
         .limit(1)
         .execute()
     )
-    school = school_result.data or {}
+    school = (school_result.data or [{}])[0]
 
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}
@@ -126,28 +131,64 @@ async def download_receipt(
         class_name = (class_result.data[0].get("classes") or {}).get("name")
 
     # Generate PDF
+<<<<<<< Updated upstream
     pdf_bytes = generate_receipt_pdf(
         receipt_number=p.get("receipt_number", ""),
         school_name=school.get("name", "Your School"),
         student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
         student_admission=student.get("admission_number"),
+=======
+    previous_payments = (
+        db.select("payments", "amount")
+        .eq("invoice_id", inv.get("id"))
+        .eq("status", "success")
+        .eq("is_voided", False)
+        .lt("payment_date", p.get("payment_date"))
+        .execute()
+    )
+    amount_paid_before = sum(
+        (Decimal(str(payment.get("amount", 0))) for payment in (previous_payments.data or [])),
+        Decimal("0"),
+    )
+
+    receipt_buffer = generate_receipt_pdf(
+        receipt_number=p.get("receipt_number", payment_id),
+        school_name=school.get("name", "Your School"),
+        school_address=school.get("address", ""),
+        school_phone=school.get("phone", ""),
+        school_logo_url=school.get("logo_url", ""),
+        student_name=f"{student.get('first_name', '')} {student.get('last_name', '')}".strip(),
+        student_admission=student.get("admission_number", ""),
+>>>>>>> Stashed changes
         class_name=class_name,
         term_name=term.get("name", ""),
         session_name=session.get("name", ""),
         payment_method=p.get("payment_method", ""),
         payment_date=p.get("payment_date"),
+<<<<<<< Updated upstream
         amount_paid=p.get("amount", 0),
         total_amount=total_amount,
         amount_paid_before=total_paid - float(p.get("amount", 0)),
         outstanding_after=outstanding,
+=======
+        amount_paid=Decimal(str(p.get("amount", 0))),
+        total_amount=Decimal(str(total_amount)),
+        amount_paid_before=amount_paid_before,
+        outstanding_after=Decimal(str(outstanding)),
+>>>>>>> Stashed changes
         line_items=inv.get("invoice_line_items") or [],
         recorded_by=(p.get("users") or {}).get("full_name", ""),
         reference=p.get("reference", ""),
         narration=p.get("narration", ""),
+<<<<<<< Updated upstream
         school_address=school.get("address", ""),
         school_phone=school.get("phone", ""),
         school_logo_url=school.get("logo_url", ""),   # <-- added
+=======
+        verify_url=f"{settings.PAYMENT_PAGE_URL}/pay/{inv.get('payment_token', '')}",
+>>>>>>> Stashed changes
     )
+    pdf_bytes = receipt_buffer.getvalue()
 
     receipt_number = p.get("receipt_number", payment_id)
     safe_filename  = receipt_number.replace("/", "-")

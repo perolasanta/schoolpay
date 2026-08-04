@@ -43,6 +43,7 @@ def _resolve_term(db: SchoolDB, school_id: str, term_id: Optional[str]) -> dict:
     return r.data[0]
 
 
+<<<<<<< Updated upstream
 def _get_school_info(school_id: str) -> dict:
     r = (
         supabase_admin.from_("schools")
@@ -51,6 +52,10 @@ def _get_school_info(school_id: str) -> dict:
         .limit(1)
         .execute()
     )
+=======
+def _get_school_branding(school_id: str) -> dict:
+    r = supabase_admin.from_("schools").select("name, logo_url").eq("id", school_id).limit(1).execute()
+>>>>>>> Stashed changes
     return (r.data or [{}])[0]
 
 
@@ -181,18 +186,29 @@ async def download_term_summary(
     school_id = str(user.school_id)
     db        = SchoolDB(school_id)
 
+<<<<<<< Updated upstream
     term    = _resolve_term(db, school_id, term_id)
     school  = _get_school_info(school_id)          # <-- changed
     summary = _get_summary(db, school_id, term["id"])
+=======
+    term        = _resolve_term(db, school_id, term_id)
+    school = _get_school_branding(school_id)
+    school_name = school.get("name", "")
+    summary     = _get_summary(db, school_id, term["id"])
+>>>>>>> Stashed changes
 
     defaulters = _get_defaulters(db, school_id, term["id"])
     summary["top_defaulters"] = defaulters[:10]
 
     safe_term = term["name"].replace(" ", "-").replace("/", "-")
+<<<<<<< Updated upstream
     pdf = generate_term_summary_pdf(
         school["name"], term["name"], summary,
         school_logo_url=school.get("logo_url"),      # <-- added
     )
+=======
+    pdf       = generate_term_summary_pdf(school_name, term["name"], summary, school.get("logo_url", ""))
+>>>>>>> Stashed changes
     return _pdf_response(pdf, f"term-summary-{safe_term}.pdf")
 
 # ─────────────────────────────────────────────────────────────
@@ -208,6 +224,7 @@ async def download_contact_sheet(
     school_id = str(user.school_id)
     db        = SchoolDB(school_id)
 
+<<<<<<< Updated upstream
     term       = _resolve_term(db, school_id, term_id)
     school     = _get_school_info(school_id)          # <-- changed
     defaulters = _get_defaulters(db, school_id, term["id"], class_id)
@@ -217,6 +234,15 @@ async def download_contact_sheet(
         school["name"], term["name"], defaulters,
         school_logo_url=school.get("logo_url"),        # <-- added
     )
+=======
+    term        = _resolve_term(db, school_id, term_id)
+    school = _get_school_branding(school_id)
+    school_name = school.get("name", "")
+    defaulters  = _get_defaulters(db, school_id, term["id"], class_id)
+
+    safe_term = term["name"].replace(" ", "-").replace("/", "-")
+    pdf       = generate_contact_sheet_pdf(school_name, term["name"], defaulters, school.get("logo_url", ""))
+>>>>>>> Stashed changes
     return _pdf_response(pdf, f"contact-sheet-{safe_term}.pdf")
 
 
@@ -232,6 +258,7 @@ async def download_class_revenue(
     school_id = str(user.school_id)
     db        = SchoolDB(school_id)
 
+<<<<<<< Updated upstream
     term    = _resolve_term(db, school_id, term_id)
     school  = _get_school_info(school_id)             # <-- changed
     summary = _get_summary(db, school_id, term["id"])
@@ -246,5 +273,22 @@ async def download_class_revenue(
         total_collected   = summary["total_collected"],
         total_outstanding = summary["total_outstanding"],
         school_logo_url   = school.get("logo_url"),    # <-- added
+=======
+    term        = _resolve_term(db, school_id, term_id)
+    school = _get_school_branding(school_id)
+    school_name = school.get("name", "")
+    summary     = _get_summary(db, school_id, term["id"])
+
+    safe_term = term["name"].replace(" ", "-").replace("/", "-")
+    pdf = generate_class_revenue_pdf(
+        school_name      = school_name,
+        term_name        = term["name"],
+        by_class         = summary["by_class"],
+        collection_rate  = summary["collection_rate"],
+        total_expected   = summary["total_invoiced"],
+        total_collected  = summary["total_collected"],
+        total_outstanding= summary["total_outstanding"],
+        school_logo_url  = school.get("logo_url", ""),
+>>>>>>> Stashed changes
     )
     return _pdf_response(pdf, f"class-revenue-{safe_term}.pdf")

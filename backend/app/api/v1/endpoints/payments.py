@@ -795,6 +795,7 @@ async def download_receipt_pdf(
         narration=pay.get("narration", ""),
         school_address=school.get("address", ""),
         school_phone=school.get("phone", ""),
+        school_logo_url=school.get("logo_url", ""),
         verify_url=f"{settings.PAYMENT_PAGE_URL}/pay/{inv.get('payment_token', '')}",
         school_logo_url=school.get("logo_url", ""),
     )

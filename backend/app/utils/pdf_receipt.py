@@ -34,6 +34,8 @@ def _fetch_logo_image(url: str, size_mm: float = 16):
         logger.warning(f"Logo fetch failed ({url}): {e}")
         return None
 
+from app.utils.pdf_assets import get_school_logo_bytes
+
 NAVY         = colors.HexColor("#0F2D4A")
 GOLD         = colors.HexColor("#D4A843")
 GOLD_LIGHT   = colors.HexColor("#FDF6E3")
@@ -96,6 +98,7 @@ def generate_receipt_pdf(
     narration: str = "",
     school_address: str = "",
     school_phone: str = "",
+    school_logo_url: str = "",
     verify_url: str = "",
     school_logo_url: str = "",   # <-- add this parameter
 ) -> BytesIO:
@@ -132,9 +135,31 @@ def generate_receipt_pdf(
     page_w = A5[0] - 24 * mm
 
     # HEADER
-    header_rows = [[Paragraph(school_name.upper(), styles["school_name"])]]
+    logo_bytes = get_school_logo_bytes(school_logo_url)
+    header_content = []
+    if logo_bytes:
+        # Keep the logo on a light tile so transparent/dark logos remain visible
+        # against the navy receipt header.
+        logo = Image(BytesIO(logo_bytes), width=16 * mm, height=16 * mm, kind="proportional")
+        logo.hAlign = "CENTER"
+        logo_tile = Table([[logo]], colWidths=[21 * mm], rowHeights=[21 * mm])
+        logo_tile.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), WHITE),
+            ("BOX", (0, 0), (-1, -1), 0.5, GOLD),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ]))
+        header_content.append([logo_tile, Paragraph(school_name.upper(), styles["school_name"])])
+    else:
+        header_content.append([Paragraph(school_name.upper(), styles["school_name"])])
+
+    header_rows = header_content
+    header_text_cell = (lambda paragraph: ["", paragraph]) if logo_bytes else (lambda paragraph: [paragraph])
     if school_address or school_phone:
         contact = "  |  ".join(filter(None, [school_address, school_phone]))
+<<<<<<< Updated upstream
         header_rows.append([Paragraph(contact, styles["school_sub"])])
     header_rows.append([Paragraph("OFFICIAL PAYMENT RECEIPT", styles["receipt_label"])])
     header_rows.append([Paragraph(receipt_number, styles["receipt_num"])])
@@ -167,6 +192,22 @@ def generate_receipt_pdf(
             ("RIGHTPADDING", (0,0), (-1,-1), 8),
         ]))
 
+=======
+        header_rows.append(header_text_cell(Paragraph(contact, styles["school_sub"])))
+    header_rows.append(header_text_cell(Paragraph("OFFICIAL PAYMENT RECEIPT", styles["receipt_label"])))
+    header_rows.append(header_text_cell(Paragraph(receipt_number, styles["receipt_num"])))
+    header_tbl = Table(
+        header_rows,
+        colWidths=[21 * mm, page_w - 21 * mm] if logo_bytes else [page_w],
+    )
+    header_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,-1), NAVY),
+        ("TOPPADDING", (0,0), (-1,-1), 5),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 5),
+        ("LEFTPADDING", (0,0), (-1,-1), 8),
+        ("RIGHTPADDING", (0,0), (-1,-1), 8),
+    ]))
+>>>>>>> Stashed changes
     story.append(header_tbl)
 
     story.append(Table([[""]], colWidths=[page_w], style=TableStyle([

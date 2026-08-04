@@ -34,6 +34,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus.flowables import HRFlowable
 
+from app.utils.pdf_assets import get_school_logo_bytes
+
 # ── Colour palette ────────────────────────────────────────────
 NAVY       = colors.HexColor("#0d1526")
 GOLD       = colors.HexColor("#d97706")
@@ -89,14 +91,27 @@ def _fetch_logo_bytes(url: str) -> bytes | None:
 # ── Shared header / footer canvas callback ────────────────────
 
 def _make_canvas_callback(
+<<<<<<< Updated upstream
     school_name: str, report_title: str, term_name: str,
     logo_bytes: bytes | None = None,
+=======
+    school_name: str, report_title: str, term_name: str, school_logo_url: str = ""
+>>>>>>> Stashed changes
 ):
     """
     Returns an onFirstPage / onLaterPages function.
     Draws the navy header band and the footer line on every page.
     """
     gen_date = _gen_date()
+    logo_bytes = get_school_logo_bytes(school_logo_url)
+    logo = None
+    if logo_bytes:
+        try:
+            from reportlab.lib.utils import ImageReader
+            logo = ImageReader(BytesIO(logo_bytes))
+        except (OSError, ValueError):
+            # The loader validates images, but retain a no-logo fallback here.
+            pass
 
     def draw(canvas, doc):
         w, h = doc.pagesize
@@ -107,6 +122,7 @@ def _make_canvas_callback(
         canvas.setFillColor(NAVY)
         canvas.rect(0, h - BAND_H, w, BAND_H, fill=1, stroke=0)
 
+<<<<<<< Updated upstream
         # Left: logo (if available) then school name
         LOGO_SIZE = 14 * mm
         text_x = 12 * mm
@@ -124,6 +140,23 @@ def _make_canvas_callback(
                 text_x = 12 * mm + LOGO_SIZE + 3 * mm
             except Exception as e:
                 logger.warning(f"Logo draw failed: {e}")
+=======
+        # Left: school logo + name
+        text_x = 12 * mm
+        if logo:
+            logo_size = 14 * mm
+            logo_x = 12 * mm
+            logo_y = h - 18 * mm
+            canvas.setFillColor(WHITE)
+            canvas.roundRect(logo_x, logo_y, logo_size, logo_size, 1.5 * mm, fill=1, stroke=0)
+            canvas.drawImage(
+                logo, logo_x + 1 * mm, logo_y + 1 * mm,
+                width=logo_size - 2 * mm, height=logo_size - 2 * mm,
+                preserveAspectRatio=True, anchor="c", mask="auto",
+            )
+            text_x += logo_size + 3 * mm
+
+>>>>>>> Stashed changes
         canvas.setFillColor(WHITE)
         canvas.setFont("Helvetica-Bold", 13)
         canvas.drawString(text_x, h - 10 * mm, school_name)
@@ -204,7 +237,11 @@ def generate_term_summary_pdf(
     school_name: str,
     term_name: str,
     summary: dict,
+<<<<<<< Updated upstream
     school_logo_url: str | None = None,
+=======
+    school_logo_url: str = "",
+>>>>>>> Stashed changes
 ) -> bytes:
     """
     A4 portrait. KPI row, collection rate bar, class breakdown, top 10 defaulters.
@@ -216,8 +253,12 @@ def generate_term_summary_pdf(
         leftMargin=12*mm, rightMargin=12*mm,
         topMargin=28*mm, bottomMargin=18*mm,
     )
+<<<<<<< Updated upstream
     logo_bytes = _fetch_logo_bytes(school_logo_url)
     cb = _make_canvas_callback(school_name, "Term Financial Summary", term_name, logo_bytes)
+=======
+    cb = _make_canvas_callback(school_name, "Term Financial Summary", term_name, school_logo_url)
+>>>>>>> Stashed changes
     story = []
 
     rate        = float(summary.get("collection_rate", 0) or 0)
@@ -344,7 +385,11 @@ def generate_contact_sheet_pdf(
     school_name: str,
     term_name: str,
     defaulters: list,
+<<<<<<< Updated upstream
     school_logo_url: str | None = None,
+=======
+    school_logo_url: str = "",
+>>>>>>> Stashed changes
 ) -> bytes:
     """
     A4 portrait. Bursar call-tracking sheet.
@@ -357,8 +402,12 @@ def generate_contact_sheet_pdf(
         leftMargin=10*mm, rightMargin=10*mm,
         topMargin=28*mm, bottomMargin=18*mm,
     )
+<<<<<<< Updated upstream
     logo_bytes = _fetch_logo_bytes(school_logo_url)
     cb = _make_canvas_callback(school_name, "Defaulters Contact Sheet", term_name, logo_bytes)
+=======
+    cb = _make_canvas_callback(school_name, "Defaulters Contact Sheet", term_name, school_logo_url)
+>>>>>>> Stashed changes
     story = []
 
     total_out = sum(
@@ -449,7 +498,11 @@ def generate_class_revenue_pdf(
     total_expected: float,
     total_collected: float,
     total_outstanding: float,
+<<<<<<< Updated upstream
     school_logo_url: str | None = None,
+=======
+    school_logo_url: str = "",
+>>>>>>> Stashed changes
 ) -> bytes:
     """
     A4 landscape. Per-class breakdown for management review.
@@ -460,8 +513,12 @@ def generate_class_revenue_pdf(
         leftMargin=12*mm, rightMargin=12*mm,
         topMargin=28*mm, bottomMargin=18*mm,
     )
+<<<<<<< Updated upstream
     logo_bytes = _fetch_logo_bytes(school_logo_url)
     cb = _make_canvas_callback(school_name, "Class Revenue Report", term_name, logo_bytes)
+=======
+    cb = _make_canvas_callback(school_name, "Class Revenue Report", term_name, school_logo_url)
+>>>>>>> Stashed changes
     story = []
 
     rate = float(collection_rate or 0)

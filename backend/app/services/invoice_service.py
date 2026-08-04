@@ -221,7 +221,7 @@ async def get_invoice_by_token(payment_token: str) -> dict:
             "status, due_date, currency, payment_token, "
             "students(first_name, last_name), "
             "terms(name, academic_sessions(name)), "
-            "schools(name), "
+            "schools(name, logo_url), "
             "invoice_line_items(*)"
         )
         .eq("payment_token", payment_token)
