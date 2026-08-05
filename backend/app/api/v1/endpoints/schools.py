@@ -16,9 +16,6 @@ from app.schemas.common import APIResponse
 
 router = APIRouter(prefix="/schools", tags=["Schools"])
 
-ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
-MAX_SIZE_BYTES = 2 * 1024 * 1024  # 2MB
-
 
 class SchoolProfileUpdate(BaseModel):
     name: Optional[str] = None

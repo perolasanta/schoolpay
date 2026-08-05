@@ -264,7 +264,18 @@ jobs:
             sudo /usr/local/bin/deploy-landing.sh
 
             echo "── Health check ──"
-            sleep 15
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --show-error http://127.0.0.1:8000/health; then
+                echo "Backend healthy after ${attempt}s"
+                break
+              fi
+              if [ "$attempt" -eq 30 ]; then
+                echo "Backend did not become healthy within 30 seconds" >&2
+                docker compose logs --tail=100 backend
+                exit 1
+              fi
+              sleep 1
+            done
             docker compose ps
 
             echo "── Pruning old images ──"
