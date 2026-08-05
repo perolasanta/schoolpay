@@ -5,7 +5,6 @@ from io import BytesIO
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
-
 from reportlab.lib.utils import ImageReader
 
 logger = logging.getLogger(__name__)
