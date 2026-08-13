@@ -104,11 +104,7 @@ def _termii_api_url(path: str) -> str:
     return f"{base}/{path.lstrip('/')}"
 
 
-@dataclass
-class ChannelResult:
-    channel: str
-    status: str
-    raw: dict | str | None = None
+from app.utils.notification_types import ChannelResult
 
 
 # Utility to map Termii's various status codes to our clean 'sent' | 'skipped' | 'failed' for DB storage.
@@ -292,6 +288,7 @@ async def _log_notification(
     message_preview: str = "",       # truncated for log display
     sms_status: str | None = None,
     whatsapp_status: str | None = None,
+    whatsapp_provider: str | None = None,
     urgency_level: str | None = None,
     days_overdue: int | None = None,
 ) -> None:
@@ -332,11 +329,14 @@ async def _log_notification(
                 # Channel-specific statuses
                 "sms_status":        sms_status,
                 "whatsapp_status":   whatsapp_status,
- 
+
+                # Provider selection for WhatsApp (termii | meta_cloud)
+                "whatsapp_provider": whatsapp_provider,
+
                 # Overdue context (for reminder messages)
                 "urgency_level":     urgency_level,
                 "days_overdue":      days_overdue,
- 
+
                 "sent_at":           datetime.now(timezone.utc).isoformat(),
             }
         ).execute()
@@ -491,6 +491,42 @@ async def send_subscription_overdue_reminders() -> int:
 # Payment receipt — fires after every successful payment
 # ═════════════════════════════════════════════════════════════
 
+
+async def _send_whatsapp(
+    *,
+    notif_key: str,
+    phone: str,
+    values: dict,
+    legacy_text: str,
+    creds: TermiiCredentials,
+) -> ChannelResult:
+    """Dispatch wrapper for WhatsApp sending.
+
+    - If WHATSAPP_ENABLED is False -> returns disabled
+    - If WHATSAPP_PROVIDER == "meta_cloud" -> use app.utils.whatsapp_cloud
+    - Otherwise fall back to Termii _send_termii for rollback
+    """
+    if not settings.WHATSAPP_ENABLED:
+        return ChannelResult(channel="whatsapp", status="disabled")
+
+    if settings.WHATSAPP_PROVIDER == "meta_cloud":
+        # Local import to avoid circular imports at module load
+        from app.utils.whatsapp_templates import TEMPLATES, build_components
+        from app.utils.whatsapp_cloud import send_whatsapp_template
+
+        spec = TEMPLATES.get(notif_key)
+        if not spec:
+            logger.warning("Unknown whatsapp template key=%s", notif_key)
+            return ChannelResult(channel="whatsapp", status="failed:unknown_template")
+
+        components = build_components(notif_key, values)
+        # Meta expects digits only (no leading +)
+        normalized = (phone or "").lstrip("+")
+        return await send_whatsapp_template(normalized, spec["name"], components, spec.get("language", "en"))
+
+    # Rollback to Termii's whatsapp channel
+    return await _send_termii("whatsapp", phone, legacy_text, creds)
+
 async def send_payment_success_notifications(
     *,
     payment_id: str,
@@ -629,11 +665,33 @@ async def send_payment_success_notifications(
         phone,
         sms_res.status,
     )
-    wa_res = (
-        await _send_termii("whatsapp", phone, wa_text, creds)
-        if settings.WHATSAPP_ENABLED
-        else ChannelResult(channel="whatsapp", status="disabled")
+    # WhatsApp: use provider dispatch wrapper which may call Meta Cloud or Termii depending on settings
+    wa_res = await _send_whatsapp(
+        notif_key="payment_receipt",
+        phone=phone,
+        values={
+            "guardian_first": guardian_first,
+            "amount": _format_amount(amount),
+            "student_name": student_name,
+            "school_name": school_name,
+            "method_label": method_label,
+            "receipt_number": receipt_number,
+            "balance_text": balance_text,
+            "receipt_token": payment_token,
+        },
+        legacy_text=wa_text,
+        creds=creds,
     )
+
+    # Determine provider_ref: prefer Meta wamid when available
+    provider_ref = None
+    try:
+        from app.utils.whatsapp_cloud import extract_wamid
+
+        provider_ref = extract_wamid(wa_res) or _extract_provider_ref(sms_res)
+    except Exception:
+        provider_ref = _extract_provider_ref(sms_res)
+
     await _log_notification(
         school_id=school_id,
         student_id=student_id,
@@ -642,8 +700,10 @@ async def send_payment_success_notifications(
         channel="both",
         notification_type="payment_receipt",
         status=_resolve_status(sms_res),
+        provider_ref=provider_ref,
         sms_status=sms_res.status,
         whatsapp_status=wa_res.status,
+        whatsapp_provider=settings.WHATSAPP_PROVIDER,
         message_preview=sms_text,
     )
 
@@ -780,11 +840,30 @@ async def trigger_fee_reminder_blast(
                     cap_reached = True
                 return
             sms_res = await _send_termii("generic",   debtor["phone"], sms_text, creds)
-            wa_res = (
-                await _send_termii("whatsapp", debtor["phone"], wa_text, creds)
-                if settings.WHATSAPP_ENABLED
-                else ChannelResult(channel="whatsapp", status="disabled")
+            wa_res = await _send_whatsapp(
+                notif_key="fee_reminder",
+                phone=debtor["phone"],
+                values={
+                    "guardian_first": guardian_first,
+                    "student_name": debtor["student_name"],
+                    "balance": _format_amount(debtor["balance"]),
+                    "term_name": debtor["term_name"],
+                    "school_name": debtor["school_name"],
+                    "payment_token": debtor.get("payment_token"),
+                },
+                legacy_text=wa_text,
+                creds=creds,
             )
+
+            # Prefer Meta wamid when available
+            provider_ref = None
+            try:
+                from app.utils.whatsapp_cloud import extract_wamid
+
+                provider_ref = extract_wamid(wa_res) or _extract_provider_ref(sms_res)
+            except Exception:
+                provider_ref = _extract_provider_ref(sms_res)
+
             await _log_notification(
                 school_id=school_id,
                 student_id=debtor["student_id"],
@@ -793,9 +872,10 @@ async def trigger_fee_reminder_blast(
                 channel="both",
                 notification_type=NotifType.BULK_BLAST,
                 status=_resolve_status(sms_res),
-                provider_ref=_extract_provider_ref(sms_res),
+                provider_ref=provider_ref,
                 sms_status=sms_res.status,
                 whatsapp_status=wa_res.status,
+                whatsapp_provider=settings.WHATSAPP_PROVIDER,
                 message_preview=sms_text,
             )
 
@@ -936,11 +1016,29 @@ async def run_daily_overdue_reminders() -> int:
                     f"at {school_name}.\nOverdue: {days_overdue} days\nPay now: {pay_link}"
                 )
                 sms_res = await _send_termii("generic", phone, sms_text, creds)
-                wa_res = (
-                    await _send_termii("whatsapp", phone, wa_text, creds)
-                    if settings.WHATSAPP_ENABLED
-                    else ChannelResult(channel="whatsapp", status="disabled")
+                wa_res = await _send_whatsapp(
+                    notif_key="overdue_reminder",
+                    phone=phone,
+                    values={
+                        "guardian_first": guardian_first,
+                        "student_name": student_name,
+                        "school_name": school_name,
+                        "days_overdue": days_overdue,
+                        "balance": _format_amount(balance),
+                        "payment_token": inv.get("payment_token"),
+                    },
+                    legacy_text=wa_text,
+                    creds=creds,
                 )
+
+                provider_ref = None
+                try:
+                    from app.utils.whatsapp_cloud import extract_wamid
+
+                    provider_ref = extract_wamid(wa_res) or _extract_provider_ref(sms_res)
+                except Exception:
+                    provider_ref = _extract_provider_ref(sms_res)
+
                 await _log_notification(
                     school_id=inv["school_id"],
                     student_id=inv["student_id"],
@@ -951,8 +1049,10 @@ async def run_daily_overdue_reminders() -> int:
                     days_overdue=days_overdue,
                     notification_type="overdue_reminder_auto",
                     status=_resolve_status(sms_res),
+                    provider_ref=provider_ref,
                     sms_status=sms_res.status,
                     whatsapp_status=wa_res.status,
+                    whatsapp_provider=settings.WHATSAPP_PROVIDER,
                     message_preview=sms_text,
                 )
                 return 1

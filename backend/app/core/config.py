@@ -115,6 +115,18 @@ class Settings(BaseSettings):
     TERMII_CHANNEL: str = "generic"        # generic | dnd | whatsapp
     WHATSAPP_ENABLED: bool = False  # flip to True when ready
 
+    # ── Meta WhatsApp Cloud settings (when using Meta instead of Termii)
+    WHATSAPP_CLOUD_ACCESS_TOKEN: str = ""
+    WHATSAPP_CLOUD_PHONE_NUMBER_ID: str = ""
+    WHATSAPP_CLOUD_BUSINESS_ACCOUNT_ID: str = ""
+    WHATSAPP_CLOUD_APP_SECRET: str = ""
+    WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN: str = ""
+    WHATSAPP_CLOUD_API_VERSION: str = "v20.0"
+
+    # Which provider to use for WhatsApp messages. "termii" keeps current behaviour.
+    # Set to "meta_cloud" to route WhatsApp messages to Meta WhatsApp Cloud API.
+    WHATSAPP_PROVIDER: str = "termii"
+
 
     # ── n8n Automation ───────────────────────────────────────
     N8N_WEBHOOK_BASE_URL: str = "http://n8n:5678/webhook"
