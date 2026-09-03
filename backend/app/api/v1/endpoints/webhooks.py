@@ -13,6 +13,7 @@ async def verify_whatsapp_webhook(
     hub_verify_token: str = Query(..., alias="hub.verify_token"),
     hub_challenge: str = Query(..., alias="hub.challenge"),
 ):
+
     if hub_mode == "subscribe" and hub_verify_token == settings.WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN:
         return PlainTextResponse(hub_challenge)
     raise HTTPException(status_code=403, detail="Verification failed")
