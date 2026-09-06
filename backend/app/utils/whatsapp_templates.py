@@ -1,7 +1,7 @@
 TEMPLATES = {
     "payment_receipt": {
         "name": "payment_receipt",
-        "language": "en_US",
+        "language": "en",
         "body_vars": [
             "guardian_first", "amount", "student_name", "school_name",
             "method_label", "receipt_number", "balance_text",
@@ -10,13 +10,13 @@ TEMPLATES = {
     },
     "fee_reminder": {
         "name": "fee_reminder",
-        "language": "en_US",
+        "language": "en",
         "body_vars": ["guardian_first", "student_name", "balance", "term_name", "school_name"],
         "url_suffix_var": "payment_token",
     },
     "overdue_reminder": {
         "name": "overdue_reminder",
-        "language": "en_US",
+        "language": "en",
         "body_vars": ["guardian_first", "student_name", "school_name", "days_overdue", "balance"],
         "url_suffix_var": "payment_token",
     },
