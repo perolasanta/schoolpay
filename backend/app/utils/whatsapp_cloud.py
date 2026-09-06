@@ -52,8 +52,13 @@ async def send_whatsapp_template(
                 resp = await client.post(url, json=payload, headers=headers)
                 try:
                     parsed = resp.json()
+                    logger.warning(
+                                            "Meta WhatsApp send failed attempt=%s to=%s status=%s body=%s",
+                                            attempt, to, resp.status_code, resp.text[:500],
+                                        )
                 except Exception:
                     parsed = resp.text[:1000]
+                    
 
                 if 200 <= resp.status_code < 300:
                     # Attempt to read messages[0].id but leave full parsed raw for logs
