@@ -121,7 +121,7 @@ class Settings(BaseSettings):
     WHATSAPP_CLOUD_BUSINESS_ACCOUNT_ID: str = ""
     WHATSAPP_CLOUD_APP_SECRET: str = ""
     WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN: str = ""
-    WHATSAPP_CLOUD_API_VERSION: str = "v20.0"
+    WHATSAPP_CLOUD_API_VERSION: str = "v26.0"
 
     # Which provider to use for WhatsApp messages. "termii" keeps current behaviour.
     # Set to "meta_cloud" to route WhatsApp messages to Meta WhatsApp Cloud API.

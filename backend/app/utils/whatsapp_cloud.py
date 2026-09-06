@@ -48,6 +48,7 @@ async def send_whatsapp_template(
         timeout = 8.0 if attempt == 1 else 12.0
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
+                logger.info("WhatsApp send URL: %s", WHATSAPP_API_URL)
                 resp = await client.post(url, json=payload, headers=headers)
                 try:
                     parsed = resp.json()

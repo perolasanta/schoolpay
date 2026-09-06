@@ -20,14 +20,13 @@
 import hashlib
 import hmac
 import json
-import asyncio
 from decimal import Decimal
 from operator import inv
 from typing import Optional, List
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Query, status, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, Request, Query, status, BackgroundTasks  
 from fastapi.responses import StreamingResponse
 
 
@@ -311,16 +310,15 @@ async def paystack_webhook(request: Request):
             metadata={"reference": reference, "amount": pay["amount"]},
         )
         # Do not block webhook acknowledgement on provider availability.
-        asyncio.create_task(
-            send_payment_success_notifications(
-                payment_id=pay["id"],
-                school_id=pay["school_id"],
-                student_id=pay["student_id"],
-                amount=float(actual_amount),
-                receipt_number=receipt_number,
-                payment_method="paystack",
-                payment_token=payment_token,
-            )
+        background_tasks.add_task(
+            send_payment_success_notifications,
+            payment_id=pay["id"],
+            school_id=pay["school_id"],
+            student_id=pay["student_id"],
+            amount=float(actual_amount),
+            receipt_number=receipt_number,
+            payment_method="paystack",
+            payment_token=payment_token,
         )
         return {"status": "processed"}
     except Exception as e:
