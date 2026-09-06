@@ -24,7 +24,7 @@ from decimal import Decimal
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr
 
@@ -34,6 +34,7 @@ from app.core.sentry import capture_payment_error
 from app.services.invoice_service import get_invoice_by_token
 from app.services.pricing_service import build_paystack_charge
 from app.services.school_mode_service import resolve_paystack_credentials, is_demo
+from app.utils.sms import send_payment_success_notifications
 from app.utils.pdf_receipt import generate_receipt_pdf
 from app.utils.receipt import generate_receipt_number
 
@@ -255,11 +256,15 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
 
 # ── GET /pay/{token}/status ───────────────────────────────────
 # Polled by the payment page after Paystack's frontend callback.
-# DO NOT update payment status here — that ONLY happens via webhook.
-# This endpoint just READS the current state.
+# The webhook normally updates payment status. This endpoint can also perform
+# a guarded reconciliation after a direct Paystack verification.
 
 @router.get("/{token}/status")
-async def get_payment_status(token: str, reference: str | None = None):
+async def get_payment_status(
+    token: str,
+    background_tasks: BackgroundTasks,
+    reference: str | None = None,
+):
     """
     Returns the current payment status for a token.
     The React page polls this after Paystack callback to decide
@@ -311,7 +316,7 @@ async def get_payment_status(token: str, reference: str | None = None):
                         actual_amount = Decimal(str(ps_data.get("amount", 0))) / 100
 
                         # Generate receipt number same way your webhook does
-                        receipt_number =generate_receipt_number()
+                        receipt_number = generate_receipt_number()
                         
 
                         updated = (
@@ -340,6 +345,19 @@ async def get_payment_status(token: str, reference: str | None = None):
                             inv = inv_result.data[0]
                             payment_data["status"] = "success"
                             payment_data["receipt_number"] = receipt_number
+                            # The fallback won the guarded status update, so it owns
+                            # dispatching the receipt notification. A later webhook
+                            # will see no pending payment and safely exit.
+                            background_tasks.add_task(
+                                send_payment_success_notifications,
+                                payment_id=payment_data["id"],
+                                school_id=payment_data["school_id"],
+                                student_id=payment_data["student_id"],
+                                amount=float(actual_amount),
+                                receipt_number=receipt_number,
+                                payment_method="paystack",
+                                payment_token=token,
+                            )
 
             except Exception as exc:
                 # Fallback must never break the status response

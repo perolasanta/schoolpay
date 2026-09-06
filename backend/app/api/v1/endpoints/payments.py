@@ -204,7 +204,7 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
 # ═══════════════════════════════════════════════════════════
 
 @router.post("/webhook/paystack")
-async def paystack_webhook(request: Request):
+async def paystack_webhook(request: Request, background_tasks: BackgroundTasks):
     """
     Paystack calls this endpoint directly — no user JWT exists.
     HMAC signature verification is the ONLY credential check.

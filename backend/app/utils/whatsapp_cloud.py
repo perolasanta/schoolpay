@@ -20,7 +20,7 @@ async def send_whatsapp_template(
     """
     access_token = settings.WHATSAPP_CLOUD_ACCESS_TOKEN or ""
     phone_number_id = settings.WHATSAPP_CLOUD_PHONE_NUMBER_ID or ""
-    api_version = settings.WHATSAPP_CLOUD_API_VERSION or "v20.0"
+    api_version = settings.WHATSAPP_CLOUD_API_VERSION or "v26.0"
 
     if not access_token or not phone_number_id:
         logger.warning("Meta WhatsApp send skipped — missing cloud credentials")
@@ -50,21 +50,19 @@ async def send_whatsapp_template(
             async with httpx.AsyncClient(timeout=timeout) as client:
                 logger.info("WhatsApp send URL: %s", url)
                 resp = await client.post(url, json=payload, headers=headers)
-                try:
-                    parsed = resp.json()
-                    logger.warning(
-                                            "Meta WhatsApp send failed attempt=%s to=%s status=%s body=%s",
-                                            attempt, to, resp.status_code, resp.text[:500],
-                                        )
-                except Exception:
-                    parsed = resp.text[:1000]
-                    
-
                 if 200 <= resp.status_code < 300:
+                    try:
+                        parsed = resp.json()
+                    except ValueError:
+                        parsed = resp.text[:1000]
                     # Attempt to read messages[0].id but leave full parsed raw for logs
                     return ChannelResult(channel="whatsapp", status="sent", raw=parsed)
 
                 # Non-2xx — try to parse Graph API error
+                try:
+                    parsed = resp.json()
+                except ValueError:
+                    parsed = resp.text[:1000]
                 code = None
                 if isinstance(parsed, dict):
                     err = parsed.get("error") or {}
@@ -73,7 +71,8 @@ async def send_whatsapp_template(
                 else:
                     last_error = f"http_{resp.status_code}"
                 logger.warning(
-                    "Meta WhatsApp send failed attempt=%s to=%s status=%s", attempt, to, resp.status_code
+                    "Meta WhatsApp send failed attempt=%s to=%s status=%s body=%s",
+                    attempt, to, resp.status_code, resp.text[:500],
                 )
         except Exception as exc:
             last_error = str(exc)

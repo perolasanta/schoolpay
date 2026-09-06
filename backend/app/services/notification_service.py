@@ -509,7 +509,8 @@ async def _send_whatsapp(
     if not settings.WHATSAPP_ENABLED:
         return ChannelResult(channel="whatsapp", status="disabled")
 
-    if settings.WHATSAPP_PROVIDER == "meta_cloud":
+    provider = (settings.WHATSAPP_PROVIDER or "termii").strip().lower()
+    if provider == "meta_cloud":
         # Local import to avoid circular imports at module load
         from app.utils.whatsapp_templates import TEMPLATES, build_components
         from app.utils.whatsapp_cloud import send_whatsapp_template
@@ -525,6 +526,8 @@ async def _send_whatsapp(
         return await send_whatsapp_template(normalized, spec["name"], components, spec.get("language", "en"))
 
     # Rollback to Termii's whatsapp channel
+    if provider != "termii":
+        logger.warning("Unknown WhatsApp provider=%s; using Termii", provider)
     return await _send_termii("whatsapp", phone, legacy_text, creds)
 
 async def send_payment_success_notifications(

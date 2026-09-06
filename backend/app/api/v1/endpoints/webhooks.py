@@ -21,6 +21,9 @@ async def verify_whatsapp_webhook(
 
 @router.post("/whatsapp")
 async def receive_whatsapp_status(request: Request):
+    if not settings.WHATSAPP_CLOUD_APP_SECRET:
+        raise HTTPException(status_code=503, detail="WhatsApp webhook is not configured")
+
     body = await request.body()
     signature = request.headers.get("x-hub-signature-256", "")
     expected = "sha256=" + hmac.new(
