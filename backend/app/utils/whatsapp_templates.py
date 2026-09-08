@@ -1,6 +1,6 @@
 TEMPLATES = {
     "payment_receipt": {
-        "name": "payment_receipt",
+        "name": "payments_receipt",
         "language": "en",
         "body_vars": [
             "guardian_first", "amount", "student_name", "school_name",

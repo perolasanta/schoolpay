@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 export default function Approvals() {
   const [pending, setPending]   = useState([])
   const [loading, setLoading]   = useState(true)
-  const [proofModal, setProofModal] = useState(null)   // { paymentId, url }
+  const [proofModal, setProofModal] = useState(null)   // { paymentId, url, proofPath }
   const [actionLoading, setActionLoading] = useState(null)  // paymentId being processed
 
   const load = async () => {
@@ -45,7 +45,7 @@ export default function Approvals() {
   const viewProof = async (paymentId) => {
     try {
       const res = await api.get(`/uploads/payment-proof/${paymentId}/signed-url`)
-      setProofModal({ paymentId, url: res.data.signed_url })
+      setProofModal({ paymentId, url: res.data.signed_url, proofPath: res.data.proof_path })
     } catch {
       toast.error('Could not load proof file')
     }
@@ -149,7 +149,7 @@ export default function Approvals() {
       {proofModal && (
         <Modal title="Proof of Payment" onClose={() => setProofModal(null)} width={680}>
           <div style={{ textAlign: 'center' }}>
-            {proofModal.url.endsWith('.pdf') ? (
+            {proofModal.proofPath?.toLowerCase().endsWith('.pdf') ? (
               <iframe src={proofModal.url} style={{ width: '100%', height: 500, border: 'none', borderRadius: 8 }} title="Proof PDF" />
             ) : (
               <img

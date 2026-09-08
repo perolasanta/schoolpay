@@ -441,6 +441,7 @@ function TransferForm({ invoice, token, onBack }) {
   const submit = async (e) => {
     e.preventDefault()
     if (!form.reference.trim()) return toast.error('Bank reference is required')
+    if (!file) return toast.error('Please upload your proof of payment')
     setLoading(true)
     try {
       const res = await pubApi.post(`/pay/${token}/transfer`, {
@@ -449,7 +450,7 @@ function TransferForm({ invoice, token, onBack }) {
         narration: form.narration,
       })
       const pid = res.data.payment_id
-      if (file && pid) {
+      if (pid) {
         const fd = new FormData()
         fd.append('file', file)
         await pubApi.post(`/uploads/payment-proof/${pid}?payment_token=${token}`, fd, {

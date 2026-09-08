@@ -440,9 +440,10 @@ async def public_submit_transfer(token: str, body: PublicTransferRequest):
         )
         raise
 
-# ── GET /pay/{token}/receipt ──────────────────────────────────
+# ── GET /pay/{token}/receipt and /pay/receipt/{token} ─────────
 # Parent can download their PDF receipt from the payment page.
 # No JWT — token is the credential.
+@router.get("/receipt/{token}")
 @router.get("/{token}/receipt")
 async def download_receipt_by_token(token: str, payment_ref: str | None = None):
     """
