@@ -1,6 +1,7 @@
 # .github/workflows/deploy.yml
 #
 # Triggers: push to main, or manual dispatch from GitHub UI.
+# A manual dispatch promotes its selected ref to latest because the deploy job pulls latest.
 #
 # Jobs:
 #   build-backend     — builds FastAPI image
@@ -81,7 +82,7 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.BACKEND_IMAGE }}
           tags: |
             type=sha,prefix=sha-,format=short
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - name: Build and push backend
         uses: docker/build-push-action@v5
@@ -132,7 +133,7 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.FRONTEND_IMAGE }}
           tags: |
             type=sha,prefix=sha-,format=short
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - name: Build and push frontend
         uses: docker/build-push-action@v5
@@ -188,7 +189,7 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.SUPER_ADMIN_IMAGE }}
           tags: |
             type=sha,prefix=sha-,format=short
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - name: Build and push super admin
         uses: docker/build-push-action@v7
