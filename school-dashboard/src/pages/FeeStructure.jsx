@@ -231,7 +231,8 @@ if (editStructure) {
                   </div>
                   {isExpanded && (
                     <div style={{ padding: '0 20px 16px 44px' }}>
-                      <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                      <div className="table-wrap">
+                        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                         <thead>
                           <tr>
                             {['Item', 'Category', 'Amount', 'Mandatory'].map(h => (
@@ -249,7 +250,8 @@ if (editStructure) {
                             </tr>
                           ))}
                         </tbody>
-                      </table>
+                        </table>
+                      </div>
                     </div>
                   )}
                 </div>

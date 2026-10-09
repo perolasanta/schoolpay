@@ -106,7 +106,7 @@ export default function Subscriptions() {
       ) : !sub ? (
         <div className="card">No subscription found.</div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16 }}>
+        <div className="subscription-layout" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16 }}>
           <div className="card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
               <div style={{

@@ -2,8 +2,8 @@
 // Role-aware sidebar: nav items filter by the logged-in user's role.
 // school_admin sees Users link. bursar/teacher/accountant do not.
 
-import { useState, useEffect } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, FileText, CreditCard,
   AlertCircle, Clock, LogOut, Menu, UserCog,
@@ -41,8 +41,15 @@ const ALL_NAV = [
 export default function AppLayout({ children }) {
   const { user, logout, school } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [open, setOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
+  const menuButtonRef = useRef(null)
+  const sidebarRef = useRef(null)
+  const mainRef = useRef(null)
+  const wasOpenRef = useRef(false)
+
+  const closeDrawer = useCallback(() => setOpen(false), [])
   
 
 useEffect(() => {
@@ -60,6 +67,91 @@ useEffect(() => {
 
   const handleLogout = () => { logout(); navigate('/login') }
 
+  useEffect(() => {
+    closeDrawer()
+  }, [location.pathname, closeDrawer])
+
+  useEffect(() => {
+    if (sidebarRef.current) {
+      sidebarRef.current.inert = !open && window.matchMedia('(max-width: 1023px)').matches
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return undefined
+    const sidebar = sidebarRef.current
+    const main = mainRef.current
+    const body = document.body
+    const previousBodyOverflow = body.style.overflow
+    const previousMainOverflow = main?.style.overflowY || ''
+    const previousCompensation = main?.style.getPropertyValue('--drawer-scrollbar-compensation') || ''
+    const scrollbarWidth = main ? main.offsetWidth - main.clientWidth : 0
+
+    body.style.overflow = 'hidden'
+    if (main) {
+      main.style.overflowY = 'hidden'
+      if (scrollbarWidth > 0) {
+        main.style.setProperty('--drawer-scrollbar-compensation', `${scrollbarWidth}px`)
+      }
+    }
+
+    if (sidebar) {
+      sidebar.inert = false
+      sidebar.querySelector('a, button')?.focus()
+    }
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeDrawer()
+        return
+      }
+      if (event.key !== 'Tab' || !sidebar) return
+      const focusable = [...sidebar.querySelectorAll('a[href], button:not([disabled])')]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!sidebar.contains(document.activeElement)) {
+        event.preventDefault()
+        first.focus()
+        return
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      body.style.overflow = previousBodyOverflow
+      if (main) {
+        main.style.overflowY = previousMainOverflow
+        if (previousCompensation) main.style.setProperty('--drawer-scrollbar-compensation', previousCompensation)
+        else main.style.removeProperty('--drawer-scrollbar-compensation')
+      }
+    }
+  }, [open, closeDrawer])
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.matchMedia('(min-width: 1024px)').matches) closeDrawer()
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [closeDrawer])
+
+  useEffect(() => {
+    if (wasOpenRef.current && !open && window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => menuButtonRef.current?.focus())
+    }
+    wasOpenRef.current = open
+  }, [open])
+
   const allowed = allowedNav(user?.role)
   const visibleNav = ALL_NAV.filter(item => {
     if (!allowed.includes(item.id)) return false
@@ -69,18 +161,28 @@ useEffect(() => {
   const info = roleInfo(user?.role)
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+    <div className="app-shell" style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
 
       {/* Mobile overlay */}
       {open && (
         <div
-          onClick={() => setOpen(false)}
+          className="mobile-nav-backdrop"
+          aria-hidden="true"
+          onClick={() => closeDrawer()}
           style={{ position: 'fixed', inset: 0, zIndex: 30, background: 'rgba(0,0,0,0.6)' }}
         />
       )}
 
       {/* Sidebar */}
-      <aside style={{
+      <aside
+        ref={sidebarRef}
+        id="schoolpay-main-navigation"
+        className={`app-sidebar${open ? ' is-open' : ''}`}
+        role={open ? 'dialog' : undefined}
+        aria-label={open ? 'Main navigation' : undefined}
+        aria-modal={open ? 'true' : undefined}
+        aria-hidden={!open && window.matchMedia('(max-width: 1023px)').matches ? 'true' : undefined}
+        style={{
         width: 240,
         background: 'var(--navy-900)',
         borderRight: '1px solid var(--border)',
@@ -133,7 +235,7 @@ useEffect(() => {
             <NavLink
               key={to}
               to={to}
-              onClick={() => setOpen(false)}
+              onClick={closeDrawer}
               style={({ isActive }) => ({
                 display: 'flex',
                 alignItems: 'center',
@@ -194,17 +296,35 @@ useEffect(() => {
       </aside>
 
       {/* Main area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div className="app-main-column" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* Topbar */}
-        <header style={{
+        <header className="app-topbar" style={{
           height: 60,
           background: 'var(--navy-900)',
           borderBottom: '1px solid var(--border)',
           display: 'flex', alignItems: 'center',
           padding: '0 24px', gap: 16, flexShrink: 0,
         }}>
-          <div style={{ flex: 1 }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className="mobile-menu-button"
+            aria-label="Open menu"
+            aria-expanded={open}
+            aria-controls="schoolpay-main-navigation"
+            onClick={() => setOpen(true)}
+          >
+            <Menu size={22} aria-hidden="true" />
+          </button>
+          <div className="mobile-brand" aria-hidden="true">
+            <span className="mobile-brand-mark">S</span>
+            <span className="mobile-brand-copy">
+              <strong>SchoolPay</strong>
+              <small>{user?.school_name || school?.name || 'Fee Management'}</small>
+            </span>
+          </div>
+          <div className="desktop-topbar-spacer" style={{ flex: 1 }} />
+          <div className="desktop-user-display" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
             <div style={{
               width: 30, height: 30,
               background: 'linear-gradient(135deg, var(--navy-600), var(--navy-700))',
@@ -242,7 +362,7 @@ useEffect(() => {
         )}
 
         {/* Page content */}
-        <main style={{ flex: 1, overflowY: 'auto', padding: '28px 32px' }}>
+        <main ref={mainRef} className={`app-main-content${open ? ' drawer-open' : ''}`} style={{ flex: 1, overflowY: 'auto', padding: '28px 32px' }}>
           {children}
         </main>
       </div>

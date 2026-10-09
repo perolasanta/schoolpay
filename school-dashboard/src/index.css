@@ -63,6 +63,7 @@
 
 html, body, #root {
   height: 100%;
+  min-width: 0;
   background: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--font-body);
@@ -130,7 +131,7 @@ input, select, textarea {
 }
 
 /* ── Table ── */
-.table-wrap { overflow-x: auto; }
+.table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 table { width: 100%; border-collapse: collapse; }
 th {
   text-align: left;
@@ -164,6 +165,190 @@ tbody tr:last-child td { border-bottom: none; }
 .animate-in { animation: fadeIn 0.3s ease forwards; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinner { animation: spin 0.8s linear infinite; }
+
+/* App shell: retain the existing desktop geometry while allowing its content
+   column to shrink independently of the sidebar and scrollable data tables. */
+.app-shell {
+  width: 100%;
+  min-width: 0;
+  height: 100vh !important;
+  height: 100dvh !important;
+}
+.app-sidebar,
+.app-main-column,
+.app-main-content { min-width: 0; }
+.app-main-column { min-height: 0; }
+.app-main-content { min-height: 0; }
+.app-main-content { --drawer-scrollbar-compensation: 0px; }
+.mobile-menu-button,
+.mobile-brand { display: none; }
+
+/* Keep long labels and provider-supplied values inside their own cards. */
+.app-main-content :where(div, section, article, form, fieldset) { min-width: 0; }
+.app-main-content :where(img, video, canvas, svg) { max-width: 100%; }
+.app-main-content :where(p, a, span, strong, code) { overflow-wrap: anywhere; }
+
+/* Shared narrow-screen auth and public payment page surfaces. */
+.auth-page { min-height: 100vh !important; min-height: 100dvh !important; width: 100%; }
+.auth-card { width: 100%; }
+.legal-page { min-height: 100vh; min-height: 100dvh; }
+.payment-page-shell { min-height: 100vh !important; min-height: 100dvh !important; width: 100%; }
+.payment-page-card { min-width: 0; }
+.payment-method-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.payment-line-item,
+.payment-summary-row,
+.payment-receipt-row { min-width: 0; }
+.payment-line-item > :first-child,
+.payment-summary-row > :first-child,
+.payment-receipt-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.payment-line-item > :last-child,
+.payment-summary-row > :last-child,
+.payment-receipt-row > :last-child { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.payment-bank-details,
+.payment-bank-details * { overflow-wrap: anywhere; }
+
+@media (max-width: 1023px) {
+  .app-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(85vw, 300px) !important;
+    height: 100vh;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    box-sizing: border-box;
+    transform: translateX(-100%);
+    transition: transform 220ms ease;
+    z-index: 40;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+  .app-sidebar.is-open { transform: translateX(0); }
+  .app-sidebar nav { min-height: 0; }
+  .app-sidebar nav a,
+  .app-sidebar > div:last-child button { min-height: 44px; }
+  .mobile-nav-backdrop { z-index: 30; }
+  .app-main-column { width: 100%; }
+  .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: calc(56px + env(safe-area-inset-top)) !important;
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)) !important;
+    gap: 12px !important;
+  }
+  .mobile-menu-button {
+    display: inline-flex;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .mobile-menu-button:focus-visible,
+  .app-sidebar a:focus-visible,
+  .app-sidebar button:focus-visible { outline: 2px solid var(--gold-400); outline-offset: 2px; }
+  .mobile-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex: 1;
+  }
+  .mobile-brand-mark {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: var(--navy-950);
+    background: linear-gradient(135deg, var(--gold-500), var(--gold-400));
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+  .mobile-brand-copy { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+  .mobile-brand-copy strong { font-family: var(--font-display); font-size: 14px; }
+  .mobile-brand-copy small { overflow: hidden; color: var(--text-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .desktop-topbar-spacer,
+  .desktop-user-display { display: none !important; }
+  .app-main-content {
+    padding: 20px !important;
+    padding-right: calc(20px + var(--drawer-scrollbar-compensation)) !important;
+  }
+  .subscription-layout { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+@media (max-width: 767px) {
+  .app-main-content {
+    padding: 16px !important;
+    padding-right: calc(16px + var(--drawer-scrollbar-compensation)) !important;
+  }
+  .page-header {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px !important;
+    margin-bottom: 20px !important;
+  }
+  .page-header > div:last-child { width: 100%; max-width: 100%; flex-shrink: 1 !important; }
+  .page-header > div:last-child > div { max-width: 100%; flex-wrap: wrap; }
+  .daily-collection-day-summary {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center !important;
+    gap: 8px 12px !important;
+  }
+  .daily-collection-day-summary > span:first-child { grid-area: 1 / 1; min-width: 0 !important; }
+  .daily-collection-day-summary > div { grid-area: 2 / 1 / 3 / 3; min-width: 0; }
+  .daily-collection-day-summary > span:last-child { grid-area: 1 / 2; min-width: 0 !important; }
+  .payment-page-shell { padding: 24px 12px 40px !important; }
+  .payment-page-brand { margin-bottom: 20px !important; max-width: 100%; }
+  .payment-page-card { border-radius: 16px !important; }
+  .payment-page-card > :first-child { padding-left: 18px !important; padding-right: 18px !important; }
+  .payment-method-grid { grid-template-columns: minmax(0, 1fr) !important; padding: 0 18px 18px !important; }
+  .payment-method-grid button { min-height: 72px; }
+  .payment-line-item,
+  .payment-summary-row,
+  .payment-receipt-row { flex-direction: column; align-items: flex-start !important; gap: 4px; }
+  .payment-line-item > :last-child,
+  .payment-summary-row > :last-child,
+  .payment-receipt-row > :last-child { text-align: left; }
+  .payment-bank-row { align-items: flex-start !important; flex-wrap: wrap; gap: 6px 12px; }
+  .payment-bank-row > div { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .payment-form-section input:not([type="file"]) { font-size: 16px !important; }
+  .payment-balance-amount { font-size: clamp(20px, 7vw, 28px) !important; }
+  .payment-form-section { padding-left: 18px !important; padding-right: 18px !important; }
+  .payment-bank-details { padding: 14px !important; }
+  .auth-page { align-items: center !important; padding: max(24px, env(safe-area-inset-top)) 16px 24px !important; }
+  .auth-page .auth-card { max-width: 420px !important; }
+  .auth-page .auth-card-panel { padding: 20px !important; }
+  .auth-page h1 { font-size: clamp(24px, 7vw, 30px) !important; }
+  .auth-page input,
+  .auth-page select,
+  .auth-page textarea { font-size: 16px !important; }
+  .app-main-content input,
+  .app-main-content select,
+  .app-main-content textarea { font-size: 16px !important; }
+  .auth-page button[type="submit"] { width: 100%; min-height: 48px; }
+  .legal-page header > div { align-items: flex-start !important; flex-wrap: wrap; padding: 14px 16px !important; }
+  .legal-page header nav { width: 100%; flex-wrap: wrap; gap: 8px 14px !important; }
+  .legal-page header nav a { min-height: 44px; display: inline-flex; align-items: center; }
+  .legal-page main { padding: 20px 16px 40px !important; }
+  .legal-page .card { padding: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar { transition: none !important; }
+}
 
 /* ── Loading skeleton ── */
 .skeleton {

@@ -173,7 +173,7 @@ export default function PayPage() {
       <InvoiceCard invoice={invoice} />
 
       {!mode && invoice?.can_pay_online && (
-        <div style={{ padding: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div className="payment-method-grid" style={{ padding: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <MethodCard
             icon={<CreditCard size={26} style={{ color: '#22c55e' }} />}
             title="Pay Online"
@@ -215,14 +215,14 @@ export default function PayPage() {
 // ─────────────────────────────────────────────────────────────
 function Shell({ children, invoice }) {
   return (
-    <div style={{
+    <div className="payment-page-shell" style={{
       minHeight: '100vh',
       background: 'linear-gradient(160deg, #080e1a 0%, #0d1b2e 60%, #0a1520 100%)',
       display: 'flex', flexDirection: 'column', alignItems: 'center',
       padding: '32px 16px 80px',
     }}>
       {/* Logo + school name */}
-      <div style={{ textAlign: 'center', marginBottom: 28 }}>
+      <div className="payment-page-brand" style={{ textAlign: 'center', marginBottom: 28 }}>
         <div style={{
           width: 48, height: 48,
           background: 'linear-gradient(135deg, #d4a843, #f0c060)',
@@ -243,7 +243,7 @@ function Shell({ children, invoice }) {
       </div>
 
       {/* Card */}
-      <div style={{
+      <div className="payment-page-card" style={{
         width: '100%', maxWidth: 480,
         background: 'rgba(15,25,45,0.95)',
         border: '1px solid rgba(255,255,255,0.08)',
@@ -283,7 +283,7 @@ function InvoiceCard({ invoice }) {
             Fee Breakdown
           </div>
           {invoice.line_items.map(item => (
-            <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.04)', fontSize: 13 }}>
+            <div key={item.id} className="payment-line-item" style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.04)', fontSize: 13 }}>
               <span style={{ color: 'rgba(255,255,255,0.55)' }}>{item.name}</span>
               <span style={{ color: 'rgba(255,255,255,0.8)' }}>{formatNaira(item.amount)}</span>
             </div>
@@ -293,14 +293,14 @@ function InvoiceCard({ invoice }) {
 
       <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: 16, marginTop: 8 }}>
         {Number(invoice.amount_paid) > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+          <div className="payment-summary-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
             <span style={{ color: 'rgba(255,255,255,0.4)' }}>Previously paid</span>
             <span style={{ color: '#22c55e' }}>{formatNaira(invoice.amount_paid)}</span>
           </div>
         )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="payment-summary-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontWeight: 600, color: 'rgba(255,255,255,0.7)', fontSize: 14 }}>Balance Due</span>
-          <span style={{ fontSize: 28, fontWeight: 700, color: '#d4a843', letterSpacing: '-0.02em' }}>
+          <span className="payment-balance-amount" style={{ fontSize: 28, fontWeight: 700, color: '#d4a843', letterSpacing: '-0.02em' }}>
             {formatNaira(balance)}
           </span>
         </div>
@@ -361,7 +361,7 @@ function PaystackForm({ invoice, token, onBack }) {
   const { convenienceFee, totalCharged } = calcPaystackCharge(amt)
 
   return (
-    <div style={{ padding: '20px 24px 28px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+    <div className="payment-form-section" style={{ padding: '20px 24px 28px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
       <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6, color: '#f0f4f8' }}>Online Payment</h3>
       <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginBottom: 20, lineHeight: 1.6 }}>
         You will be redirected to Paystack to complete payment securely.
@@ -480,7 +480,7 @@ function TransferForm({ invoice, token, onBack }) {
   const bank = invoice?.bank_account
 
   return (
-    <div style={{ padding: '20px 24px 28px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+    <div className="payment-form-section" style={{ padding: '20px 24px 28px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
       <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6, color: '#f0f4f8' }}>Bank Transfer</h3>
       <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginBottom: 16, lineHeight: 1.6 }}>
         Transfer to the school's account below, then submit your reference.
@@ -488,7 +488,7 @@ function TransferForm({ invoice, token, onBack }) {
 
       {/* ── Bank details box ── */}
       {bank ? (
-        <div style={{
+        <div className="payment-bank-details" style={{
           background: 'rgba(96,165,250,0.07)',
           border: '1px solid rgba(96,165,250,0.25)',
           borderRadius: 12,
@@ -567,7 +567,7 @@ function BankRow({ label, value, copyable, last }) {
   }
 
   return (
-    <div style={{
+    <div className="payment-bank-row" style={{
       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
       paddingBottom: last ? 0 : 10,
       marginBottom: last ? 0 : 10,
@@ -659,19 +659,19 @@ function SuccessScreen({ invoice, receipt, token }) {
       {(receipt?.receipt_number || invoice?.student_name) && (
         <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '16px 20px', marginBottom: 24, textAlign: 'left' }}>
           {receipt?.receipt_number && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 14 }}>
+            <div className="payment-receipt-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 14 }}>
               <span style={{ color: 'rgba(255,255,255,0.4)' }}>Receipt No.</span>
               <strong style={{ color: '#d4a843', fontFamily: 'monospace' }}>{receipt.receipt_number}</strong>
             </div>
           )}
           {invoice?.student_name && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 14 }}>
+            <div className="payment-receipt-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 14 }}>
               <span style={{ color: 'rgba(255,255,255,0.4)' }}>Student</span>
               <span style={{ color: '#f0f4f8' }}>{invoice.student_name}</span>
             </div>
           )}
           {invoice?.term_name && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
+            <div className="payment-receipt-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
               <span style={{ color: 'rgba(255,255,255,0.4)' }}>Term</span>
               <span style={{ color: '#f0f4f8' }}>{invoice.term_name} · {invoice.session_name}</span>
             </div>

@@ -236,7 +236,7 @@ export function EmptyState({ icon, title, description }) {
 // ── PageHeader ────────────────────────────────────────────────
 export function PageHeader({ title, subtitle, action }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 16 }}>
+    <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 16 }}>
       <div>
         <h1 style={{ fontSize: 26, fontFamily: 'var(--font-display)', marginBottom: 4 }}>{title}</h1>
         {subtitle && <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>{subtitle}</p>}

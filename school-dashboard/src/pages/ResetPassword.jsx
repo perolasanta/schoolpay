@@ -53,7 +53,7 @@ export default function ResetPassword() {
   }
 
   return (
-    <div style={{
+    <div className="auth-page" style={{
       minHeight: '100vh',
       background: 'var(--navy-950)',
       display: 'flex',
@@ -79,7 +79,7 @@ export default function ResetPassword() {
         pointerEvents: 'none',
       }} />
 
-      <div className="animate-in" style={{ width: '100%', maxWidth: 420, position: 'relative', zIndex: 1 }}>
+      <div className="animate-in auth-card" style={{ width: '100%', maxWidth: 420, position: 'relative', zIndex: 1 }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
           <div style={{
             width: 56, height: 56,
@@ -99,7 +99,7 @@ export default function ResetPassword() {
           </p>
         </div>
 
-        <div style={{
+        <div className="auth-card-panel" style={{
           background: 'var(--navy-900)',
           border: '1px solid var(--border)',
           borderRadius: 'var(--radius-xl)',

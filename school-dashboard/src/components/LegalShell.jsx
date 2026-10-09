@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 export default function LegalShell({ title, subtitle, effectiveDate, children }) {
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
+    <div className="legal-page" style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
       <header style={{
         borderBottom: '1px solid var(--border)',
         background: 'var(--navy-900)',

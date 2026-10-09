@@ -155,7 +155,7 @@ export default function DailyCollection() {
                   borderBottom: idx < days.length - 1 ? '1px solid var(--border)' : 'none',
                 }}>
                   {/* Date row */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+                  <div className="daily-collection-day-summary" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                     <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 14, minWidth: 110 }}>
                       {fmtDate(day.date)}
                     </span>

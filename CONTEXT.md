@@ -1,163 +1,136 @@
-# SchoolPay Context
+# SchoolPay Codebase Context
 
-## Overview
-SchoolPay is a multi-tenant fee management and payment automation platform for Nigerian schools. The codebase includes a FastAPI backend, two React dashboards (school staff and platform admin), a public payment page for parents, and production infrastructure via Docker + NGINX with automation and monitoring add-ons.
+## Product and architecture
 
-## Architecture
-- Backend: FastAPI app in `backend/` with Supabase as the database layer.
-- Frontends: React (Vite) SPAs in `school-dashboard/` (school staff + parent pay page) and `super-admin/` (platform admin).
-- Infrastructure: `docker-compose.yml` for backend, two frontends, n8n automation, and Uptime Kuma; reverse-proxied by `nginx/schoolpay.conf`.
+SchoolPay is a multi-tenant fee management and payment platform for Nigerian schools. It has a FastAPI backend, a React school dashboard that also serves the public parent payment page, a separate platform administration SPA, Supabase/Postgres storage, and Docker/NGINX deployment configuration.
 
-## Core Product Capabilities
-- School management: schools, users, roles, and platform admin workflows.
-- Academic setup: terms, classes, fee structures, and invoice generation.
-- Payments: cash, bank transfer, and Paystack online payments with receipts.
-- Public pay page: tokenized parent payment page without login.
-- Collections reporting: daily collection summaries and report PDFs.
-- SMS notifications: debtor reminders and payment notifications.
-- Subscriptions: platform billing and grace period logic.
+- Backend entry point: `backend/app/main.py`; API routers are mounted under `/api/v1` by `backend/app/api/v1/router.py`.
+- Database access: `backend/app/core/database.py`. School-scoped routes use `SchoolDB`; backend-only and cross-school operations use `supabase_admin` and must preserve explicit school scoping where applicable.
+- Authentication and authorization: custom JWTs in `backend/app/core/security.py`; role checks use `require_roles`. Login rate limiting is currently in-memory in `router.py`.
+- Configuration: Pydantic settings in `backend/app/core/config.py`, loaded from the repository-root `.env` or process environment. `.env.template` documents the expected variables.
+- School frontend: `school-dashboard/` (Vite + React Router), including the unauthenticated `/pay/:token` parent flow.
+- Platform frontend: `super-admin/` (Vite + React Router), intended for platform-level staff.
+- Database SQL: ordered migration files and `baseline_current_state.sql` in `migrations/`. Apply migrations through the project's Supabase/database workflow; the baseline is a schema snapshot, not a sequential migration.
+- Automation: `n8n/workflows/` contains payment, bulk reminder, overdue reminder, and error-handler workflow exports. `n8n/SETUP_GUIDE.md` and `WORKFLOW_BUILD_MATRIX.md` describe that integration; some descriptions predate the backend's current direct notification path, so check the implementation before relying on them.
+- Deployment: `docker-compose.yml` is the production image stack (backend, school frontend, super-admin, Uptime Kuma); `docker-compose-local.yml`, `docker-compose-dev.yml`, and `docker-compose.vps.yml` provide other configurations. NGINX configuration is in `nginx/schoolpay.conf`; operational helpers are in `scripts/`.
 
-## Backend (FastAPI)
-- Entry point: `backend/app/main.py`.
-- API prefix: `/api/v1`.
-- Routers registered in `backend/app/api/v1/router.py`.
-- Environment-driven config: `backend/app/core/config.py` (12-factor settings).
+## Main product areas
 
-### Security and Auth
-- Custom JWTs with school_id and role in `backend/app/core/security.py`.
-- Role guards via `require_roles` and school-scoped queries.
-- Brute-force protection on login endpoints in `backend/app/api/v1/router.py`.
+- School setup, profile, logo, terms acceptance, users, roles, and platform onboarding/administration.
+- Academic sessions, terms, classes, class arms, student enrollment, bulk import, and promotion.
+- Fee structures and invoices, including public payment tokens.
+- Payments by cash, bank transfer (including proof and approval), and Paystack, with receipts and webhook processing.
+- Parent payment pages for Paystack and bank transfer, plus receipt viewing.
+- Daily collection and term/class financial reports, including PDF exports and debtor contact sheets.
+- SMS and WhatsApp notifications for receipts and fee reminders; a weekday overdue reminder scheduler.
+- Subscription billing, platform revenue/admin tools, demo-school setup/reset, and referral support.
 
-### Database Access
-- Supabase client usage in `backend/app/core/database.py`.
-- `SchoolDB` wrapper forces school_id filters for school-level data.
-- `supabase_admin` for platform-level/admin tasks and auth flows.
+## WhatsApp and notifications
 
-### Payments (Paystack + Bank Transfer)
-- Paystack initialization and webhook handling in `backend/app/api/v1/endpoints/payments.py`.
-- Webhook path: `/api/v1/payments/webhook/paystack` (HMAC verified).
-- Bank transfer approvals and receipt generation tied into payments endpoints.
-- Idempotency support for initialization and webhooks via `backend/app/utils/idempotency.py`.
+### Current architecture
 
-### Messaging and Notifications
-- Termii SMS integration via `backend/app/utils/sms.py` and services.
-- Notification and subscription schedulers started at app lifespan in `backend/app/main.py`.
+WhatsApp sending is implemented in `backend/app/services/notification_service.py`. The same notification flows generally send SMS through Termii and then attempt WhatsApp; notification log rows keep channel-specific statuses. WhatsApp is globally gated by `WHATSAPP_ENABLED` (default `false`). There is no school-dashboard setting for enabling it: enablement/provider credentials are backend environment configuration.
 
-## Frontends
+The provider is selected by `WHATSAPP_PROVIDER`:
 
-### School Dashboard + Parent Pay Page
-- App: `school-dashboard/` (Vite + React).
-- Routes are defined in `school-dashboard/src/App.jsx`.
-- Public payment page lives at `/pay/:token` and uses tokenized access.
-- Design system and setup guide in `school-dashboard/SETUP_GUIDE.md`.
+- `termii` (default): send plain-text WhatsApp through the existing Termii send API (`channel="whatsapp"`), using the school's Termii key when configured, otherwise the platform fallback key.
+- `meta_cloud`: send an approved WhatsApp template through Meta WhatsApp Cloud API. The message body is not arbitrary text: the selected notification key must exist in `backend/app/utils/whatsapp_templates.py`, and template name, language, parameter order, and URL button must match the template approved/configured in Meta.
+- An unknown provider logs a warning and falls back to Termii. Meta sends are skipped with `skipped:missing_key` if access token or phone-number ID is missing. Sending uses bounded retry/backoff in `backend/app/utils/whatsapp_cloud.py`.
 
-### Super Admin Dashboard
-- App: `super-admin/` (Vite + React).
-- Role-aware navigation and routing in `super-admin/src/App.jsx`.
-- Platform roles include `platform_admin` and `platform_support`.
+The supported Meta template keys are:
 
-## Infrastructure and Deployment
+| Notification key | Meta template | Ordered body values | Dynamic URL button value |
+|---|---|---|---|
+| `payment_receipt` | `payments_receipt` | guardian first name, amount, student, school, payment method, receipt number, balance text | `receipt_token` |
+| `fee_reminder` | `fee_reminder` | guardian first name, student, balance, term, school | `payment_token` |
+| `overdue_reminder` | `overdue_reminder` | guardian first name, student, school, days overdue, balance | `payment_token` |
 
-### Docker Compose
-- Services: `backend`, `frontend` (school dashboard), `super-admin`, `n8n`, `uptime-kuma`.
-- Local binding only (127.0.0.1); external traffic handled by NGINX.
-- Config file: `docker-compose.yml`.
+`build_components()` in `whatsapp_templates.py` creates the Graph API body parameters and optional URL button parameter. These definitions need to stay in sync with the approved Meta templates. The sender in `whatsapp_cloud.py` uses the configured Graph API version and phone-number ID; `WHATSAPP_CLOUD_BUSINESS_ACCOUNT_ID` is configured but is not used by the send call.
 
-### NGINX Reverse Proxy
-- Config: `nginx/schoolpay.conf`.
-- Subdomains:
-  - `app.schoolpay.com.ng` → school dashboard
-  - `pay.schoolpay.com.ng` → parent pay page (same frontend)
-  - `admin.schoolpay.com.ng` → super admin
-  - `api.schoolpay.com.ng` → FastAPI API
-  - `n8n.schoolpay.com.ng` → n8n automation
-  - `status.schoolpay.com.ng` → Uptime Kuma
+### Notification flows
 
-## Key Files and Folders
-- `backend/`: FastAPI app, schemas, services, utils, and tests.
-- `school-dashboard/`: school staff + public pay page SPA.
-- `super-admin/`: platform admin SPA.
-- `migrations/`: database migrations.
-- `nginx/`: NGINX reverse proxy config.
-- `scripts/`: VPS setup, cron, health checks, and monitoring helpers.
-- `docker-compose.yml`: production runtime stack.
-- `.env.template`: required environment variables.
+- **Payment receipt:** successful payment handling invokes `send_payment_success_notifications()` in `notification_service.py`. It loads student/school/payment context, normalizes/routes the guardian phone, sends Termii SMS plus configured WhatsApp provider, and logs statuses. Payment token enables a parent receipt link. A missing phone is logged as skipped/failed; demo SMS limits can suppress the send flow.
+- **Manual debtor blast:** `POST /api/v1/sms/blast` is initiated from `school-dashboard/src/pages/Debtors.jsx`. The route validates the term and queues `trigger_fee_reminder_blast()` as a FastAPI background task. It directly gathers debtors and dispatches SMS plus WhatsApp (bounded concurrency), then writes `notification_logs`. The endpoint's module comments still describe the older n8n dispatch design; the current route code shown here queues the in-process notification service.
+- **Automated overdue reminders:** `overdue_scheduler_loop()` in `notification_service.py` runs on weekdays at the configured local time (default 08:00 Africa/Lagos). It groups reminders by school, applies a weekly duplicate check and demo SMS limits, and sends urgency-specific SMS plus the `overdue_reminder` WhatsApp template.
+- **Subscription reminders:** the subscription scheduler in `subscription_service.py` sends staged platform subscription reminders using platform Termii credentials; this is not one of the three Meta WhatsApp templates.
+- **Other WhatsApp references:** referral sharing and PDF debtor contact sheets create user-opened WhatsApp links; they do not send provider API messages.
 
-## Environment Variables (Highlights)
-- Supabase: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
-- Paystack: `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET`.
-- Termii: `TERMII_API_KEY`, `TERMII_SENDER_ID`.
-- URLs: `FRONTEND_URL`, `PAYMENT_PAGE_URL`, `ALLOWED_ORIGINS`.
-- n8n: `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`, `N8N_ENCRYPTION_KEY`.
-- Scheduler: `OVERDUE_REMINDER_HOUR`, `OVERDUE_REMINDER_MINUTE`, `TIMEZONE`.
+### Delivery status webhook and logs
 
-## Developer Workflow (Local)
-- Backend runs on `http://localhost:8000`.
-- School dashboard dev server runs on `http://localhost:3000`.
-- Super admin dev server runs on `http://localhost:3002`.
-- Use `school-dashboard/SETUP_GUIDE.md` for front-end setup steps.
+- Meta webhook routes are in `backend/app/api/v1/endpoints/webhooks.py`, mounted as `GET/POST /api/v1/webhooks/whatsapp`.
+- GET validates Meta's `hub.mode`, verify token, and returns the challenge. POST requires `WHATSAPP_CLOUD_APP_SECRET`, validates `X-Hub-Signature-256` as an HMAC-SHA256 signature over the raw body, then updates `notification_logs.whatsapp_status` using the message `wamid` stored as `provider_ref`.
+- The webhook can update statuses such as `sent`, `delivered`, `read`, or `failed`. The Meta message ID is preferred as `provider_ref` when a Cloud send succeeds.
+- `notification_logs` stores business notification type, recipient, overall/SMS/WhatsApp statuses, provider reference and provider name, message preview/body, and reminder metadata. Schema changes for this area include `migrations/009_notifications_and_workflow_errors.sql`, `013_notification_log_fix.sql`, `014_notification_logs_constraints.sql`, and `037_whatsapp_cloud_provider.sql`.
 
+### WhatsApp configuration
 
-## Folder Structure
-tree -L 2 -I 'node_modules|venv|__pycache__|.git'~
-.
-├── 0
-├── backend
-│   ├── =3.1.2
-│   ├── app
-│   ├── Dockerfile
-│   ├── fix_maybe_single.py
-│   └── tests
-├── CONTEXT.md
-├── docker-compose.yml
-├── migrations
-│   ├── 005_school_bank_accounts.sql
-│   ├── 005_storage.sql
-│   ├── 006_platform_admin.sql
-│   ├── 006_role_constraints.sql
-│   ├── 007_platform_users_last_login.sql
-│   ├── 008_arm_support.sql
-│   ├── 009_notifications_and_workflow_errors.sql
-│   ├── 010_platform_settings.sql
-│   ├── 011_rls_missing_tables.sql
-│   ├── 012_fix_rls_policies.sql
-│   ├── baseline_current_state.sql
-│   └── db migration README.md
-├── n8n
-│   ├── docker-compose.n8n.yml
-│   ├── SETUP_GUIDE.md
-│   ├── WORKFLOW_BUILD_MATRIX.md
-│   └── workflows
-├── nginx
-│   └── schoolpay.conf
-├── requirements.txt
-├── school-dashboard
-│   ├── dist
-│   ├── Dockerfile
-│   ├── index.html
-│   ├── nginx-spa.conf
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── public
-│   ├── SETUP_GUIDE.md
-│   ├── src
-│   └── vite.config.js
-├── scripts
-│   ├── check-schedulers.sh
-│   ├── healthcheck.sh
-│   ├── setup-cron.sh
-│   ├── setup-uptime-kuma.sh
-│   └── vps-setup.sh
-├── snipps.py
-├── super-admin
-│   ├── Dockerfile
-│   ├── index.html
-│   ├── nginx-spa.conf
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── src
-│   └── vite.config.js
-├── test_bank_account.py
-└── todo
+Relevant backend settings (see `.env.template` and `backend/app/core/config.py`):
 
-15 directories, 44 files
+```dotenv
+WHATSAPP_ENABLED=false
+WHATSAPP_PROVIDER=termii            # termii | meta_cloud
+TERMII_API_KEY=
+TERMII_SENDER_ID=SchoolPay
+WHATSAPP_CLOUD_ACCESS_TOKEN=
+WHATSAPP_CLOUD_PHONE_NUMBER_ID=
+WHATSAPP_CLOUD_BUSINESS_ACCOUNT_ID=
+WHATSAPP_CLOUD_APP_SECRET=
+WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN=
+WHATSAPP_CLOUD_API_VERSION=v26.0
+```
+
+Configure the Meta webhook callback as `https://<API-host>/api/v1/webhooks/whatsapp`, subscribe to message status events, and set the verify token and app secret to the matching backend values. Keep provider secrets backend-only. Termii credentials may be per-school (`schools.termii_api_key` / `termii_sender_id`) with platform fallback; Meta Cloud credentials are currently global backend settings.
+
+## API and UI map
+
+All backend routes below are under `/api/v1` unless stated otherwise. Route definitions are the source of truth; this is a feature map, not a complete endpoint catalog.
+
+| Feature | Main UI / implementation | API or backend path |
+|---|---|---|
+| School authentication and password flows | `school-dashboard/src/pages/{Login,ForgotPassword,ResetPassword,ChangePassword}.jsx` | `/auth/*` |
+| Platform authentication | `super-admin/src/pages/Login.jsx` | `/platform/auth/*` |
+| Students, enrollment, import, promotion | `school-dashboard/src/pages/Students.jsx`, `Promote.jsx` | `/students/*` |
+| Sessions, terms, classes | `Setup.jsx`, `Invoices.jsx`, `FeeStructure.jsx` | `/academic/*` |
+| Fee structures and invoices | `FeeStructure.jsx`, `Invoices.jsx` | `/fees/*` |
+| Payments, transfer approvals, receipts | `Payments.jsx`, `Approvals.jsx` | `/payments/*`, `/uploads/*` |
+| Parent payment | `school-dashboard/src/pages/PayPage.jsx` | `/pay/{token}/*`; payment public routes in `payments.py` |
+| Debtors, SMS/WhatsApp blast, SMS balance | `Debtors.jsx`, `SmsBalanceWidget.jsx` | `/sms/blast`, `/sms/balance` |
+| School profile/settings and logo | `Settings.jsx`, `Setup.jsx` | `/schools/*`, `/bank-account/*` |
+| Daily collection and reports | `DailyCollection.jsx`, `Reports.jsx` | `/reports/daily`, `/reports/pdf/*` |
+| Subscription view | `Subscriptions.jsx` | `/subscriptions/*` |
+| Platform dashboard, schools, revenue, team, settings | `super-admin/src/pages/*` | `/platform/*` |
+| n8n internal integration | `backend/app/api/v1/endpoints/internal.py` | `/internal/*`, guarded by shared internal key |
+| Paystack callbacks/webhook | Backend payment endpoints | `/payments/webhook/paystack`, `/payments/callback` |
+| Meta WhatsApp status webhook | `backend/app/api/v1/endpoints/webhooks.py` | `/webhooks/whatsapp` |
+
+School dashboard routes are defined in `school-dashboard/src/App.jsx`; public routes include login recovery, `/pay/:token`, terms, and privacy. The super-admin routes are defined in `super-admin/src/App.jsx`.
+
+## Backend modules
+
+- `backend/app/api/v1/endpoints/`: API route handlers by domain (auth, students, academic, fees, payments, pay page, uploads, reports, SMS, school settings, platform administration, internal integrations, and webhooks).
+- `backend/app/services/`: domain operations including auth/student/invoice/subscription management, notification scheduling, demo-school lifecycle, referrals, activity logs, and school-mode behavior.
+- `backend/app/utils/`: provider integrations and shared helpers including Termii, Meta WhatsApp Cloud, WhatsApp templates, phone normalization, receipts/PDFs, file uploads, idempotency, and datetime handling.
+- `backend/app/schemas/`: Pydantic API request/response models.
+- `backend/tests/`: backend tests for payment notifications, security tokens, and idempotency (plus shared fixtures).
+
+## Data, security, and operational behavior
+
+- Supabase schema is `schoolpay`; service-role credentials bypass row-level security and must stay in the backend.
+- School routes should scope reads/writes to the authenticated `school_id`; platform operations intentionally use privileged access.
+- Paystack webhooks validate signatures; payment initialization and webhook processing use the idempotency helper.
+- Internal n8n endpoints use `INTERNAL_SECRET_KEY` and are distinct from the public Meta callback.
+- App lifespan starts overdue-reminder, subscription, and demo-reset schedulers. Scheduler coordination uses a database lock RPC; scheduler-related settings are in `config.py`.
+- `GET /health` checks database reachability. Production API docs are disabled by configuration.
+- The login guard is process-local in-memory, so it is not a shared distributed rate limiter across workers.
+
+## Local development and deployment references
+
+- Backend: run from `backend/` with `uvicorn app.main:app --reload` (default API port 8000); configuration is read from the repository-root `.env` as defined in `config.py`.
+- School dashboard: `cd school-dashboard && npm install && npm run dev` (Vite port 3000; proxies `/api` to `localhost:8000`).
+- Super-admin dashboard: `cd super-admin && npm install && npm run dev` (Vite port 3001; proxies `/api` to `localhost:8000`). Production Compose maps the school UI to host port 3000, super-admin to 3002, backend to 8000, and Uptime Kuma to 3001.
+- n8n has a separate setup/configuration under `n8n/`; don't assume it is part of the current production `docker-compose.yml` service list.
+- Main references: `school-dashboard/SETUP_GUIDE.md`, `n8n/SETUP_GUIDE.md`, `migrations/db migration README.md`, `.env.template`, `docker-compose*.yml`, and `nginx/schoolpay.conf`.
+
+## Context maintenance
+
+When changing a feature, update this file if architecture, configuration, routes, UI mapping, provider behavior, or deployment instructions change. Prefer current source over older session notes in comments and guides; flag mismatches when they affect how a developer should run or operate the code.
