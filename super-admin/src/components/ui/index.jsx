@@ -111,14 +111,28 @@ export function Modal({ title, children, onClose, width = 480 }) {
     document.addEventListener('keydown', h)
     return () => document.removeEventListener('keydown', h)
   }, [onClose])
+
+  useEffect(() => {
+    const body = document.body
+    const main = document.querySelector('.platform-main-content')
+    const previousOverflow = body.style.overflow
+    const previousMainOverflow = main?.style.overflowY || ''
+    body.style.overflow = 'hidden'
+    if (main) main.style.overflowY = 'hidden'
+    return () => {
+      body.style.overflow = previousOverflow
+      if (main) main.style.overflowY = previousMainOverflow
+    }
+  }, [])
+
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(8,14,26,0.85)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '72px 16px 24px' }}>
-      <div onClick={e => e.stopPropagation()} className="animate-in" style={{ background: 'var(--navy-900)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', width: '100%', maxWidth: width, boxShadow: 'var(--shadow-lg)', maxHeight: 'calc(100vh - 96px)', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 24px', borderBottom: '1px solid var(--border)' }}>
+    <div className="platform-modal-backdrop" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(8,14,26,0.85)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '72px 16px 24px' }}>
+      <div onClick={e => e.stopPropagation()} className="animate-in platform-modal" style={{ background: 'var(--navy-900)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', width: '100%', maxWidth: width, boxShadow: 'var(--shadow-lg)', maxHeight: 'calc(100vh - 96px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div className="platform-modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 24px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
           <h3 style={{ fontSize: 17 }}>{title}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={17} /></button>
+          <button className="platform-modal-close" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={17} /></button>
         </div>
-        <div style={{ padding: 24, overflowY: 'auto', flex: 1 }}>{children}</div>
+        <div className="platform-modal-body" style={{ padding: 24, overflowY: 'auto', flex: 1, minHeight: 0 }}>{children}</div>
       </div>
     </div>
   )
@@ -150,7 +164,7 @@ export function EmptyState({ icon, title, description }) {
 
 export function PageHeader({ title, subtitle, action }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 16 }}>
+    <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 16 }}>
       <div>
         <h1 style={{ fontSize: 26, marginBottom: 4 }}>{title}</h1>
         {subtitle && <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>{subtitle}</p>}

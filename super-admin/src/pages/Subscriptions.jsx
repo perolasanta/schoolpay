@@ -52,7 +52,7 @@ export default function Subscriptions() {
       <PageHeader title="Subscriptions" subtitle="Platform invoices — what schools owe you" />
 
       {/* Summary strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
+      <div className="platform-summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
         {[
           { label: 'Collected', value: fmt(totalCollected), color: 'var(--success)' },
           { label: 'Pending',   value: fmt(totalPending),   color: 'var(--warning)' },
@@ -66,7 +66,7 @@ export default function Subscriptions() {
       </div>
 
       {/* Filter */}
-      <div style={{ marginBottom: 16 }}>
+      <div className="platform-filter-toolbar" style={{ marginBottom: 16 }}>
         <select value={statusFilter} onChange={e => setStatus(e.target.value)}
           style={{ background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '9px 14px', color: 'var(--text-primary)', outline: 'none', cursor: 'pointer' }}>
           {['', 'pending', 'paid', 'overdue', 'waived', 'suspended'].map(s => (
@@ -83,7 +83,7 @@ export default function Subscriptions() {
           <EmptyState icon="💳" title="No subscriptions found" />
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="stacked-table">
               <thead>
                 <tr>
                   <th>School</th>
@@ -98,16 +98,16 @@ export default function Subscriptions() {
               <tbody>
                 {subs.map(s => (
                   <tr key={s.id}>
-                    <td>
+                    <td data-label="School">
                       <div style={{ fontWeight: 500 }}>{s.schools?.name || '—'}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{s.schools?.email}</div>
                     </td>
-                    <td style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{s.term_label}</td>
-                    <td style={{ fontWeight: 600 }}>{s.student_count}</td>
-                    <td style={{ fontFamily: 'var(--font-display)', color: 'var(--gold-400)', fontWeight: 600 }}>{fmt(s.amount_due)}</td>
-                    <td style={{ fontSize: 12, color: s.status === 'overdue' ? 'var(--danger)' : 'var(--text-muted)' }}>{fmtDate(s.due_date)}</td>
-                    <td><span className={`badge badge-${s.status}`}>{s.status}</span></td>
-                    <td>
+                    <td data-label="Term" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{s.term_label}</td>
+                    <td data-label="Students" style={{ fontWeight: 600 }}>{s.student_count}</td>
+                    <td data-label="Amount Due" style={{ fontFamily: 'var(--font-display)', color: 'var(--gold-400)', fontWeight: 600 }}>{fmt(s.amount_due)}</td>
+                    <td data-label="Due Date" style={{ fontSize: 12, color: s.status === 'overdue' ? 'var(--danger)' : 'var(--text-muted)' }}>{fmtDate(s.due_date)}</td>
+                    <td data-label="Status"><span className={`badge badge-${s.status}`}>{s.status}</span></td>
+                    <td data-label="Action">
                       {s.status !== 'paid' && s.status !== 'waived' && (
                         <Button size="sm" variant="success" onClick={() => setMarkModal(s)}>
                           <CheckCircle size={12} /> Mark Paid
@@ -145,7 +145,7 @@ export default function Subscriptions() {
             <Input label="Payment Reference (optional)" placeholder="e.g. GTB/2025/001234" value={markForm.payment_reference} onChange={e => setMarkForm(f => ({ ...f, payment_reference: e.target.value }))} />
             <Input label="Notes (optional)" placeholder="e.g. Paid via bank transfer" value={markForm.notes} onChange={e => setMarkForm(f => ({ ...f, notes: e.target.value }))} />
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <Button variant="secondary" onClick={() => setMarkModal(null)}>Cancel</Button>
               <Button loading={marking} onClick={handleMarkPaid}><CheckCircle size={14} /> Confirm Payment</Button>
             </div>

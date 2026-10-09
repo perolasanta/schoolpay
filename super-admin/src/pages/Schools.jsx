@@ -265,7 +265,7 @@ export default function Schools() {
         title="All Schools"
         subtitle={`${schools.length} schools on the platform`}
         action={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="platform-action-row" style={{ display: 'flex', gap: 8 }}>
             <Button variant="ghost" loading={demoSeedLoading} onClick={handleSeedDemo}>
               Seed Demo
             </Button>
@@ -277,7 +277,7 @@ export default function Schools() {
       />
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+      <div className="platform-filter-toolbar" style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 220, position: 'relative' }}>
           <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
           <input placeholder="Search by name or subdomain…" value={searchInput} onChange={e => setSearchInput(e.target.value)}
@@ -297,7 +297,7 @@ export default function Schools() {
           <EmptyState icon="🏫" title="No schools yet" description="Click 'Add School' to onboard your first school." />
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="stacked-table">
               <thead>
                 <tr>
                   <th>School</th>
@@ -317,7 +317,7 @@ export default function Schools() {
                   const countdown = sc.mode === 'demo' ? formatCountdown(sc.demo_expires_at, nowMs) : null
                   return (
                     <tr key={sc.id}>
-                      <td>
+                      <td data-label="School">
                         <div style={{ fontWeight: 500 }}>{sc.name}</div>
                         {sc.mode === 'demo' && (
                           <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -329,10 +329,10 @@ export default function Schools() {
                         )}
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{sc.email}</div>
                       </td>
-                      <td><code style={{ fontSize: 12, color: 'var(--gold-400)', background: 'rgba(212,168,67,0.08)', padding: '2px 6px', borderRadius: 4 }}>{sc.subdomain}</code></td>
-                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{sc.state || '—'}</td>
-                      <td style={{ fontWeight: 600 }}>{sc.active_students}</td>
-                      <td style={{ fontSize: 12 }}>
+                      <td data-label="Subdomain"><code style={{ fontSize: 12, color: 'var(--gold-400)', background: 'rgba(212,168,67,0.08)', padding: '2px 6px', borderRadius: 4 }}>{sc.subdomain}</code></td>
+                      <td data-label="State" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{sc.state || '—'}</td>
+                      <td data-label="Students" style={{ fontWeight: 600 }}>{sc.active_students}</td>
+                      <td data-label="Current Sub" style={{ fontSize: 12 }}>
                         {sub ? (
                           <div>
                             <div style={{ color: 'var(--text-secondary)' }}>{sub.term_label}</div>
@@ -340,9 +340,9 @@ export default function Schools() {
                           </div>
                         ) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
                       </td>
-                      <td><span className={`badge badge-${sc.subscription_status}`}>{sc.subscription_status}</span></td>
-                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fmtDate(sc.created_at)}</td>
-                      <td>
+                      <td data-label="Status"><span className={`badge badge-${sc.subscription_status}`}>{sc.subscription_status}</span></td>
+                      <td data-label="Joined" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fmtDate(sc.created_at)}</td>
+                      <td data-label="Actions">
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                           <Button size="sm" variant="ghost" onClick={() => openDetail(sc)} title="View detail">
                             <Eye size={13} />
@@ -380,7 +380,7 @@ export default function Schools() {
               <input style={iStyle} value={form.name} onChange={e => handleFormChange('name', e.target.value)} placeholder="e.g. Bright Future Academy" />
             </div>
 
-            <div style={rowStyle}>
+            <div className="platform-settings-grid" style={rowStyle}>
               <div>
                 <label style={lStyle}>Subdomain * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(schoolpay.com.ng/pay/...)</span></label>
                 <input style={iStyle} value={form.subdomain} onChange={e => handleSubdomainChange(e.target.value)} placeholder="e.g. brightfuture" />
@@ -391,7 +391,7 @@ export default function Schools() {
               </div>
             </div>
 
-            <div style={rowStyle}>
+            <div className="platform-settings-grid" style={rowStyle}>
               <div>
                 <label style={lStyle}>Phone</label>
                 <input style={iStyle} value={form.phone} onChange={e => handleFormChange('phone', e.target.value)} placeholder="08012345678" />
@@ -410,7 +410,7 @@ export default function Schools() {
               <input style={iStyle} value={form.address} onChange={e => handleFormChange('address', e.target.value)} placeholder="School street address" />
             </div>
 
-            <div style={rowStyle}>
+            <div className="platform-settings-grid" style={rowStyle}>
               <div>
                 <label style={lStyle}>Min. Billing Floor <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(students)</span></label>
                 <input style={iStyle} type="number" min={50} value={form.minimum_billing_floor} onChange={e => handleFormChange('minimum_billing_floor', parseInt(e.target.value) || 100)} />
@@ -428,7 +428,7 @@ export default function Schools() {
             {/* Admin Account */}
             <div style={{ ...sectionHead, marginTop: 4 }}>👤 First Admin Account</div>
 
-            <div style={rowStyle}>
+            <div className="platform-settings-grid" style={rowStyle}>
               <div>
                 <label style={lStyle}>Admin Full Name *</label>
                 <input style={iStyle} value={form.admin_name} onChange={e => handleFormChange('admin_name', e.target.value)} placeholder="e.g. Mrs. Adaeze Obi" />
@@ -461,7 +461,7 @@ export default function Schools() {
             {/* Subscription */}
             <div style={{ ...sectionHead, marginTop: 4 }}>💳 Subscription</div>
 
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div className="platform-action-row" style={{ display: 'flex', gap: 10 }}>
               {[
                 { value: true, label: '30-Day Free Trial', desc: 'School gets 30 days free before billing starts' },
                 { value: false, label: 'Active Immediately', desc: 'Subscription starts now — use for paid onboarding' },
@@ -486,7 +486,7 @@ export default function Schools() {
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6 }}>
               Provide bank details now to auto-create Paystack subaccount during onboarding.
             </div>
-            <div style={rowStyle}>
+            <div className="platform-settings-grid" style={rowStyle}>
               <div>
                 <label style={lStyle}>Bank</label>
                 <select
@@ -544,7 +544,7 @@ export default function Schools() {
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6 }}>
               Optional. If left blank, the platform key will be used.
             </div>
-            <div style={rowStyle}>
+            <div className="platform-settings-grid" style={rowStyle}>
               <div>
                 <label style={lStyle}>Termii API Key</label>
                 <input style={iStyle} value={form.termii_api_key} onChange={e => handleFormChange('termii_api_key', e.target.value)} placeholder="TERMII API key" />
@@ -565,7 +565,7 @@ export default function Schools() {
             )}
 
             {/* Actions */}
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
+            <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
               <Button variant="ghost" onClick={() => { setShowOnboard(false); setForm(EMPTY_FORM) }}>Cancel</Button>
               <Button variant="primary" loading={submitting} onClick={handleSubmit}>
                 <Plus size={14} /> Onboard School
@@ -589,7 +589,7 @@ export default function Schools() {
             </div>
           ) : detailData ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <div className="platform-settings-triple" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
                 {[
                   { label: 'Staff', value: detailData.staff_count },
                   { label: 'Total Payments', value: fmt(detailData.total_payments_processed) },
@@ -602,7 +602,7 @@ export default function Schools() {
                 ))}
               </div>
 
-              <div style={{ fontSize: 13, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div className="platform-settings-grid" style={{ fontSize: 13, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {[
                   ['Email', detailData.school.email],
                   ['Phone', detailData.school.phone],
@@ -667,7 +667,7 @@ export default function Schools() {
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
+              <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
                 {detailData.school.mode === 'demo' && (
                   <Button variant="ghost" loading={demoResetLoading === detail.id} onClick={() => handleResetDemo(detail.id)}>
                     Reset Demo Data

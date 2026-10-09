@@ -31,7 +31,7 @@ export default function Dashboard() {
       ) : (
         <>
           {/* ── KPI row ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 24 }}>
+          <div className="platform-stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 24 }}>
             <StatCard label="Total Schools"    value={s.total || 0}          sub={`${s.active || 0} active · ${s.trial || 0} trial`}   icon={Building2}      color="var(--gold-500)" />
             <StatCard label="Active Students"  value={(u.total_active || 0).toLocaleString()} sub="enrolled this session" icon={Users} color="var(--info)" />
             <StatCard label="Revenue Collected" value={fmtShort(r.total_collected)} sub={`of ${fmtShort(r.total_billed)} billed`} icon={DollarSign} color="var(--success)" />
@@ -41,7 +41,7 @@ export default function Dashboard() {
           </div>
 
           {/* ── School status breakdown ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+          <div className="platform-two-column" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
             {/* Status donut-style breakdown */}
             <div className="card">
               <h3 style={{ fontSize: 15, marginBottom: 18 }}>Schools by Status</h3>

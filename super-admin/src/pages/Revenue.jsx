@@ -59,7 +59,7 @@ export default function Revenue() {
       />
 
       {/* Summary cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 24 }}>
+      <div className="platform-summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 24 }}>
         {[
           { label: `Billed (${months}mo)`,    value: fmt(totalBilled),    color: 'var(--text-primary)' },
           { label: `Collected (${months}mo)`, value: fmt(totalCollected), color: 'var(--success)' },
@@ -73,7 +73,7 @@ export default function Revenue() {
       </div>
 
       {/* Chart */}
-      <div className="card">
+      <div className="card revenue-chart-card">
         <h3 style={{ fontSize: 15, marginBottom: 24 }}>Monthly Revenue</h3>
         {loading ? (
           <div className="card">
@@ -84,6 +84,7 @@ export default function Revenue() {
             No revenue data yet. Subscriptions will appear here once created.
           </div>
         ) : (
+          <div className="revenue-chart">
           <ResponsiveContainer width="100%" height={340}>
             <BarChart data={data} margin={{ top: 4, right: 4, left: 8, bottom: 4 }} barCategoryGap="30%">
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
@@ -95,6 +96,7 @@ export default function Revenue() {
               <Bar dataKey="collected" name="Collected" fill="var(--gold-500)"        radius={[3,3,0,0]} />
             </BarChart>
           </ResponsiveContainer>
+          </div>
         )}
       </div>
 

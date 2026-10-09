@@ -89,7 +89,7 @@ export default function Settings() {
 
       <div className="card" style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 15, marginBottom: 10 }}>Current Settings</h3>
-        <div style={{ fontSize: 12, color: 'var(--text-muted)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <div className="platform-settings-grid" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <div>Onboarding (Small): {fmt(settings?.onboarding_fee_small || 0)}</div>
           <div>Onboarding (Medium): {fmt(settings?.onboarding_fee_medium || 0)}</div>
           <div>Onboarding (Large): {fmt(settings?.onboarding_fee_large || 0)}</div>
@@ -102,7 +102,7 @@ export default function Settings() {
 
       <div className="card" style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 15, marginBottom: 14 }}>Onboarding Fees</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+        <div className="platform-settings-triple" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
           <label>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Small (1–200)</div>
             <input
@@ -148,7 +148,7 @@ export default function Settings() {
 
       <div className="card" style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 15, marginBottom: 14 }}>Bank Details (Subscription Payments)</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div className="platform-settings-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <label>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Bank Name</div>
             <input
@@ -188,7 +188,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 24 }}>
+      <div className="platform-action-row" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 24 }}>
         <Button variant="primary" loading={saving} onClick={save}>Save Settings</Button>
       </div>
 

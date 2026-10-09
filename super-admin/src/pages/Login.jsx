@@ -25,7 +25,7 @@ export default function Login() {
   }
 
   return (
-    <div style={{
+    <div className="login-page" style={{
       minHeight: '100vh', background: 'var(--navy-950)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
       position: 'relative', overflow: 'hidden',

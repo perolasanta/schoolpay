@@ -1,13 +1,12 @@
-// super-admin/src/components/layout/AppLayout.jsx
 // Platform nav filtered by platform role.
 // platform_admin sees: Dashboard, Schools, Subscriptions, Revenue, Team
 // platform_support sees: Dashboard, Schools only
 
-import { useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Building2, CreditCard,
-  TrendingUp, Users, LogOut, ShieldCheck, Settings,
+  TrendingUp, Users, LogOut, ShieldCheck, Settings, Menu,
 } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { allowedNav, roleInfo } from '../../lib/permissions'
@@ -24,112 +23,142 @@ const ALL_NAV = [
 export default function AppLayout({ children }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const handleLogout = () => { logout(); navigate('/login') }
+  const location = useLocation()
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const hamburgerRef = useRef(null)
+  const drawerRef = useRef(null)
+  const mainRef = useRef(null)
 
+  const closeMenu = useCallback((returnFocus = true) => {
+    setMenuOpen(false)
+    if (returnFocus) requestAnimationFrame(() => hamburgerRef.current?.focus())
+  }, [])
+
+  const handleLogout = () => { closeMenu(false); logout(); navigate('/login') }
   const allowed = allowedNav(user?.role)
   const visibleNav = ALL_NAV.filter(item => allowed.includes(item.id))
   const info = roleInfo(user?.role)
 
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)')
+    const update = e => {
+      setIsMobile(e.matches)
+      if (!e.matches) setMenuOpen(false)
+    }
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    if (!menuOpen || !isMobile) return
+    const body = document.body
+    const main = mainRef.current
+    const oldBodyOverflow = body.style.overflow
+    const oldMainOverflow = main?.style.overflowY || ''
+    const oldMainPadding = main?.style.paddingRight || ''
+    const computedMainPadding = main ? window.getComputedStyle(main).paddingRight : '0px'
+    const scrollbarWidth = main ? main.offsetWidth - main.clientWidth : 0
+    body.style.overflow = 'hidden'
+    if (main) {
+      main.style.overflowY = 'hidden'
+      if (scrollbarWidth) main.style.paddingRight = `calc(${computedMainPadding} + ${scrollbarWidth}px)`
+    }
+    const focusable = drawerRef.current?.querySelectorAll('a[href], button:not([disabled])')
+    focusable?.[0]?.focus()
+    return () => {
+      body.style.overflow = oldBodyOverflow
+      if (main) {
+        main.style.overflowY = oldMainOverflow
+        main.style.paddingRight = oldMainPadding
+      }
+    }
+  }, [menuOpen, isMobile])
+
+  useEffect(() => {
+    if (!menuOpen || !isMobile) return
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeMenu()
+      }
+      if (event.key === 'Tab') {
+        const items = [...(drawerRef.current?.querySelectorAll('a[href], button:not([disabled])') || [])]
+        if (!items.length) return
+        const first = items[0]
+        const last = items[items.length - 1]
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [menuOpen, isMobile, closeMenu])
+
+  useEffect(() => {
+    if (menuOpen) closeMenu()
+  // Close the drawer after navigation.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname])
+
+  const navigation = (
+    <nav className="platform-nav">
+      {visibleNav.map(({ to, icon: Icon, label }) => (
+        <NavLink key={to} to={to} onClick={() => closeMenu()} className={({ isActive }) => `platform-nav-link${isActive ? ' active' : ''}`}>
+          <Icon size={16} />
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+
+  const userSection = (
+    <div className="platform-user-section">
+      <div className="platform-user-copy">
+        <div style={{ fontSize: 13, fontWeight: 500 }}>{user?.full_name}</div>
+        <div className="platform-user-email">{user?.email}</div>
+      </div>
+      <button onClick={handleLogout} className="platform-logout"><LogOut size={15} /> Sign Out</button>
+    </div>
+  )
+
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
-      <aside style={{
-        width: 240,
-        background: 'var(--navy-900)',
-        borderRight: '1px solid var(--border)',
-        display: 'flex', flexDirection: 'column', flexShrink: 0,
-      }}>
-        {/* Logo */}
-        <div style={{ padding: '24px 20px 20px', borderBottom: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 34, height: 34,
-              background: 'linear-gradient(135deg, var(--gold-500), var(--gold-400))',
-              borderRadius: 8,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16,
-              color: 'var(--navy-950)',
-            }}>S</div>
-            <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>SchoolPay</div>
-              <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: -2 }}>Platform Admin</div>
-            </div>
-          </div>
+    <div className="platform-shell">
+      {isMobile && menuOpen && <button type="button" aria-label="Close menu" className="platform-drawer-backdrop" onClick={() => closeMenu()} />}
+      <aside
+        ref={drawerRef}
+        id="platform-navigation-drawer"
+        className={`platform-sidebar${menuOpen ? ' is-open' : ''}`}
+        role={isMobile && menuOpen ? 'dialog' : undefined}
+        aria-modal={isMobile && menuOpen ? 'true' : undefined}
+        aria-label={isMobile ? 'Platform navigation' : undefined}
+        aria-hidden={isMobile && !menuOpen ? 'true' : undefined}
+        inert={isMobile && !menuOpen}
+      >
+        <div className="platform-brand">
+          <div className="platform-brand-mark">S</div>
+          <div><div className="platform-brand-name">SchoolPay</div><div className="platform-brand-caption">Platform Admin</div></div>
         </div>
-
-        {/* Role badge */}
-        <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--border)' }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5,
-            background: `${info.color}15`,
-            border: `1px solid ${info.color}30`,
-            color: info.color,
-            borderRadius: 20, padding: '3px 10px',
-            fontSize: 11, fontWeight: 500,
-          }}>
-            <ShieldCheck size={10} />
-            {info.label}
-          </div>
-        </div>
-
-        {/* Nav */}
-        <nav style={{ flex: 1, padding: '12px 10px', overflowY: 'auto' }}>
-          {visibleNav.map(({ to, icon: Icon, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              style={({ isActive }) => ({
-                display: 'flex', alignItems: 'center', gap: 10,
-                padding: '10px 12px', borderRadius: 'var(--radius-sm)', marginBottom: 2,
-                color: isActive ? 'var(--gold-400)' : 'var(--text-secondary)',
-                background: isActive ? 'rgba(212,168,67,0.08)' : 'transparent',
-                fontWeight: isActive ? 500 : 400, fontSize: 14,
-                transition: 'all 0.15s', textDecoration: 'none',
-                borderLeft: isActive ? '2px solid var(--gold-500)' : '2px solid transparent',
-              })}
-            >
-              <Icon size={16} />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* User + logout */}
-        <div style={{ padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 500 }}>{user?.full_name}</div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{user?.email}</div>
-          </div>
-          <button
-            onClick={handleLogout}
-            style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 13, padding: 0, transition: 'color 0.15s' }}
-            onMouseEnter={e => e.currentTarget.style.color = 'var(--danger)'}
-            onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}
-          >
-            <LogOut size={15} /> Sign Out
-          </button>
-        </div>
+        <div className="platform-role"><span style={{ color: info.color, background: `${info.color}15`, borderColor: `${info.color}30` }}><ShieldCheck size={10} /> {info.label}</span></div>
+        {navigation}
+        {userSection}
       </aside>
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <header style={{
-          height: 60, background: 'var(--navy-900)', borderBottom: '1px solid var(--border)',
-          display: 'flex', alignItems: 'center', padding: '0 24px', flexShrink: 0,
-        }}>
-          <div style={{ flex: 1 }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
-            <div style={{
-              width: 30, height: 30, background: 'linear-gradient(135deg, var(--navy-600), var(--navy-700))',
-              borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 12, fontWeight: 600, color: 'var(--gold-400)', border: '1px solid var(--border-accent)',
-            }}>
-              {user?.full_name?.[0]?.toUpperCase()}
-            </div>
-            {user?.full_name}
+      <div className="platform-main-column">
+        <header className="platform-topbar">
+          {isMobile && (
+            <button ref={hamburgerRef} type="button" className="platform-menu-button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="platform-navigation-drawer" onClick={() => setMenuOpen(true)}>
+              <Menu size={21} />
+            </button>
+          )}
+          {isMobile && <div className="platform-mobile-brand"><span className="platform-brand-mark">S</span><span>SchoolPay <small>Platform Admin</small></span></div>}
+          {!isMobile && <div className="platform-header-spacer" />}
+          <div className="platform-header-user">
+            <div className="platform-avatar">{user?.full_name?.[0]?.toUpperCase()}</div>
+            <span>{user?.full_name}</span>
           </div>
         </header>
-        <main style={{ flex: 1, overflowY: 'auto', padding: '28px 32px' }}>
-          {children}
-        </main>
+        <main ref={mainRef} className="platform-main-content">{children}</main>
       </div>
     </div>
   )

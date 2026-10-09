@@ -70,7 +70,7 @@ export default function Team() {
         title="Platform Team"
         subtitle="Manage who has access to the SchoolPay admin panel"
         action={
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div className="platform-action-row" style={{ display: 'flex', gap: 10 }}>
             <Button variant="secondary" onClick={() => setShowMatrix(true)}>
               Role Guide
             </Button>
@@ -82,7 +82,7 @@ export default function Team() {
       />
 
       {/* Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 24 }}>
+      <div className="platform-stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Total Members', value: members.length, color: 'var(--gold-500)' },
           { label: 'Active', value: members.filter(m => m.is_active).length, color: 'var(--success)' },
@@ -103,7 +103,7 @@ export default function Team() {
           <EmptyState icon="🛡️" title="No team members yet" description="Add your first platform team member." />
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="stacked-table">
               <thead>
                 <tr>
                   <th>Team Member</th>
@@ -118,7 +118,7 @@ export default function Team() {
                   const info = roleInfo(m.role)
                   return (
                     <tr key={m.id}>
-                      <td>
+                      <td data-label="Team Member">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <div style={{
                             width: 34, height: 34, borderRadius: '50%',
@@ -135,7 +135,7 @@ export default function Team() {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Role">
                         <select
                           value={m.role}
                           onChange={e => handleRoleChange(m.id, e.target.value)}
@@ -155,17 +155,17 @@ export default function Team() {
                           ))}
                         </select>
                       </td>
-                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      <td data-label="Last Login" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {m.last_login
                           ? new Date(m.last_login).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: '2-digit' })
                           : 'Never'}
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <span className={`badge ${m.is_active ? 'badge-paid' : 'badge-unpaid'}`}>
                           {m.is_active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           <Button
                             variant={m.is_active ? 'danger' : 'success'}
@@ -261,7 +261,7 @@ function InviteTeamModal({ onClose }) {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
           <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={loading}><UserPlus size={14} /> Add Member</Button>
         </div>
@@ -287,7 +287,7 @@ function PlatformRoleMatrixModal({ onClose }) {
 
   return (
     <Modal title="Platform Role Capabilities" onClose={onClose} width={580}>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="table-wrap">
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr>
