@@ -53,6 +53,11 @@ export default function AppLayout({ children }) {
   
 
 useEffect(() => {
+  if (!allowedNav(user?.role).includes('approvals')) {
+    setPendingCount(0)
+    return undefined
+  }
+
   const fetchPending = () => {
     api.get('/payments/transfer/pending')
       .then(res => setPendingCount((res.data.data || []).length))
@@ -62,7 +67,7 @@ useEffect(() => {
   // Poll every 60 seconds so badge stays fresh
   const interval = setInterval(fetchPending, 60000)
   return () => clearInterval(interval)
-}, [])
+}, [user?.role])
 
 
   const handleLogout = () => { logout(); navigate('/login') }
@@ -309,12 +314,19 @@ useEffect(() => {
             ref={menuButtonRef}
             type="button"
             className="mobile-menu-button"
-            aria-label="Open menu"
+            aria-label={pendingCount > 0
+              ? `Open menu, ${pendingCount} pending transfer approval${pendingCount === 1 ? '' : 's'}`
+              : 'Open menu'}
             aria-expanded={open}
             aria-controls="schoolpay-main-navigation"
             onClick={() => setOpen(true)}
           >
             <Menu size={22} aria-hidden="true" />
+            {pendingCount > 0 && (
+              <span className="mobile-menu-notification" aria-hidden="true">
+                {pendingCount > 99 ? '99+' : pendingCount}
+              </span>
+            )}
           </button>
           <div className="mobile-brand" aria-hidden="true">
             <span className="mobile-brand-mark">S</span>

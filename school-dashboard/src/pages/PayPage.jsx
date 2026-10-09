@@ -441,7 +441,6 @@ function TransferForm({ invoice, token, onBack }) {
   const submit = async (e) => {
     e.preventDefault()
     if (!form.reference.trim()) return toast.error('Bank reference is required')
-    if (!file) return toast.error('Please upload your proof of payment')
     setLoading(true)
     try {
       const res = await pubApi.post(`/pay/${token}/transfer`, {
@@ -450,12 +449,22 @@ function TransferForm({ invoice, token, onBack }) {
         narration: form.narration,
       })
       const pid = res.data.payment_id
-      if (pid) {
+      let proofUploadFailed = false
+      if (pid && file) {
         const fd = new FormData()
         fd.append('file', file)
-        await pubApi.post(`/uploads/payment-proof/${pid}?payment_token=${token}`, fd, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
+        try {
+          await pubApi.post(`/uploads/payment-proof/${pid}?payment_token=${token}`, fd, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          })
+        } catch {
+          // The transfer is already recorded; an optional proof upload must not
+          // make the parent think the transfer itself failed.
+          proofUploadFailed = true
+        }
+      }
+      if (proofUploadFailed) {
+        toast('Transfer submitted. The optional proof could not be attached; the school can review your reference.')
       }
       setSubmitted(true)
     } catch (err) {
@@ -531,7 +540,10 @@ function TransferForm({ invoice, token, onBack }) {
           <input placeholder="e.g. First term fees" {...f('narration')} style={iStyle} />
         </div>
         <div>
-          <label style={lStyle}>Upload Proof (screenshot / receipt)</label>
+          <label style={lStyle}>Upload Proof (optional)</label>
+          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginBottom: 8, lineHeight: 1.5 }}>
+            You can submit the transfer without a file. The school will review your bank reference.
+          </p>
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'rgba(255,255,255,0.03)', border: `2px dashed ${file ? 'rgba(34,197,94,0.5)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 8, padding: '14px', cursor: 'pointer', transition: 'border-color 0.15s' }}>
             <Upload size={18} style={{ color: file ? '#22c55e' : 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
             <span style={{ fontSize: 13, color: file ? '#22c55e' : 'rgba(255,255,255,0.4)' }}>

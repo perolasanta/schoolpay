@@ -241,6 +241,7 @@ tbody tr:last-child td { border-bottom: none; }
     gap: 12px !important;
   }
   .mobile-menu-button {
+    position: relative;
     display: inline-flex;
     flex: 0 0 44px;
     width: 44px;
@@ -252,6 +253,26 @@ tbody tr:last-child td { border-bottom: none; }
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     cursor: pointer;
+  }
+  .mobile-menu-notification {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--navy-900);
+    border-radius: 999px;
+    background: var(--danger);
+    color: white;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25);
   }
   .mobile-menu-button:focus-visible,
   .app-sidebar a:focus-visible,

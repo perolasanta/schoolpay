@@ -295,11 +295,21 @@ function TransferForm({ invoice, onDone, onBack }) {
     try {
       const res = await api.post('/payments/transfer', { invoice_id: invoice.id, amount: Number(form.amount), reference: form.reference, narration: form.narration, branch: form.branch })
       const payment = res.data.data
+      let proofUploadFailed = false
       if (file && payment.id) {
         const fd = new FormData(); fd.append('file', file)
-        await api.post(`/uploads/payment-proof-staff/${payment.id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+        try {
+          await api.post(`/uploads/payment-proof-staff/${payment.id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+        } catch {
+          // The transfer is already recorded; optional proof upload is secondary.
+          proofUploadFailed = true
+        }
       }
-      toast.success('Transfer recorded — awaiting bursar approval')
+      if (proofUploadFailed) {
+        toast('Transfer recorded. The optional proof could not be attached; it is awaiting bursar approval.')
+      } else {
+        toast.success('Transfer recorded — awaiting bursar approval')
+      }
       onDone(payment)
     } catch (err) { toast.error(err.response?.data?.detail || 'Failed to record transfer') }
     finally { setLoading(false) }
@@ -329,7 +339,10 @@ function TransferForm({ invoice, onDone, onBack }) {
           <div><label style={lStyle}>Narration (optional)</label><input {...f('narration')} placeholder="Notes" style={iStyle} /></div>
         </div>
         <div>
-          <label style={lStyle}>Proof of Transfer (JPG, PNG, PDF)</label>
+          <label style={lStyle}>Proof of Transfer (optional · JPG, PNG, PDF)</label>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>
+            You can record the transfer without a file; the bursar can review the bank reference.
+          </div>
           <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFile(e.target.files[0])} style={{ color: 'var(--text-secondary)', fontSize: 13 }} />
           {file && <div style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>✓ {file.name}</div>}
         </div>
