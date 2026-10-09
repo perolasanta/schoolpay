@@ -360,7 +360,7 @@ export default function Setup() {
               <label style={lStyle}>Session Name * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(e.g. 2024/2025)</span></label>
               <input style={iStyle} value={sessionForm.name} onChange={e => setSessionForm(f => ({ ...f, name: e.target.value }))} placeholder="2024/2025" />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={lStyle}>Start Date</label>
                 <input style={iStyle} type="date" value={sessionForm.start_date} onChange={e => setSessionForm(f => ({ ...f, start_date: e.target.value }))} />
@@ -395,7 +395,7 @@ export default function Setup() {
                 {sessions.map(s => <option key={s.id} value={s.id}>{s.name}{s.is_active ? ' (active)' : ''}</option>)}
               </select>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={lStyle}>Start Date</label>
                 <input style={iStyle} type="date" value={termForm.start_date} onChange={e => setTermForm(f => ({ ...f, start_date: e.target.value }))} />
@@ -423,7 +423,7 @@ export default function Setup() {
               <label style={lStyle}>Class Name * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(e.g. JSS 1, Primary 3)</span></label>
               <input style={iStyle} value={classForm.name} onChange={e => setClassForm(f => ({ ...f, name: e.target.value }))} placeholder="JSS 1" />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={lStyle}>Arm <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional, e.g. A, B, Gold)</span></label>
                 <input style={iStyle} value={classForm.arm} onChange={e => setClassForm(f => ({ ...f, arm: e.target.value }))} placeholder="A" />

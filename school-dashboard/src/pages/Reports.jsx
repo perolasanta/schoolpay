@@ -163,7 +163,7 @@ function SummaryTab({ data, termId, termName, loading }) {
         />
       </div>
 
-      <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:14,marginBottom:20}}>
+      <div className="summary-grid" style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:14,marginBottom:20}}>
         {[
           {label:'Total Expected', value:formatNaira(data.total_invoiced),   color:'var(--info)'},
           {label:'Collected',      value:formatNaira(data.total_collected),  color:'var(--success)'},
@@ -280,7 +280,7 @@ function DefaultersTab({ termId, termName, classId }) {
         : (
           <div className="card" style={{padding:0,overflow:'hidden'}}>
             <div className="table-wrap">
-              <table>
+              <table className="report-table">
                 <thead><tr>
                   <th style={{width:36}}>#</th><th>Student</th><th>Class</th>
                   <th>Total Fee</th><th>Paid</th><th>Balance</th><th>Phone</th><th>Status</th>
@@ -367,7 +367,7 @@ function ClassRevenueTab({ data, termId, termName, loading }) {
 
       <div className="card" style={{padding:0,overflow:'hidden'}}>
         <div className="table-wrap">
-          <table>
+          <table className="report-table">
             <thead><tr>
               <th>Class</th>
               <th style={{textAlign:'center'}}>Students</th>
@@ -473,7 +473,7 @@ export default function Reports() {
         )}
       </div>
 
-      <div style={{display:'flex',gap:4,marginBottom:24,background:'var(--navy-900)',padding:4,borderRadius:'var(--radius-md)',width:'fit-content',border:'1px solid var(--border)'}}>
+      <div className="report-tab-list" style={{display:'flex',gap:4,marginBottom:24,background:'var(--navy-900)',padding:4,borderRadius:'var(--radius-md)',width:'fit-content',border:'1px solid var(--border)'}}>
         {TABS.map(t=>(
           <button key={t.id} onClick={()=>setActiveTab(t.id)} style={{
             padding:'9px 20px',borderRadius:'var(--radius-sm)',border:'none',cursor:'pointer',

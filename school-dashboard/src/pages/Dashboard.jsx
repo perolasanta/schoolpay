@@ -283,7 +283,7 @@ export default function Dashboard() {
       )}
 
       {/* ── Stat Cards ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>
+      <div className="dashboard-stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>
         <StatCard
           label="Total Collected"
           value={loading ? '—' : formatNaira(stats?.total_collected)}
@@ -349,7 +349,7 @@ export default function Dashboard() {
       )}
 
       {/* ── Quick Actions ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 28 }}>
+      <div className="dashboard-stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 28 }}>
         {[
           { label: 'View Debtors', sub: 'See who owes fees', to: '/debtors', color: 'var(--danger)' },
           { label: 'Pending Approvals', sub: 'Review bank transfers', to: '/approvals', color: 'var(--info)' },

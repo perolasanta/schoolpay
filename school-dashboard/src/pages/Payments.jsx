@@ -107,7 +107,7 @@ a.download = `receipt-${success.receipt_number || paymentId}.pdf`
             {results.length} result{results.length !== 1 ? 's' : ''} — click a row to select
           </div>
           <div className="table-wrap">
-            <table>
+            <table className="stacked-table">
               <thead><tr><th>Student</th><th>Adm. No.</th><th>Class</th><th>Total Fee</th><th>Balance Due</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {results.map(inv => {
@@ -116,13 +116,13 @@ a.download = `receipt-${success.receipt_number || paymentId}.pdf`
                     <tr key={inv.id} style={{ cursor: 'pointer' }} onClick={() => handleSelect(inv)}
                       onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}
                       onMouseLeave={e => e.currentTarget.style.background = ''}>
-                      <td style={{ fontWeight: 500 }}>{inv.student_name}</td>
-                      <td style={{ fontFamily: 'monospace', fontSize: 12, color: 'var(--text-muted)' }}>{inv.admission_number}</td>
-                      <td style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{inv.class_name}{inv.arm ? ` ${inv.arm}` : ''}</td>
-                      <td>{formatNaira(inv.total_amount)}</td>
-                      <td style={{ color: 'var(--danger)', fontWeight: 700 }}>{formatNaira(bal)}</td>
-                      <td><span className={`badge badge-${inv.status}`}>{inv.status}</span></td>
-                      <td><Button size="sm" variant="secondary">Select →</Button></td>
+                      <td data-label="Student" style={{ fontWeight: 500 }}>{inv.student_name}</td>
+                      <td data-label="Admission No." style={{ fontFamily: 'monospace', fontSize: 12, color: 'var(--text-muted)' }}>{inv.admission_number}</td>
+                      <td data-label="Class" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{inv.class_name}{inv.arm ? ` ${inv.arm}` : ''}</td>
+                      <td data-label="Total Fee">{formatNaira(inv.total_amount)}</td>
+                      <td data-label="Balance" style={{ color: 'var(--danger)', fontWeight: 700 }}>{formatNaira(bal)}</td>
+                      <td data-label="Status"><span className={`badge badge-${inv.status}`}>{inv.status}</span></td>
+                      <td data-label="Action"><Button size="sm" variant="secondary">Select →</Button></td>
                     </tr>
                   )
                 })}
@@ -172,7 +172,7 @@ function InvoicePanel({ invoice, onSelectMode, onClear }) {
         <button onClick={onClear} title="Search for different student" style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}><X size={18} /></button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
+      <div className="summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
         {[
           { label: 'Total Fee',    value: formatNaira(invoice.total_amount), color: 'var(--text-primary)' },
           { label: 'Already Paid', value: formatNaira(invoice.amount_paid),  color: 'var(--success)' },
@@ -198,7 +198,7 @@ function InvoicePanel({ invoice, onSelectMode, onClear }) {
       {balance > 0 ? (
         <>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12, fontWeight: 500 }}>Step 3 — How is the parent paying?</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             {[
               { m: 'cash',     Icon: Banknote,  color: 'var(--success)', label: 'Cash',         sub: 'Confirmed immediately' },
               { m: 'transfer', Icon: Building2, color: 'var(--info)',    label: 'Bank Transfer', sub: 'Requires bursar approval' },
@@ -263,7 +263,7 @@ function CashForm({ invoice, onDone, onBack }) {
           <label style={{ ...lStyle, fontSize: 13 }}>Amount Received (₦) *</label>
           <input {...f('amount')} type="number" step="0.01" min="1" max={balance} required style={{ ...iStyle, fontSize: 20, fontFamily: 'var(--font-display)' }} />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <div><label style={lStyle}>Collection Point</label><input {...f('collection_point')} placeholder="Bursar Office" style={iStyle} /></div>
           <div><label style={lStyle}>Narration (optional)</label><input {...f('narration')} placeholder="e.g. First instalment" style={iStyle} /></div>
         </div>
@@ -320,11 +320,11 @@ function TransferForm({ invoice, onDone, onBack }) {
         ℹ️ Requires bursar approval before invoice is updated. Parent gets SMS on approval.
       </div>
       <form onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <div><label style={lStyle}>Amount (₦) *</label><input {...f('amount')} type="number" step="0.01" min="1" required style={iStyle} /></div>
           <div><label style={lStyle}>Bank Reference *</label><input {...f('reference')} placeholder="e.g. GTB/2024/123456" required style={iStyle} /></div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <div><label style={lStyle}>Bank / Branch</label><input {...f('branch')} placeholder="e.g. GTBank Lekki" style={iStyle} /></div>
           <div><label style={lStyle}>Narration (optional)</label><input {...f('narration')} placeholder="Notes" style={iStyle} /></div>
         </div>

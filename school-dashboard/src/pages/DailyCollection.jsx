@@ -96,7 +96,7 @@ export default function DailyCollection() {
       />
 
       {/* Date range filter */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 24, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <div className="filter-toolbar" style={{ display: 'flex', gap: 10, marginBottom: 24, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <label style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>From</label>
           <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}

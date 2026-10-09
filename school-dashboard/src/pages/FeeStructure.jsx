@@ -265,7 +265,7 @@ if (editStructure) {
       {showModal && (
         <Modal title={editStructure ? 'Edit Fee Structure' : 'New Fee Structure'} onClose={() => setShowModal(false)} width={580}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={lStyle}>Class *</label>
                 <select style={iStyle} value={form.class_id} onChange={e => setForm(f => ({ ...f, class_id: e.target.value }))} disabled={!!editStructure}>
@@ -303,7 +303,7 @@ if (editStructure) {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {form.lines.map((line, i) => (
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 1fr 80px 32px', gap: 8, alignItems: 'center' }}>
+                  <div key={i} className="fee-line-item-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 1fr 80px 32px', gap: 8, alignItems: 'center' }}>
                     <input
                       style={iStyle}
                       placeholder="e.g. Tuition, PTA Levy, Dev. Fee"

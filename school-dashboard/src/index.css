@@ -131,7 +131,7 @@ input, select, textarea {
 }
 
 /* ── Table ── */
-.table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; }
 th {
   text-align: left;
@@ -368,3 +368,65 @@ tbody tr:last-child td { border-bottom: none; }
   .skeleton { animation: none; }
   .spinner { animation: none; }
 }
+
+/* Authenticated page layouts below the desktop shell breakpoint. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .dashboard-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+@media (max-width: 767px) {
+  .dashboard-stat-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .summary-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .responsive-form-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .student-card-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .promote-filter-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .promote-filter-grid > :nth-child(2) { display: none; }
+  .promote-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .fee-line-item-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .filter-toolbar { flex-wrap: wrap !important; }
+  .filter-toolbar > * { flex: 1 1 100%; min-width: 0 !important; max-width: 100%; }
+  .app-main-content input,
+  .app-main-content select,
+  .app-main-content textarea { min-height: 44px; max-width: 100%; }
+  .app-main-content button { min-height: 44px; }
+  .app-main-content form button[type="submit"] { width: 100% !important; }
+  .app-main-content img,
+  .app-main-content video { max-width: 100%; height: auto; }
+  .table-pagination { flex-wrap: wrap; gap: 10px; padding: 12px 16px !important; }
+  .table-pagination > :first-child { flex: 1 1 100%; }
+  .table-pagination > :last-child { width: 100%; flex-wrap: wrap; }
+  .table-pagination button { min-height: 44px; }
+  .pagination-page-number { display: none !important; }
+  .report-tab-list { flex-wrap: wrap; }
+  .report-tab-list > button { flex: 1 1 130px; min-height: 44px; }
+  .approval-actions { flex-wrap: wrap; }
+  .approval-actions > button { flex: 1 1 100%; min-height: 44px; }
+  .responsive-modal-backdrop { align-items: center !important; padding: 16px !important; }
+  .responsive-modal { max-height: calc(100vh - 32px) !important; max-height: calc(100dvh - 32px) !important; }
+  .responsive-modal-close { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; flex: 0 0 44px; }
+  .responsive-modal-body { min-height: 0; }
+
+  .stacked-table,
+  .stacked-table tbody { display: block; width: 100%; }
+  .stacked-table { table-layout: fixed; }
+  .stacked-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .stacked-table tbody tr { display: block; width: 100%; margin: 0 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--navy-900); overflow: hidden; }
+  .stacked-table tbody td { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; padding: 9px 12px !important; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+  .stacked-table tbody td::before { content: attr(data-label); flex: 0 0 34%; max-width: 42%; color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; overflow-wrap: anywhere; }
+  .stacked-table tbody td:last-child { border-bottom: 0; }
+  .stacked-table tbody td > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .stacked-table tbody td button { min-height: 44px; }
+  .stacked-table .table-actions,
+  .stacked-table tbody td:has(> button:only-child) { flex-wrap: wrap; }
+}
+
+@media (max-width: 639px) {
+  .summary-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .responsive-modal-backdrop { align-items: flex-end !important; padding: 16px 0 0 !important; }
+  .responsive-modal { width: 100% !important; max-width: none !important; max-height: calc(100vh - 16px) !important; max-height: calc(100dvh - 16px) !important; border-radius: 16px 16px 0 0 !important; }
+  .responsive-modal-header { padding: 14px 16px !important; }
+  .responsive-modal-body { padding: 16px !important; }
+}
+
+.report-table th:first-child,
+.report-table td:first-child { position: sticky; left: 0; z-index: 2; background: var(--navy-900); }

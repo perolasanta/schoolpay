@@ -92,7 +92,7 @@ export default function Debtors() {
       />
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+      <div className="filter-toolbar" style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         <Select value={termId} onChange={e => setTermId(e.target.value)} style={{ minWidth: 180 }}>
           <option value="">Select term…</option>
           {terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -137,7 +137,7 @@ export default function Debtors() {
         ) : (
           <>
             <div className="table-wrap">
-              <table>
+              <table className="stacked-table">
                 <thead>
                   <tr>
                     <th style={{ width: 36 }}>#</th>
@@ -156,18 +156,18 @@ export default function Debtors() {
                     const rowNum  = (safePage - 1) * PAGE_SIZE + i + 1
                     return (
                       <tr key={d.id}>
-                        <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{rowNum}</td>
-                        <td style={{ fontWeight: 500 }}>{d.student_name}</td>
-                        <td style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                        <td data-label="#" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{rowNum}</td>
+                        <td data-label="Student" style={{ fontWeight: 500 }}>{d.student_name}</td>
+                        <td data-label="Class" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                           {d.class_name}{d.arm ? ` ${d.arm}` : ''}
                         </td>
-                        <td>{formatNaira(d.total_amount)}</td>
-                        <td style={{ color: 'var(--success)' }}>{formatNaira(d.amount_paid)}</td>
-                        <td style={{ color: 'var(--danger)', fontWeight: 700 }}>{formatNaira(balance)}</td>
-                        <td style={{ fontSize: 13 }}>
+                        <td data-label="Total Fee">{formatNaira(d.total_amount)}</td>
+                        <td data-label="Paid" style={{ color: 'var(--success)' }}>{formatNaira(d.amount_paid)}</td>
+                        <td data-label="Balance" style={{ color: 'var(--danger)', fontWeight: 700 }}>{formatNaira(balance)}</td>
+                        <td data-label="Guardian Phone" style={{ fontSize: 13 }}>
                           <a href={`tel:${d.guardian_phone}`} style={{ color: 'var(--text-secondary)' }}>{d.guardian_phone}</a>
                         </td>
-                        <td><span className={`badge badge-${d.status}`}>{d.status}</span></td>
+                        <td data-label="Status"><span className={`badge badge-${d.status}`}>{d.status}</span></td>
                       </tr>
                     )
                   })}
@@ -177,7 +177,7 @@ export default function Debtors() {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px', borderTop: '1px solid var(--border)' }}>
+              <div className="table-pagination" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px', borderTop: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                   Page {safePage} of {totalPages}
                 </div>

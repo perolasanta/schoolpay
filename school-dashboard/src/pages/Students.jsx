@@ -263,7 +263,7 @@ export default function Students() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold-400)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Student Details</div>
 
-            <div style={row2}>
+              <div className="responsive-form-grid" style={row2}>
               <div>
                 <label style={lStyle}>First Name *</label>
                 <input style={iStyle} value={addForm.first_name} autoComplete="off"
@@ -276,7 +276,7 @@ export default function Students() {
               </div>
             </div>
 
-            <div style={row2}>
+              <div className="responsive-form-grid" style={row2}>
               <div>
                 <label style={lStyle}>Middle Name</label>
                 <input style={iStyle} value={addForm.middle_name} autoComplete="off"
@@ -289,7 +289,7 @@ export default function Students() {
               </div>
             </div>
 
-            <div style={row2}>
+              <div className="responsive-form-grid" style={row2}>
               <div>
                 <label style={lStyle}>Gender</label>
                 <select style={iStyle} value={addForm.gender} onChange={e => setAddForm(f => ({ ...f, gender: e.target.value }))}>
@@ -307,7 +307,7 @@ export default function Students() {
 
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold-400)', textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: 4 }}>Guardian Information</div>
 
-            <div style={row2}>
+              <div className="responsive-form-grid" style={row2}>
               <div>
                 <label style={lStyle}>Guardian Phone * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(for SMS)</span></label>
                 <input style={iStyle} value={addForm.guardian_phone} autoComplete="off"
@@ -320,7 +320,7 @@ export default function Students() {
               </div>
             </div>
 
-            <div style={row2}>
+              <div className="responsive-form-grid" style={row2}>
               <div>
                 <label style={lStyle}>Relationship</label>
                 <select style={iStyle} value={addForm.guardian_relationship}
@@ -441,7 +441,7 @@ export default function Students() {
         <>
           <PageHeader title="Students" subtitle={`Select a class to view students • ${scopeSubtitle}`}
             action={
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div className="filter-toolbar" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <Select value={sessionId} onChange={e => setSessionId(e.target.value)} style={{ minWidth: 160 }}>
                   {sessions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </Select>
@@ -482,7 +482,7 @@ export default function Students() {
               </div>
             )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+              <div className="student-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
                 {classSummary.map(cls => (
                   <button key={cls.class_id} onClick={() => openClass(cls)}
                     style={{ background: 'var(--navy-900)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: 20, cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s', color: 'inherit', display: 'block', width: '100%' }}>
@@ -536,7 +536,7 @@ export default function Students() {
               <ChevronRight size={14} style={{ marginLeft: 'auto', color: 'var(--text-muted)' }} />
             </button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14 }}>
+          <div className="student-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14 }}>
             {selectedClass.arms.map(arm => (
               <button key={arm.arm} onClick={() => openArm(arm.arm)}
                 style={{ background: 'var(--navy-900)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: 18, cursor: 'pointer', textAlign: 'left', color: 'inherit', transition: 'all 0.15s', width: '100%' }}>
@@ -567,7 +567,7 @@ export default function Students() {
           />
           <Breadcrumb />
 
-          <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="filter-toolbar" style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ flex: 1, minWidth: 200, position: 'relative' }}>
               <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
               <input placeholder="Search name, admission no, guardian…" value={searchInput}
@@ -590,7 +590,7 @@ export default function Students() {
                 description={search ? 'Try a different search term.' : 'No students match the selected filters.'} />
             ) : (
               <div className="table-wrap">
-                <table>
+                <table className="stacked-table">
                   <thead>
                     <tr>
                       <th>Student</th>
@@ -608,7 +608,7 @@ export default function Students() {
                       const balanceNum = parseFloat(s.balance || 0)
                       return (
                         <tr key={s.id}>
-                          <td>
+                          <td data-label="Student">
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <div style={{ width: 32, height: 32, borderRadius: '50%', background: `hsl(${(s.first_name?.charCodeAt(0) ?? 65) * 5 % 360}, 35%, 22%)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600, color: 'var(--gold-400)', flexShrink: 0 }}>
                                 {s.first_name?.[0]}{s.last_name?.[0]}
@@ -619,26 +619,26 @@ export default function Students() {
                               </div>
                             </div>
                           </td>
-                          <td style={{ fontFamily: 'monospace', fontSize: 12, color: 'var(--text-secondary)' }}>{s.admission_number}</td>
-                          {!selectedClass && <td style={{ fontSize: 13 }}>{s.class_arm_name || '—'}</td>}
+                          <td data-label="Admission No." style={{ fontFamily: 'monospace', fontSize: 12, color: 'var(--text-secondary)' }}>{s.admission_number}</td>
+                          {!selectedClass && <td data-label="Class" style={{ fontSize: 13 }}>{s.class_arm_name || '—'}</td>}
                           {selectedClass && !selectedArm && selectedClass.arms?.length > 0 && (
-                            <td>{s.arm
+                            <td data-label="Arm">{s.arm
                               ? <span style={{ background: 'rgba(212,168,67,0.1)', color: 'var(--gold-400)', border: '1px solid rgba(212,168,67,0.2)', borderRadius: 12, padding: '2px 8px', fontSize: 11, fontWeight: 600 }}>Arm {s.arm}</span>
                               : <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>}
                             </td>
                           )}
-                          <td style={{ fontSize: 13 }}>{s.guardian_name || '—'}</td>
-                          <td>
+                          <td data-label="Guardian" style={{ fontSize: 13 }}>{s.guardian_name || '—'}</td>
+                          <td data-label="Phone">
                             {s.guardian_phone
                               ? <a href={`tel:${s.guardian_phone}`} style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)', fontSize: 13 }}><Phone size={12} /> {s.guardian_phone}</a>
                               : <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>}
                           </td>
-                          <td>
+                          <td data-label="Fee Status">
                             {s.payment_status
                               ? <span className={`badge badge-${s.payment_status === 'paid' ? 'paid' : s.payment_status === 'partial' ? 'partial' : 'unpaid'}`}>{s.payment_status}</span>
                               : <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>No invoice</span>}
                           </td>
-                          <td style={{ fontWeight: balanceNum > 0 ? 600 : 400, color: balanceNum > 0 ? 'var(--danger)' : 'var(--success)', fontSize: 13 }}>
+                          <td data-label="Balance" style={{ fontWeight: balanceNum > 0 ? 600 : 400, color: balanceNum > 0 ? 'var(--danger)' : 'var(--success)', fontSize: 13 }}>
                             {s.payment_status ? fmt(balanceNum) : '—'}
                           </td>
                         </tr>
@@ -650,7 +650,7 @@ export default function Students() {
             )}
 
             {totalPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderTop: '1px solid var(--border)' }}>
+              <div className="table-pagination" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderTop: '1px solid var(--border)' }}>
                 <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Page {page} of {totalPages} — {total} students</span>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Button variant="secondary" size="sm" onClick={() => setPage(p => p - 1)} disabled={page === 1}>← Prev</Button>

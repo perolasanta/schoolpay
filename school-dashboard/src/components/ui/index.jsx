@@ -180,8 +180,32 @@ export function Modal({ title, children, onClose, width = 480 }) {
     return () => document.removeEventListener('keydown', handleKey)
   }, [onClose])
 
+  useEffect(() => {
+    const body = document.body
+    const main = document.querySelector('.app-main-content')
+    const previousBodyOverflow = body.style.overflow
+    const previousMainOverflow = main?.style.overflowY || ''
+    const previousCompensation = main?.style.getPropertyValue('--drawer-scrollbar-compensation') || ''
+    const scrollbarWidth = main ? main.offsetWidth - main.clientWidth : 0
+    body.style.overflow = 'hidden'
+    if (main) {
+      main.style.overflowY = 'hidden'
+      if (scrollbarWidth > 0) main.style.setProperty('--drawer-scrollbar-compensation', `${scrollbarWidth}px`)
+    }
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      body.style.overflow = previousBodyOverflow
+      if (main) {
+        main.style.overflowY = previousMainOverflow
+        if (previousCompensation) main.style.setProperty('--drawer-scrollbar-compensation', previousCompensation)
+        else main.style.removeProperty('--drawer-scrollbar-compensation')
+      }
+    }
+  }, [])
+
   return (
     <div
+      className="responsive-modal-backdrop"
       onClick={onClose}
       style={{
         position: 'fixed', inset: 0, zIndex: 50,
@@ -193,7 +217,7 @@ export function Modal({ title, children, onClose, width = 480 }) {
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="animate-in"
+        className="animate-in responsive-modal"
         style={{
           background: 'var(--navy-900)',
           border: '1px solid var(--border)',
@@ -205,18 +229,18 @@ export function Modal({ title, children, onClose, width = 480 }) {
           overflow: 'hidden',
         }}
       >
-        <div style={{
+        <div className="responsive-modal-header" style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '20px 24px',
           borderBottom: '1px solid var(--border)',
           flexShrink: 0,
         }}>
           <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 18 }}>{title}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 4 }}>
+          <button className="responsive-modal-close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 4 }}>
             <X size={18} />
           </button>
         </div>
-        <div style={{ padding: 24, overflowY: 'auto', flex: 1 }}>{children}</div>
+        <div className="responsive-modal-body" style={{ padding: 24, overflowY: 'auto', flex: 1 }}>{children}</div>
       </div>
     </div>
   )

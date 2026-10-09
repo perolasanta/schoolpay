@@ -113,7 +113,7 @@ export default function Approvals() {
                 </div>
 
                 {/* Actions */}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+                <div className="approval-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                   {p.proof_url && (
                     <Button variant="secondary" size="sm" onClick={() => viewProof(p.id)}>
                       <Eye size={13} /> View Proof

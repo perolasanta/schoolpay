@@ -132,7 +132,7 @@ export default function Promote() {
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-400)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 16 }}>Promotion Setup</div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 40px 1fr', gap: 12, alignItems: 'end' }}>
+        <div className="promote-filter-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 40px 1fr', gap: 12, alignItems: 'end' }}>
           {/* FROM */}
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>From</div>
@@ -284,7 +284,7 @@ export default function Promote() {
       {result && (
         <div className="card" style={{ marginBottom: 20, border: '1px solid rgba(74,222,128,0.2)', background: 'rgba(74,222,128,0.04)' }}>
           <div style={{ fontWeight: 600, color: '#4ade80', marginBottom: 12 }}>✅ Promotion Complete</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+          <div className="promote-summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
             {[
               { label: 'Promoted',   value: result.promoted_count,  color: '#4ade80' },
               { label: 'Repeating',  value: result.repeated_count,  color: '#f59e0b' },

@@ -109,7 +109,7 @@ export default function Invoices() {
       />
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+      <div className="filter-toolbar" style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         <Select value={termId} onChange={e => setTermId(e.target.value)} style={{ minWidth: 200 }}>
           <option value="">Select term…</option>
           {terms.map(t => (
@@ -130,7 +130,7 @@ export default function Invoices() {
 
       {/* Summary strip */}
       {invoices.length > 0 && (
-        <div style={{
+        <div className="summary-grid" style={{
           display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20,
         }}>
           {[
@@ -159,7 +159,7 @@ export default function Invoices() {
         ) : (
           <>
           <div className="table-wrap">
-            <table>
+            <table className="stacked-table">
               <thead>
                 <tr>
                   <th>Student</th>
@@ -189,16 +189,16 @@ export default function Invoices() {
 }
                   return (
                     <tr key={inv.id}>
-                      <td style={{ fontWeight: 500 }}>{inv.student_name || `${inv.first_name} ${inv.last_name}`}</td>
-                      <td style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{inv.class_name}</td>
-                      <td>{formatNaira(inv.total_amount)}</td>
-                      <td style={{ color: 'var(--success)' }}>{formatNaira(inv.amount_paid)}</td>
-                      <td style={{ color: balance > 0 ? 'var(--danger)' : 'var(--success)', fontWeight: 500 }}>
+                      <td data-label="Student" style={{ fontWeight: 500 }}>{inv.student_name || `${inv.first_name} ${inv.last_name}`}</td>
+                      <td data-label="Class" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{inv.class_name}</td>
+                      <td data-label="Total">{formatNaira(inv.total_amount)}</td>
+                      <td data-label="Paid" style={{ color: 'var(--success)' }}>{formatNaira(inv.amount_paid)}</td>
+                      <td data-label="Balance" style={{ color: balance > 0 ? 'var(--danger)' : 'var(--success)', fontWeight: 500 }}>
                         {formatNaira(balance)}
                       </td>
-                      <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>{formatDate(inv.due_date)}</td>
-                      <td><span className={`badge ${STATUS_COLORS[inv.status] || 'badge-pending'}`}>{inv.status}</span></td>
-                      <td>
+                      <td data-label="Due Date" style={{ fontSize: 13, color: 'var(--text-muted)' }}>{formatDate(inv.due_date)}</td>
+                      <td data-label="Status"><span className={`badge ${STATUS_COLORS[inv.status] || 'badge-pending'}`}>{inv.status}</span></td>
+                      <td data-label="Receipt">
   {inv.latest_payment_id && (
     <button
       onClick={() => downloadReceipt(inv.latest_payment_id)}
@@ -227,7 +227,7 @@ export default function Invoices() {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px', borderTop: '1px solid var(--border)' }}>
+            <div className="table-pagination" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px', borderTop: '1px solid var(--border)' }}>
               <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                 {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, invoices.length)} of {invoices.length} invoices
               </div>

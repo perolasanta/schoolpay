@@ -366,7 +366,7 @@ function RoleMatrixModal({ onClose }) {
 
   return (
     <Modal title="Role Capabilities" onClose={onClose} width={700}>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="table-wrap">
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr>
