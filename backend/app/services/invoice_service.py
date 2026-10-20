@@ -309,17 +309,15 @@ async def list_invoices(
     # The view uses 'payment_status' and 'invoice_id' but the frontend
     # expects 'status' and 'id'. We map them here so the frontend
     # never needs to know about the view's internal naming.
-    # ── Fetch latest payment IDs for the receipt PDF link ─────
-    # Build a map of invoice_id → latest successful payment id
+    # ── Fetch latest payment state for receipt links/status labels ─
     invoice_ids = [row.get("invoice_id") for row in paginated if row.get("invoice_id")]
     payment_map: dict = {}
     if invoice_ids:
         pay_result = (
             db.raw()
             .from_("payments")
-            .select("id, invoice_id, created_at")
+            .select("id, invoice_id, created_at, status, approval_status, is_voided")
             .eq("school_id", school_id)
-            .eq("status", "success")
             .in_("invoice_id", invoice_ids)
             .order("created_at", desc=True)
             .execute()
@@ -327,7 +325,7 @@ async def list_invoices(
         for p in (pay_result.data or []):
             inv_id = p["invoice_id"]
             if inv_id not in payment_map:   # first = most recent (desc order)
-                payment_map[inv_id] = p["id"]
+                payment_map[inv_id] = p
 
     items = []
     for row in paginated:
@@ -351,7 +349,10 @@ async def list_invoices(
             "due_date":         row.get("due_date"),
             "is_overdue":       row.get("is_overdue"),
             "payment_token":    row.get("payment_token"),
-            "latest_payment_id": payment_map.get(invoice_id),
+            "latest_payment_id": (payment_map.get(invoice_id) or {}).get("id"),
+            "latest_payment_status": (payment_map.get(invoice_id) or {}).get("status"),
+            "latest_payment_approval_status": (payment_map.get(invoice_id) or {}).get("approval_status"),
+            "latest_payment_is_voided": (payment_map.get(invoice_id) or {}).get("is_voided", False),
         })
 
     return items, len(items)

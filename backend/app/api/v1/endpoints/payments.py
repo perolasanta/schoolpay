@@ -20,8 +20,8 @@
 import hashlib
 import hmac
 import json
+import logging
 from decimal import Decimal
-from operator import inv
 from typing import Optional, List
 from datetime import datetime, timezone
 
@@ -55,6 +55,8 @@ from app.utils.idempotency import (
 )
 from app.services.pricing_service import build_paystack_charge
 from app.services.school_mode_service import resolve_paystack_credentials, is_demo
+
+logger = logging.getLogger(__name__)
 
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
@@ -336,38 +338,85 @@ async def paystack_webhook(request: Request, background_tasks: BackgroundTasks):
 # FLOW 2: BANK TRANSFER
 # ═══════════════════════════════════════════════════════════
 
+# Roles allowed to confirm a transfer at the moment they record it
+# (same roles that may record cash).
+STAFF_CONFIRM_ROLES = {"school_admin", "bursar", "demo_viewer"}
+
+
+def _requires_transfer_approval(school_id: str) -> bool:
+    """Fail safe: unknown setting state means transfers require approval."""
+    try:
+        res = (
+            supabase_admin.table("schools")
+            .select("require_transfer_approval")
+            .eq("id", school_id)
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            return bool(res.data[0].get("require_transfer_approval"))
+        return True
+    except Exception:
+        logger.warning("Could not read require_transfer_approval for school %s", school_id, exc_info=True)
+        return True
+
+
 @router.post("/transfer", response_model=APIResponse[PaymentResponse], status_code=201)
 async def record_bank_transfer(
     body: BankTransferRequest,
+    background_tasks: BackgroundTasks,
     user: CurrentUser = Depends(get_active_user),
 ):
-    """Record a bank transfer — stays pending until bursar approves."""
+    """Record and optionally confirm a staff bank transfer."""
     try:
-        db = SchoolDB(str(user.school_id))
-        invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id")
-
-        row = db.insert("payments", {
+        school_id = str(user.school_id)
+        db = SchoolDB(school_id)
+        invoice = db.require_one("invoices", str(body.invoice_id), "id, student_id, payment_token")
+        role = getattr(user, "role", None)
+        role = getattr(role, "value", role)
+        confirm_now = (
+            bool(body.confirmed_in_bank)
+            and role in STAFF_CONFIRM_ROLES
+            and not _requires_transfer_approval(school_id)
+        )
+        now_iso = datetime.now(timezone.utc).isoformat()
+        receipt_number = generate_receipt_number() if confirm_now else None
+        payload = {
             "invoice_id":       str(body.invoice_id),
             "student_id":       invoice["student_id"],
             "amount":           float(body.amount),
             "payment_method":   "bank_transfer",
             "reference":        body.reference,
             "narration":        body.narration,
-            "payment_date":     body.payment_date.isoformat() if body.payment_date else datetime.now(timezone.utc).isoformat(),
+            "payment_date":     body.payment_date.isoformat() if body.payment_date else now_iso,
             "branch":           body.branch,
             "late_fee_amount":  float(body.late_fee_amount),
-            "status":           "pending",
-            "approval_status":  "pending_approval",
+            "status":           "success" if confirm_now else "pending",
+            "approval_status":  "approved" if confirm_now else "pending_approval",
             "currency":         "NGN",
             "recorded_by":      str(user.user_id),
-        })
+        }
+        if confirm_now:
+            payload.update({"receipt_number": receipt_number, "approved_by": str(user.user_id), "approved_at": now_iso})
+        row = db.insert("payments", payload)
 
         await log_activity(
-            school_id=str(user.school_id), user_id=str(user.user_id),
-            action="payment.transfer_submitted", entity_type="payment", entity_id=row["id"],
-            metadata={"amount": float(body.amount), "reference": body.reference},
+            school_id=school_id, user_id=str(user.user_id),
+            action="payment.transfer_confirmed_by_staff" if confirm_now else "payment.transfer_submitted",
+            entity_type="payment", entity_id=row["id"],
+            metadata={"amount": float(body.amount), "reference": body.reference, "bank_confirmed": confirm_now},
         )
-        return APIResponse(data=row, message="Transfer recorded. Awaiting bursar approval.")
+        if confirm_now:
+            background_tasks.add_task(
+                send_payment_success_notifications,
+                payment_id=row["id"], school_id=school_id, student_id=invoice["student_id"],
+                amount=float(body.amount), receipt_number=receipt_number,
+                payment_method="bank_transfer", payment_token=invoice.get("payment_token"),
+            )
+            message = f"Transfer of ₦{body.amount:,.2f} recorded and confirmed. Receipt: {receipt_number}"
+        else:
+            message = "Transfer recorded. Awaiting approval."
+        return APIResponse(data=row, message=message)
     except Exception as e:
         capture_payment_error(
             error=e,
@@ -400,7 +449,15 @@ async def approve_bank_transfer(
             raise HTTPException(status_code=404, detail="Payment not found or already processed")
 
         pay = payment.data[0]
-        
+
+        if (
+            body.action == "approved"
+            and pay.get("recorded_by")
+            and str(pay["recorded_by"]) == str(user.user_id)
+            and not is_demo(str(user.school_id))
+            and _requires_transfer_approval(str(user.school_id))
+        ):
+            raise HTTPException(status_code=403, detail="You recorded this transfer, so another staff member must approve it.")
 
         # Fetch payment_token from the invoice for the SMS receipt link
         invoice_row = (
@@ -633,6 +690,7 @@ async def recent_payments(
             "students(first_name, last_name)"
         )
         .eq("status", "success")
+        .eq("is_voided", False)
         .order("created_at", desc=True)
         .limit(limit)
         .execute()
@@ -717,6 +775,20 @@ async def download_receipt_pdf(
     )
 
     if not payment.data:
+        existing = (
+            db.select("payments", "id, approval_status, is_voided")
+            .eq("id", payment_id)
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            p = existing.data[0]
+            if p.get("is_voided"):
+                raise HTTPException(status_code=409, detail="This payment was voided, so no receipt is available.")
+            if p.get("approval_status") == "pending_approval":
+                raise HTTPException(status_code=409, detail="A receipt will be available once this transfer is approved.")
+            if p.get("approval_status") == "rejected":
+                raise HTTPException(status_code=409, detail="This transfer was rejected, so no receipt is available.")
         raise HTTPException(status_code=404, detail="Payment not found.")
 
     pay     = payment.data[0]

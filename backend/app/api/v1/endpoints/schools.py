@@ -13,6 +13,7 @@ from app.core.constants import ALLOWED_TYPES, MAX_SIZE_BYTES
 from app.services.school_mode_service import is_demo
 from app.utils.phone import normalize_phone
 from app.schemas.common import APIResponse
+from app.services.activity_service import log_activity
 
 router = APIRouter(prefix="/schools", tags=["Schools"])
 
@@ -23,6 +24,7 @@ class SchoolProfileUpdate(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     state: Optional[str] = None
+    require_transfer_approval: Optional[bool] = None
 
 
 class AcceptTermsRequest(BaseModel):
@@ -47,7 +49,7 @@ async def get_current_school(
         supabase_admin.table("schools")
         .select(
             "id, name, mode, demo_expires_at, subscription_status, "
-            "demo_notification_phone, demo_sms_count, demo_sms_cap, logo_url"
+            "demo_notification_phone, demo_sms_count, demo_sms_cap, logo_url, require_transfer_approval"
         )
         .eq("id", school_id)
         .limit(1)
@@ -90,7 +92,7 @@ async def get_school_profile(
     school_id = str(user.school_id)
     result = (
         supabase_admin.table("schools")
-        .select("id, name, email, phone, address, state, logo_url")
+        .select("id, name, email, phone, address, state, logo_url, require_transfer_approval")
         .eq("id", school_id)
         .limit(1)
         .execute()
@@ -109,6 +111,18 @@ async def update_school_profile(
     if not updates:
         raise HTTPException(status_code=400, detail="No fields to update")
     school_id = str(user.school_id)
+    old_setting = None
+    setting_changed = False
+    if "require_transfer_approval" in updates:
+        current = (
+            supabase_admin.table("schools")
+            .select("require_transfer_approval")
+            .eq("id", school_id)
+            .limit(1)
+            .execute()
+        )
+        old_setting = bool(current.data[0].get("require_transfer_approval")) if current.data else False
+        setting_changed = old_setting != updates["require_transfer_approval"]
     res = (
         supabase_admin.table("schools")
         .update(updates)
@@ -117,6 +131,15 @@ async def update_school_profile(
     )
     if not res.data:
         raise HTTPException(status_code=404, detail="School not found")
+    if setting_changed:
+        await log_activity(
+            school_id=school_id,
+            user_id=str(user.user_id),
+            action="school.settings_updated",
+            entity_type="school",
+            entity_id=school_id,
+            metadata={"require_transfer_approval": {"old": old_setting, "new": updates["require_transfer_approval"]}},
+        )
     return APIResponse(data=res.data[0], message="Profile updated")
 
 

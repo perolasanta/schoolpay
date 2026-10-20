@@ -63,6 +63,7 @@ class BankTransferRequest(BaseModel):
     payment_date: Optional[datetime] = None
     branch: Optional[str] = None
     late_fee_amount: Decimal = Field(default=Decimal("0"))
+    confirmed_in_bank: bool = False
     # proof_url set separately after file upload
 
 

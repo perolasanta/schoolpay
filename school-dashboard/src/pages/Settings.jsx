@@ -75,6 +75,7 @@ export default function Settings() {
         phone: profile.phone,
         address: profile.address,
         state: profile.state,
+        require_transfer_approval: Boolean(profile.require_transfer_approval),
       }
       const res = await api.patch('/schools/profile', payload)
       setProfile(res.data?.data || profile)
@@ -185,6 +186,19 @@ export default function Settings() {
                 <input style={iStyle} value={profile.address || ''} onChange={e => update('address', e.target.value)} />
               </label>
             </div>
+            {isAdmin && (
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginTop: 16, padding: 14, border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(profile.require_transfer_approval)}
+                  onChange={e => update('require_transfer_approval', e.target.checked)}
+                />
+                <span>
+                  <strong style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>Require approval for transfers recorded by staff</strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>When on, every bank transfer waits in Pending Approvals, and the person who recorded it cannot approve it. Needs at least two staff accounts.</span>
+                </span>
+              </label>
+            )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
               <Button variant="primary" loading={saving} onClick={save}>Save Profile</Button>
             </div>

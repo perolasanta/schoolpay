@@ -5,6 +5,9 @@
 //
 // School roles:  school_admin | bursar | teacher | accountant
 // Platform roles: platform_admin | platform_support
+
+// Must match GET /schools/referral's backend role guard.
+export const REFERRAL_ALLOWED_ROLES = ['school_admin', 'bursar']
 // ============================================================
 
 export const SCHOOL_PERMISSIONS = {

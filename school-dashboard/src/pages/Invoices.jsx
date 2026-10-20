@@ -184,7 +184,11 @@ export default function Invoices() {
     window.open(url)
     setTimeout(() => window.URL.revokeObjectURL(url), 10000)
   } catch (err) {
-    toast.error('Could not download receipt. Please try again.')
+    let detail = err.response?.data?.detail
+    if (!detail && err.response?.data instanceof Blob) {
+      try { detail = JSON.parse(await err.response.data.text()).detail } catch {}
+    }
+    toast.error(detail || 'Could not download receipt. Please try again.')
   }
 }
                   return (
@@ -199,7 +203,7 @@ export default function Invoices() {
                       <td data-label="Due Date" style={{ fontSize: 13, color: 'var(--text-muted)' }}>{formatDate(inv.due_date)}</td>
                       <td data-label="Status"><span className={`badge ${STATUS_COLORS[inv.status] || 'badge-pending'}`}>{inv.status}</span></td>
                       <td data-label="Receipt">
-  {inv.latest_payment_id && (
+  {inv.latest_payment_status === 'success' && !inv.latest_payment_is_voided && inv.latest_payment_id ? (
     <button
       onClick={() => downloadReceipt(inv.latest_payment_id)}
       style={{
@@ -216,7 +220,11 @@ export default function Invoices() {
     >
       <Download size={13} /> PDF
     </button>
-  )}
+  ) : inv.latest_payment_approval_status === 'pending_approval' ? (
+    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Awaiting approval</span>
+  ) : inv.latest_payment_approval_status === 'rejected' ? (
+    <span style={{ fontSize: 12, color: 'var(--danger)' }}>Rejected</span>
+  ) : null}
 </td>
                     </tr>
                   )

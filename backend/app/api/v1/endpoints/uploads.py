@@ -210,12 +210,12 @@ async def upload_proof_staff(
     access the payment link (e.g. link expired, phone number changed).
     """
     db      = SchoolDB(str(user.school_id))
-    payment = db.require_one("payments", payment_id, "id, school_id, approval_status")
+    payment = db.require_one("payments", payment_id, "id, school_id, payment_method, is_voided")
 
-    if payment["approval_status"] not in ("pending_approval",):
+    if payment.get("payment_method") != "bank_transfer" or payment.get("is_voided"):
         raise HTTPException(
             status_code=400,
-            detail="Cannot upload proof for a payment that has already been processed.",
+            detail="Proof can only be uploaded for a non-voided bank transfer.",
         )
 
     data = await _read_and_validate(file)

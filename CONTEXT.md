@@ -120,7 +120,7 @@ School dashboard routes are defined in `school-dashboard/src/App.jsx`; public ro
 - Paystack webhooks validate signatures; payment initialization and webhook processing use the idempotency helper.
 - Internal n8n endpoints use `INTERNAL_SECRET_KEY` and are distinct from the public Meta callback.
 - App lifespan starts overdue-reminder, subscription, and demo-reset schedulers. Scheduler coordination uses a database lock RPC; scheduler-related settings are in `config.py`.
-- `GET /health` checks database reachability. Production API docs are disabled by configuration.
+- `GET /health` is a database-free liveness check; `GET /health/db` checks database reachability with a bounded timeout. Production API docs are disabled by configuration.
 - The login guard is process-local in-memory, so it is not a shared distributed rate limiter across workers.
 
 ## Local development and deployment references

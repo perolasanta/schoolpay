@@ -16,18 +16,27 @@
 import { useState, useEffect } from 'react'
 import { Copy, Check, Gift, Users, Info, MessageCircle } from 'lucide-react'
 import api from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { REFERRAL_ALLOWED_ROLES } from '../lib/permissions'
 
 export default function ReferralCard({ compact = false }) {
+  const { user } = useAuth()
   const [data,    setData]    = useState(null)
   const [loading, setLoading] = useState(true)
   const [copied,  setCopied]  = useState(false)
 
   useEffect(() => {
+    if (!REFERRAL_ALLOWED_ROLES.includes(user?.role)) {
+      setLoading(false)
+      return
+    }
     api.get('/schools/referral')
       .then(res => setData(res.data.data))
       .catch(() => setData(null))
       .finally(() => setLoading(false))
-  }, [])
+  }, [user?.role])
+
+  if (!REFERRAL_ALLOWED_ROLES.includes(user?.role)) return null
 
   const copyCode = () => {
     if (!data?.referral_code) return

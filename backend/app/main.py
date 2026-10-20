@@ -21,7 +21,7 @@ import logging
 import time
 
 from app.core.config import settings
-from app.core.database import check_db_connection
+from app.core.database import check_db_connection, supabase_admin
 from app.api.v1.router import api_router
 
 import asyncio
@@ -177,20 +177,28 @@ app.include_router(api_router, prefix=settings.API_PREFIX)
 
 
 # ── Health check ─────────────────────────────────────────────
+READINESS_TIMEOUT_SECONDS = 2.5
+
+
 @app.get("/health", tags=["Health"])
-async def health_check():
-    """
-    Docker uses this endpoint to know if the container is healthy.
-    Returns 200 when the API and DB are reachable.
-    Returns 503 if the DB is down.
-    """
-    db_ok = await check_db_connection()
-    if db_ok:
-        return {"status": "healthy", "version": settings.APP_VERSION}
-    return JSONResponse(
-        status_code=503,
-        content={"status": "unhealthy", "reason": "database_unreachable"},
-    )
+async def health():
+    """Liveness only: process is up and the event loop responds."""
+    return {"status": "ok"}
+
+
+@app.get("/health/db", tags=["Health"])
+async def health_db():
+    """Readiness: check Supabase with a strict upper time bound."""
+    def _ping():
+        return supabase_admin.table("schools").select("id").limit(1).execute()
+
+    try:
+        await asyncio.wait_for(asyncio.to_thread(_ping), timeout=READINESS_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        return JSONResponse({"status": "degraded", "db": "timeout"}, status_code=503)
+    except Exception:
+        return JSONResponse({"status": "degraded", "db": "error"}, status_code=503)
+    return {"status": "ok", "db": "ok"}
 
 
 @app.get("/", tags=["Health"])

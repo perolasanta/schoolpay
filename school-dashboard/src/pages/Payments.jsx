@@ -37,7 +37,11 @@ export default function Payments() {
   }, [search])
 
   const handleSelect = (inv) => { setSelected(inv); setMode(null); setSearch(''); setResults([]) }
-  const handlePaymentDone = (receipt) => { setSuccess(receipt); setSelected(null); setMode(null) }
+  const handlePaymentDone = (payment) => {
+    setSuccess(payment?.status === 'success' && !payment?.is_voided ? payment : null)
+    setSelected(null)
+    setMode(null)
+  }
 const downloadReceipt = async (paymentId) => {
   try {
     const response = await api.get(`/payments/receipt/${paymentId}/pdf`, {
@@ -54,14 +58,18 @@ a.download = `receipt-${success.receipt_number || paymentId}.pdf`
     document.body.removeChild(a)
     setTimeout(() => window.URL.revokeObjectURL(url), 1000)
   } catch (err) {
-    toast.error('Could not download receipt. Please try again.')
+    let detail = err.response?.data?.detail
+    if (!detail && err.response?.data instanceof Blob) {
+      try { detail = JSON.parse(await err.response.data.text()).detail } catch {}
+    }
+    toast.error(detail || 'Could not download receipt. Please try again.')
   }
 }
   return (
     <div className="animate-in">
       <PageHeader title="Record Payment" subtitle="Cash and bank transfer payments" />
 
-      {success && (
+      {success?.status === 'success' && !success?.is_voided && (
         <div style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 'var(--radius-lg)', padding: 20, marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
           <CheckCircle size={28} style={{ color: 'var(--success)', flexShrink: 0 }} />
           <div style={{ flex: 1 }}>
@@ -283,17 +291,25 @@ function TransferForm({ invoice, onDone, onBack }) {
   const balance = Number(invoice.total_amount) - Number(invoice.amount_paid)
   const [form, setForm] = useState({ amount: balance.toFixed(2), reference: '', narration: '', branch: '' })
   const [file, setFile] = useState(null)
+  const [confirmedInBank, setConfirmedInBank] = useState(false)
+  const [requireTransferApproval, setRequireTransferApproval] = useState(true)
   const [loading, setLoading] = useState(false)
   const f = field => ({ value: form[field], onChange: e => setForm(p => ({ ...p, [field]: e.target.value })) })
   const iStyle = { width: '100%', background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px 14px', color: 'var(--text-primary)', outline: 'none', fontSize: 14, boxSizing: 'border-box' }
   const lStyle = { fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }
+
+  useEffect(() => {
+    api.get('/schools/current')
+      .then(res => setRequireTransferApproval(res.data?.data?.require_transfer_approval !== false))
+      .catch(() => setRequireTransferApproval(true))
+  }, [])
 
   const handle = async (e) => {
     e.preventDefault()
     if (!form.reference.trim()) return toast.error('Bank reference is required')
     setLoading(true)
     try {
-      const res = await api.post('/payments/transfer', { invoice_id: invoice.id, amount: Number(form.amount), reference: form.reference, narration: form.narration, branch: form.branch })
+      const res = await api.post('/payments/transfer', { invoice_id: invoice.id, amount: Number(form.amount), reference: form.reference, narration: form.narration, branch: form.branch, confirmed_in_bank: confirmedInBank })
       const payment = res.data.data
       let proofUploadFailed = false
       if (file && payment.id) {
@@ -305,10 +321,14 @@ function TransferForm({ invoice, onDone, onBack }) {
           proofUploadFailed = true
         }
       }
-      if (proofUploadFailed) {
-        toast('Transfer recorded. The optional proof could not be attached; it is awaiting bursar approval.')
+      if (payment.status === 'success' && !payment.is_voided) {
+        toast.success(proofUploadFailed
+          ? 'Transfer confirmed, but the optional proof could not be attached.'
+          : 'Transfer recorded and confirmed')
+      } else if (proofUploadFailed) {
+        toast('Transfer submitted. Awaiting approval. The optional proof could not be attached.')
       } else {
-        toast.success('Transfer recorded — awaiting bursar approval')
+        toast('Transfer submitted. Awaiting approval.')
       }
       onDone(payment)
     } catch (err) { toast.error(err.response?.data?.detail || 'Failed to record transfer') }
@@ -327,7 +347,7 @@ function TransferForm({ invoice, onDone, onBack }) {
         </div>
       </div>
       <div style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#60a5fa', marginBottom: 20 }}>
-        ℹ️ Requires bursar approval before invoice is updated. Parent gets SMS on approval.
+        ℹ️ Confirmed transfers update the invoice immediately and send a receipt. Transfers awaiting approval update the invoice after review.
       </div>
       <form onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -346,9 +366,17 @@ function TransferForm({ invoice, onDone, onBack }) {
           <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFile(e.target.files[0])} style={{ color: 'var(--text-secondary)', fontSize: 13 }} />
           {file && <div style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>✓ {file.name}</div>}
         </div>
+        {requireTransferApproval ? (
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>This school requires approval for all transfers.</div>
+        ) : (
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 13, color: 'var(--text-secondary)' }}>
+            <input type="checkbox" checked={confirmedInBank} onChange={e => setConfirmedInBank(e.target.checked)} />
+            <span>I have confirmed this payment in the school's bank account.</span>
+          </label>
+        )}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
           <Button variant="secondary" type="button" onClick={onBack}>← Back</Button>
-          <Button type="submit" loading={loading}>Submit Transfer</Button>
+          <Button type="submit" loading={loading}>{confirmedInBank && !requireTransferApproval ? 'Record confirmed payment' : 'Submit for approval'}</Button>
         </div>
       </form>
     </div>

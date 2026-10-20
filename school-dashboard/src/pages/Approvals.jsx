@@ -1,21 +1,89 @@
 // src/pages/Approvals.jsx
-import { useState, useEffect } from 'react'
+import { Component, useState, useEffect } from 'react'
 import { CheckCircle, XCircle, Eye, Clock } from 'lucide-react'
-import { PageHeader, Button, EmptyState, Spinner, Modal, TableSkeleton } from '../components/ui'
+import { PageHeader, Button, EmptyState, Modal, TableSkeleton } from '../components/ui'
 import api, { formatNaira, formatDate } from '../lib/api'
 import toast from 'react-hot-toast'
 
+/**
+ * Contains any render/unmount error from the proof viewer so it can never
+ * take down the whole page. Always mounted (even when the modal is closed),
+ * so it can also catch errors thrown while the modal is being removed.
+ */
+class ProofBoundary extends Component {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error, info) {
+    // Keep the real error visible in the console for diagnosis.
+    console.error('Proof viewer failed:', error, info?.componentStack)
+    this.props.onError?.()
+  }
+
+  componentDidUpdate(prevProps) {
+    // A new proof was opened -> try again.
+    if (this.state.failed && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false })
+    }
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
+function ProofContent({ url, proofPath }) {
+  const [imgFailed, setImgFailed] = useState(false)
+  const isPdf = (proofPath || '').toLowerCase().endsWith('.pdf')
+
+  if (!url) {
+    return <p style={{ color: 'var(--text-muted)' }}>The proof link is unavailable. Close this and try again.</p>
+  }
+
+  return (
+    <div style={{ textAlign: 'center' }}>
+      {isPdf ? (
+        <iframe
+          src={url}
+          style={{ width: '100%', height: 500, border: 'none', borderRadius: 8 }}
+          title="Proof PDF"
+        />
+      ) : imgFailed ? (
+        <p style={{ color: 'var(--text-muted)' }}>
+          This file could not be displayed here. Use "Open in new tab" below.
+        </p>
+      ) : (
+        <img
+          src={url}
+          alt="Proof of payment"
+          onError={() => setImgFailed(true)}
+          style={{ maxWidth: '100%', maxHeight: 500, borderRadius: 8, objectFit: 'contain' }}
+        />
+      )}
+      <div style={{ marginTop: 16 }}>
+        <a href={url} target="_blank" rel="noreferrer">
+          <Button variant="secondary" size="sm">Open in new tab ↗</Button>
+        </a>
+      </div>
+    </div>
+  )
+}
+
 export default function Approvals() {
-  const [pending, setPending]   = useState([])
-  const [loading, setLoading]   = useState(true)
-  const [proofModal, setProofModal] = useState(null)   // { paymentId, url, proofPath }
-  const [actionLoading, setActionLoading] = useState(null)  // paymentId being processed
+  const [pending, setPending] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [proofModal, setProofModal] = useState(null)        // { paymentId, url, proofPath }
+  const [proofLoadingId, setProofLoadingId] = useState(null) // paymentId whose proof is loading
+  const [actionLoading, setActionLoading] = useState(null)   // paymentId being processed
 
   const load = async () => {
     setLoading(true)
     try {
       const res = await api.get('/payments/transfer/pending')
-      setPending(res.data.data || [])
+      setPending(res.data?.data || [])
     } catch {
       setPending([])
     } finally {
@@ -43,13 +111,29 @@ export default function Approvals() {
   }
 
   const viewProof = async (paymentId) => {
+    if (proofLoadingId) return
+    setProofLoadingId(paymentId)
     try {
       const res = await api.get(`/uploads/payment-proof/${paymentId}/signed-url`)
-      setProofModal({ paymentId, url: res.data.signed_url, proofPath: res.data.proof_path })
+      // Accept both a bare payload and an APIResponse-wrapped one.
+      const payload = res.data?.signed_url ? res.data : res.data?.data
+      if (!payload?.signed_url) {
+        toast.error('Proof file is not available')
+        return
+      }
+      setProofModal({
+        paymentId,
+        url: payload.signed_url,
+        proofPath: payload.proof_path || '',
+      })
     } catch {
       toast.error('Could not load proof file')
+    } finally {
+      setProofLoadingId(null)
     }
   }
+
+  const closeProof = () => setProofModal(null)
 
   return (
     <div className="animate-in">
@@ -115,7 +199,12 @@ export default function Approvals() {
                 {/* Actions */}
                 <div className="approval-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                   {p.proof_url && (
-                    <Button variant="secondary" size="sm" onClick={() => viewProof(p.id)}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={proofLoadingId === p.id}
+                      onClick={() => viewProof(p.id)}
+                    >
                       <Eye size={13} /> View Proof
                     </Button>
                   )}
@@ -124,7 +213,8 @@ export default function Approvals() {
                     size="sm"
                     loading={isLoading}
                     onClick={() => {
-                      const reason = prompt('Rejection reason (optional):') ?? ''
+                      const reason = prompt('Rejection reason (optional):')
+                      if (reason === null) return   // user cancelled the prompt: do nothing
                       handleAction(p.id, 'rejected', reason)
                     }}
                   >
@@ -145,27 +235,20 @@ export default function Approvals() {
         </div>
       )}
 
-      {/* Proof viewer modal */}
-      {proofModal && (
-        <Modal title="Proof of Payment" onClose={() => setProofModal(null)} width={680}>
-          <div style={{ textAlign: 'center' }}>
-            {proofModal.proofPath?.toLowerCase().endsWith('.pdf') ? (
-              <iframe src={proofModal.url} style={{ width: '100%', height: 500, border: 'none', borderRadius: 8 }} title="Proof PDF" />
-            ) : (
-              <img
-                src={proofModal.url}
-                alt="Proof of payment"
-                style={{ maxWidth: '100%', maxHeight: 500, borderRadius: 8, objectFit: 'contain' }}
-              />
-            )}
-            <div style={{ marginTop: 16 }}>
-              <a href={proofModal.url} target="_blank" rel="noreferrer">
-                <Button variant="secondary" size="sm">Open in new tab ↗</Button>
-              </a>
-            </div>
-          </div>
-        </Modal>
-      )}
+      {/* Proof viewer: boundary stays mounted so a modal error can't blank the page */}
+      <ProofBoundary
+        resetKey={proofModal?.paymentId ?? 'closed'}
+        onError={() => {
+          setProofModal(null)
+          toast.error('Could not display the proof here. Try "Open in new tab".')
+        }}
+      >
+        {proofModal && (
+          <Modal title="Proof of Payment" onClose={closeProof} width={680}>
+            <ProofContent url={proofModal.url} proofPath={proofModal.proofPath} />
+          </Modal>
+        )}
+      </ProofBoundary>
     </div>
   )
 }
