@@ -1,5 +1,5 @@
 .env
-migrations/*
+#migrations/*
 !migrations/038_transfer_approval_setting.sql
 node_modules/
 dist/
