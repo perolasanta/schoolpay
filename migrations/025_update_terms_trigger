@@ -1,0 +1,15 @@
+CREATE OR REPLACE FUNCTION schoolpay.enforce_single_active_term()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.is_active = TRUE THEN
+        UPDATE schoolpay.terms
+        SET is_active = FALSE
+        WHERE school_id = NEW.school_id
+        AND id != NEW.id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;

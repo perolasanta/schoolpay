@@ -1,5 +1,5 @@
 // src/pages/Approvals.jsx
-import { Component, useState, useEffect } from 'react'
+import { Component, useState, useEffect, useRef } from 'react'
 import { CheckCircle, XCircle, Eye, Clock } from 'lucide-react'
 import { PageHeader, Button, EmptyState, Modal, TableSkeleton } from '../components/ui'
 import api, { formatNaira, formatDate } from '../lib/api'
@@ -78,6 +78,7 @@ export default function Approvals() {
   const [proofModal, setProofModal] = useState(null)        // { paymentId, url, proofPath }
   const [proofLoadingId, setProofLoadingId] = useState(null) // paymentId whose proof is loading
   const [actionLoading, setActionLoading] = useState(null)   // paymentId being processed
+  const closingProof = useRef(false)
 
   const load = async () => {
     setLoading(true)
@@ -121,6 +122,7 @@ export default function Approvals() {
         toast.error('Proof file is not available')
         return
       }
+      closingProof.current = false
       setProofModal({
         paymentId,
         url: payload.signed_url,
@@ -133,7 +135,10 @@ export default function Approvals() {
     }
   }
 
-  const closeProof = () => setProofModal(null)
+  const closeProof = () => {
+    closingProof.current = true
+    setProofModal(null)
+  }
 
   return (
     <div className="animate-in">
@@ -239,6 +244,13 @@ export default function Approvals() {
       <ProofBoundary
         resetKey={proofModal?.paymentId ?? 'closed'}
         onError={() => {
+          // Modal teardown can surface as a boundary error in React. A user
+          // closing the viewer is expected and should not generate an alert.
+          if (closingProof.current) {
+            closingProof.current = false
+            return
+          }
+          closingProof.current = true
           setProofModal(null)
           toast.error('Could not display the proof here. Try "Open in new tab".')
         }}
