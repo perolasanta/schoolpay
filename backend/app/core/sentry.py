@@ -18,6 +18,8 @@ import sentry_sdk
 
 from app.core.config import settings
 
+logger = logging.getLogger(__name__)
+
 
 def init_sentry() -> None:
     """
@@ -32,32 +34,40 @@ def init_sentry() -> None:
     if not settings.SENTRY_DSN:
         return
 
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=settings.SENTRY_ENVIRONMENT,
+    # Monitoring must never take the API down: if Sentry is misconfigured or
+    # its SDK changes, log the failure and let the application start anyway.
+    try:
+        sentry_sdk.init(
+            dsn=settings.SENTRY_DSN,
+            environment=settings.SENTRY_ENVIRONMENT,
 
-        # Performance tracing — 20% sample rate is generous on free tier.
-        # Lower to 0.05 (5%) once you have more than 5 schools.
-        traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
+            # Performance tracing — 20% sample rate is generous on free tier.
+            # Lower to 0.05 (5%) once you have more than 5 schools.
+            traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
 
-        # Send 100% of errors (separate from traces)
-        sample_rate=1.0,
+            # Send 100% of errors (separate from traces)
+            sample_rate=1.0,
 
-        # Strip PII from events before they leave the server.
-        # Keeps student names and guardian phone numbers out of Sentry.
-        send_default_pii=False,
+            # Strip PII from events before they leave the server.
+            # Keeps student names and guardian phone numbers out of Sentry.
+            send_default_pii=False,
 
-        # Attach the git commit SHA to every event so you know
-        # exactly which build caused an error.
-        release=settings.APP_VERSION,
+            # Attach the git commit SHA to every event so you know
+            # exactly which build caused an error.
+            release=settings.APP_VERSION,
 
-        # Ignore noisy non-actionable errors
-        ignore_errors=[
-            KeyboardInterrupt,
-        ],
+            # Ignore noisy non-actionable errors
+            ignore_errors=[
+                KeyboardInterrupt,
+            ],
 
-        before_send=_before_send,
-    )
+            before_send=_before_send,
+        )
+    except Exception:
+        logger.warning(
+            "Sentry initialisation failed; continuing without error monitoring",
+            exc_info=True,
+        )
 
 
 def _before_send(event: dict, hint: dict) -> dict | None:
