@@ -122,6 +122,8 @@ School dashboard routes are defined in `school-dashboard/src/App.jsx`; public ro
 - App lifespan starts overdue-reminder, subscription, and demo-reset schedulers. Scheduler coordination uses a database lock RPC; scheduler-related settings are in `config.py`.
 - `GET /health` is a database-free liveness check; `GET /health/db` checks database reachability with a bounded timeout. Production API docs are disabled by configuration.
 - The login guard is process-local in-memory, so it is not a shared distributed rate limiter across workers.
+- New views are created with WITH (security_invoker = true).
+- New tables get ENABLE ROW LEVEL SECURITY in the same migration, even for backend-only tables.
 
 ## Local development and deployment references
 
