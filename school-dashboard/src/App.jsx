@@ -23,6 +23,7 @@ import Reports         from './pages/Reports'
 import Settings        from './pages/Settings'
 import Terms           from './pages/Terms'
 import Privacy         from './pages/Privacy'
+import RefundPolicy    from './pages/RefundPolicy'
 import ChangePassword  from './pages/ChangePassword'
 import ForgotPassword  from './pages/ForgotPassword'
 import ResetPassword   from './pages/ResetPassword'
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/pay/:token/callback" element={<PayPage />} />
           <Route path="/terms"               element={<Terms />} />
           <Route path="/privacy"             element={<Privacy />} />
+          <Route path="/refund-policy"       element={<RefundPolicy />} />
           <Route path="/change-password"     element={<AuthOnly><ChangePassword /></AuthOnly>} />
 
           {/* Dashboard — guarded: teachers get redirected to /students */}
