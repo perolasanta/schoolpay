@@ -12,15 +12,9 @@
 #   SENTRY_ENVIRONMENT=production   (or staging / development)
 #   SENTRY_TRACES_SAMPLE_RATE=0.2   (20% of requests traced — free tier safe)
 
-import sentry_sdk
-from sentry_sdk.integrations.fastapi import FastApiIntegration
-from sentry_sdk.integrations.starlette import StarletteIntegration
-try:
-    from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-except Exception:  # SQLAlchemy not installed
-    SqlalchemyIntegration = None
-from sentry_sdk.integrations.logging import LoggingIntegration
 import logging
+
+import sentry_sdk
 
 from app.core.config import settings
 
@@ -28,28 +22,19 @@ from app.core.config import settings
 def init_sentry() -> None:
     """
     Initialise Sentry SDK. Safe to call in all environments.
-    If SENTRY_DSN is not set, Sentry is silently disabled.
+    If SENTRY_DSN is not set, Sentry is disabled.
+
+    Starlette, FastAPI and SQLAlchemy integrations are auto-enabled by
+    sentry-sdk. They are deliberately not constructed here: their
+    constructor arguments have changed between SDK versions and must not
+    be able to break application startup.
     """
     if not settings.SENTRY_DSN:
         return
 
-    # Capture WARNING and above from Python logging into Sentry breadcrumbs.
-    # ERROR and above are sent as Sentry events automatically.
-    logging_integration = LoggingIntegration(
-        level=logging.WARNING,       # breadcrumbs from WARNING+
-        event_level=logging.ERROR,   # Sentry events from ERROR+
-    )
-
     sentry_sdk.init(
         dsn=settings.SENTRY_DSN,
         environment=settings.SENTRY_ENVIRONMENT,
-
-        integrations=[
-            StarletteIntegration(transaction_style="endpoint"),
-            FastApiIntegration(transaction_style="endpoint"),
-            *( [SqlalchemyIntegration()] if SqlalchemyIntegration else [] ),
-            logging_integration,
-        ],
 
         # Performance tracing — 20% sample rate is generous on free tier.
         # Lower to 0.05 (5%) once you have more than 5 schools.
