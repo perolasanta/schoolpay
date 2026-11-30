@@ -3,7 +3,7 @@
 // Parent opens: schoolpay.com.ng/pay/{token}
 
 import { useState, useEffect, useRef } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import {
   CheckCircle, XCircle, Upload, CreditCard,
   Building2, Download, Loader, Clock,
@@ -252,6 +252,17 @@ function Shell({ children, invoice }) {
         overflow: 'hidden',
       }}>
         {children}
+      </div>
+
+      {/* Legal links */}
+      <div style={{
+        width: '100%', maxWidth: 480, marginTop: 24,
+        display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '8px 16px',
+        fontSize: 11, color: 'rgba(255,255,255,0.3)',
+      }}>
+        <Link to="/terms">Terms</Link>
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/refund-policy">Refund Policy</Link>
       </div>
     </div>
   )

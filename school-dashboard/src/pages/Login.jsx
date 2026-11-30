@@ -126,6 +126,11 @@ export default function Login() {
         <p style={{ textAlign: 'center', marginTop: 24, fontSize: 12, color: 'var(--text-muted)' }}>
           SchoolPay — Fee Management for Nigerian Schools
         </p>
+        <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '6px 14px', marginTop: 10, fontSize: 12, color: 'var(--text-muted)' }}>
+          <Link to="/terms">Terms</Link>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/refund-policy">Refund Policy</Link>
+        </div>
       </div>
     </div>
   )
