@@ -1,7 +1,7 @@
 // src/components/LegalShell.jsx
 import { Link } from 'react-router-dom'
 
-export default function LegalShell({ title, subtitle, effectiveDate, children }) {
+export default function LegalShell({ title, subtitle, effectiveDate, dateLabel = 'Effective Date', children }) {
   return (
     <div className="legal-page" style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
       <header style={{
@@ -54,7 +54,7 @@ export default function LegalShell({ title, subtitle, effectiveDate, children })
           <h1 style={{ fontSize: 28, marginTop: 6 }}>{title}</h1>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>{subtitle}</div>
           <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <span className="badge badge-pending">Effective Date: {effectiveDate}</span>
+            <span className="badge badge-pending">{dateLabel}: {effectiveDate}</span>
             <span className="badge" style={{
               background: 'rgba(212,168,67,0.12)',
               color: 'var(--gold-400)',
