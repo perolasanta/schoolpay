@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SchoolPay — Refund and Dispute Policy</title>
+  <meta name="description" content="SchoolPay Refund and Dispute Policy for schools using the platform." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --navy-950: #040d18;
+      --navy-900: #0a1628;
+      --navy-800: #0f2040;
+      --navy-700: #162d58;
+      --gold-600: #b8860b;
+      --gold-500: #c9960f;
+      --gold-400: #dba820;
+      --gold-300: #e8c050;
+      --slate:    #8a9bb5;
+      --slate-light: #b4c4d8;
+      --white:    #f4f0e8;
+
+      --font-display: 'Cormorant Garamond', Georgia, serif;
+      --font-body:    'DM Sans', sans-serif;
+    }
+
+    body {
+      background: var(--navy-950);
+      color: var(--white);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.7;
+    }
+
+    a { color: var(--gold-300); text-decoration: none; }
+    a:hover { color: var(--gold-400); }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(4, 13, 24, 0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(201, 150, 15, 0.12);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      background: linear-gradient(135deg, var(--gold-600), var(--gold-500));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--navy-950);
+    }
+
+    .brand-text {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--white);
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--slate-light);
+    }
+
+    header {
+      padding: 48px 0 28px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold-300);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(32px, 4vw, 48px);
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .sub {
+      color: var(--slate-light);
+      max-width: 680px;
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .pill {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(201,150,15,0.12);
+      border: 1px solid rgba(201,150,15,0.2);
+      color: var(--gold-300);
+    }
+
+    .toc {
+      margin: 24px 0 32px;
+      padding: 18px 20px;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      background: var(--navy-900);
+    }
+
+    .toc-title {
+      font-size: 12px;
+      color: var(--slate);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .toc a {
+      display: block;
+      padding: 4px 0;
+      font-size: 14px;
+      color: var(--slate-light);
+    }
+
+    section {
+      padding: 18px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    section:last-of-type { border-bottom: none; }
+
+    h2 {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    ul {
+      margin-top: 8px;
+      padding-left: 18px;
+      color: var(--slate-light);
+    }
+
+    footer {
+      padding: 36px 0 40px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      margin-top: 32px;
+      font-size: 12px;
+      color: var(--slate);
+    }
+
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <div class="brand-mark">S</div>
+        <span class="brand-text">SchoolPay</span>
+      </a>
+      <div class="nav-links">
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://app.schoolpay.com.ng">Log in</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="container">
+    <div class="eyebrow">SchoolPay Legal</div>
+    <h1>Refund and Dispute Policy</h1>
+    <p class="sub">This Policy explains how school fee refunds and payment disputes are handled.</p>
+    <div class="pill-row">
+      <div class="pill">Last updated: November 30, 2026</div>
+      <div class="pill">Nigeria</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc">
+      <div class="toc-title">Table of Contents</div>
+      <a href="#responsible">1. Who is responsible.</a>
+      <a href="#refunds">2. Refunds of school fees.</a>
+      <a href="#duplicate">3. Duplicate or failed payments.</a>
+      <a href="#corrections">4. Corrections.</a>
+      <a href="#disputes">5. Disputes.</a>
+      <a href="#subscription">6. Subscription fees.</a>
+      <a href="#contact">7. Contact.</a>
+    </div>
+
+    <section id="responsible">
+      <h2>1. Who is responsible.</h2>
+      <p>SchoolPay provides software that helps schools issue invoices and record fee payments. Each school is the merchant for the fees it collects. SchoolPay does not hold school fees or parents' funds. Payments are settled directly to the school's bank account.</p>
+    </section>
+
+    <section id="refunds">
+      <h2>2. Refunds of school fees.</h2>
+      <p>Refund requests for school fees (including overpayments and duplicate payments) must be made to the school's bursar. Each school decides refunds according to its own fee policy and is responsible for processing them. Approved refunds are returned to the original payer.</p>
+    </section>
+
+    <section id="duplicate">
+      <h2>3. Duplicate or failed payments.</h2>
+      <p>Each payment is matched to a unique reference, and duplicate transactions are rejected. If a parent is charged but the invoice does not update, the parent should contact the school with the payment reference, and the school may report it to SchoolPay for investigation. SchoolPay will investigate within 3 business days and help the school correct the record.</p>
+    </section>
+
+    <section id="corrections">
+      <h2>4. Corrections.</h2>
+      <p>Payments are never deleted. If an error occurs, the school can void it, and the void is recorded in an audit trail with the date and the staff member responsible.</p>
+    </section>
+
+    <section id="disputes">
+      <h2>5. Disputes.</h2>
+      <p>Disputes about fees owed or refunds are between the parent and the school. For payment disputes or chargebacks raised through the payment processor, the school will provide the transaction details, and SchoolPay will supply payment records and logs on request.</p>
+    </section>
+
+    <section id="subscription">
+      <h2>6. Subscription fees.</h2>
+      <p>SchoolPay's subscription charges to schools are governed by the school's agreement with SchoolPay and are billed separately from school fees.</p>
+    </section>
+
+    <section id="contact">
+      <h2>7. Contact.</h2>
+      <p><a href="mailto:support@schoolpay.com.ng">support@schoolpay.com.ng</a>/<a href="tel:+2348066644210">+2348066644210</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <div>© 2026 SchoolPay. All rights reserved.</div>
+      <div>
+        <a href="/terms">Terms</a>
+        &nbsp;·&nbsp;
+        <a href="/privacy">Privacy</a>
+        &nbsp;·&nbsp;
+        <a href="/refund-policy">Refund Policy</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
