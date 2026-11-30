@@ -5,7 +5,7 @@
 #
 # Install:
 #   pip install sentry-sdk[fastapi]
-#   Add to requirements.txt: sentry-sdk[fastapi]==2.19.2
+#   Pinned in requirements.txt: sentry-sdk[fastapi]==2.54.0
 #
 # Environment variables needed in .env:
 #   SENTRY_DSN=https://xxx@oXXX.ingest.sentry.io/XXXX

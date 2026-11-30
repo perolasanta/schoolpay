@@ -47,4 +47,4 @@ python-dotenv>=1.0.1           # Load .env in development
 openpyxl>=3.1.2
 
 # ── Sentry for Error Tracking ─────────────────────────────────────────────
-sentry-sdk[fastapi]>=2.54
+sentry-sdk[fastapi]==2.54.0
