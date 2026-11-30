@@ -230,8 +230,9 @@ export default function Subscriptions() {
                 style={{ marginTop: 3 }}
               />
               <span>
-                I agree to SchoolPay’s <a href="/terms" target="_blank" rel="noreferrer">Terms of Service</a> and{' '}
-                <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.
+                I agree to SchoolPay’s <a href="/terms" target="_blank" rel="noreferrer">Terms of Service</a>,{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a> and{' '}
+                <a href="/refund-policy" target="_blank" rel="noreferrer">Refund Policy</a>.
                 {tosSaving && <span style={{ marginLeft: 6, color: 'var(--text-muted)' }}>Saving…</span>}
               </span>
             </label>

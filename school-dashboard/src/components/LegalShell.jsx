@@ -41,6 +41,7 @@ export default function LegalShell({ title, subtitle, effectiveDate, dateLabel =
           <nav style={{ display: 'flex', gap: 14, fontSize: 12 }}>
             <Link to="/terms">Terms</Link>
             <Link to="/privacy">Privacy</Link>
+            <Link to="/refund-policy">Refund Policy</Link>
             <Link to="/login" style={{ color: 'var(--text-secondary)' }}>Back to Login</Link>
           </nav>
         </div>
