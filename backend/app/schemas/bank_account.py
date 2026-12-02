@@ -23,6 +23,10 @@ class BankAccountCreateRequest(BaseModel):
         description="10-digit NUBAN account number",
         examples=["0123456789"],
     )
+    # Optional when Paystack is unavailable. These are stored for display
+    # only and never used as proof that the account was verified.
+    bank_name: Optional[str] = None
+    account_name: Optional[str] = None
 
     @field_validator("account_number")
     @classmethod
@@ -49,6 +53,8 @@ class BankAccountUpdateRequest(BaseModel):
     """
     bank_code: Optional[str] = None
     account_number: Optional[str] = None
+    bank_name: Optional[str] = None
+    account_name: Optional[str] = None
 
     @field_validator("account_number")
     @classmethod
@@ -75,6 +81,7 @@ class BankAccountResponse(BaseModel):
     account_name: str
     paystack_subaccount_code: Optional[str]
     is_verified: bool
+    verification_status: str
     created_at: str
     updated_at: str
 
@@ -82,6 +89,10 @@ class BankAccountResponse(BaseModel):
     def from_db(cls, row: dict) -> "BankAccountResponse":
         acct = row.get("account_number", "")
         masked = ("*" * (len(acct) - 4) + acct[-4:]) if len(acct) >= 4 else acct
+        is_verified = bool(row.get("is_verified", False))
+        verification_status = row.get("verification_status") or (
+            "verified" if is_verified else "unverified"
+        )
         return cls(
             id=row["id"],
             school_id=row["school_id"],
@@ -90,7 +101,8 @@ class BankAccountResponse(BaseModel):
             account_number_masked=masked,
             account_name=row["account_name"],
             paystack_subaccount_code=row.get("paystack_subaccount_code"),
-            is_verified=row.get("is_verified", False),
+            is_verified=is_verified,
+            verification_status=verification_status,
             created_at=str(row["created_at"]),
             updated_at=str(row["updated_at"]),
         )

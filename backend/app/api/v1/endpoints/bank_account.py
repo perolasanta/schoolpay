@@ -39,6 +39,84 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/schools/bank-account", tags=["Bank Account"])
 
+# Used only to keep the bank dropdown usable when Paystack cannot be
+# reached. It is a convenience list, not a verification source.
+FALLBACK_BANKS = [
+    {"name": "Access Bank", "code": "044"},
+    {"name": "Citibank Nigeria", "code": "023"},
+    {"name": "Ecobank Nigeria", "code": "050"},
+    {"name": "Fidelity Bank", "code": "070"},
+    {"name": "First Bank of Nigeria", "code": "011"},
+    {"name": "First City Monument Bank", "code": "214"},
+    {"name": "Guaranty Trust Bank", "code": "058"},
+    {"name": "Heritage Bank", "code": "030"},
+    {"name": "Keystone Bank", "code": "082"},
+    {"name": "Polaris Bank", "code": "076"},
+    {"name": "Providus Bank", "code": "101"},
+    {"name": "Stanbic IBTC Bank", "code": "221"},
+    {"name": "Standard Chartered Bank", "code": "068"},
+    {"name": "Sterling Bank", "code": "232"},
+    {"name": "Union Bank of Nigeria", "code": "032"},
+    {"name": "United Bank for Africa", "code": "033"},
+    {"name": "Unity Bank", "code": "215"},
+    {"name": "Wema Bank", "code": "035"},
+    {"name": "Zenith Bank", "code": "057"},
+]
+
+
+def _fallback_bank_name(bank_code: str) -> Optional[str]:
+    for bank in FALLBACK_BANKS:
+        if bank["code"] == str(bank_code):
+            return bank["name"]
+    return None
+
+
+async def _try_resolve_account(bank_code: str, account_number: str) -> tuple[Optional[dict], Optional[Exception]]:
+    """
+    Resolve an account when Paystack is reachable.
+
+    An explicit 422 means the account details are wrong, so that is surfaced.
+    A network error, timeout, auth failure or provider 5xx returns (None, exc)
+    so the caller can save the details as unverified instead of losing them.
+    """
+    try:
+        return await _resolve_account(bank_code, account_number), None
+    except HTTPException as exc:
+        if exc.status_code == 422:
+            raise
+        logger.warning(
+            "Paystack account resolve unavailable bank=%s acct=%s status=%s",
+            bank_code, account_number, exc.status_code,
+        )
+        return None, exc
+    except Exception as exc:
+        logger.warning(
+            "Paystack account resolve failed bank=%s acct=%s err=%s",
+            bank_code, account_number, exc,
+        )
+        return None, exc
+
+
+def _account_name_for_unverified(provided: Optional[str], existing: Optional[str] = None) -> str:
+    provided = (provided or "").strip()
+    existing = (existing or "").strip()
+    if provided:
+        return provided
+    if existing and existing != "Pending verification":
+        return existing
+    return "Pending verification"
+
+
+async def _school_name(school_id: str) -> str:
+    school_result = (
+        supabase_admin.table("schools")
+        .select("name")
+        .eq("id", school_id)
+        .maybe_single()
+        .execute()
+    )
+    return (school_result.data or {}).get("name", f"School {school_id[:8]}")
+
 
 # ═══════════════════════════════════════════════════════════
 # Paystack helpers
@@ -216,50 +294,71 @@ async def create_bank_account(
             detail="A bank account is already set up for this school. Use PATCH to update it.",
         )
 
-    # 2. Verify account with Paystack — get confirmed account_name
-    resolved = await _resolve_account(body.bank_code, body.account_number)
-    account_name = resolved["account_name"]
+    # 2. Verify with Paystack only when online payments are switched on.
+    #    If it is off or unreachable, keep the school's details and mark
+    #    them unverified — never pretend the account was checked.
+    resolved: Optional[dict] = None
+    if settings.PAYSTACK_ENABLED:
+        resolved, _ = await _try_resolve_account(body.bank_code, body.account_number)
 
-    # 3. Get human-readable bank name
-    bank_name = await _get_bank_name(body.bank_code)
+    verified = False
+    subaccount: dict = {}
 
-    # 4. Fetch school name for Paystack subaccount business_name
-    school_result = (
-        supabase_admin.table("schools")
-        .select("name")
-        .eq("id", str(user.school_id))
-        .maybe_single()
-        .execute()
-    )
-    school_name = (school_result.data or {}).get("name", f"School {str(user.school_id)[:8]}")
+    if resolved:
+        account_name = resolved["account_name"]
+        bank_name = await _get_bank_name(body.bank_code)
+        if not bank_name or bank_name == body.bank_code:
+            bank_name = body.bank_name or _fallback_bank_name(body.bank_code) or body.bank_code
 
-    # 5. Create Paystack subaccount
-    subaccount = await _create_paystack_subaccount(
-        business_name=school_name,
-        bank_code=body.bank_code,
-        account_number=body.account_number,
-        school_id=str(user.school_id),
-    )
+        # 3. Create Paystack subaccount. If this call fails, still save
+        #    the bank details but leave the account unverified.
+        try:
+            subaccount = await _create_paystack_subaccount(
+                business_name=await _school_name(str(user.school_id)),
+                bank_code=body.bank_code,
+                account_number=body.account_number,
+                school_id=str(user.school_id),
+            )
+            verified = bool(subaccount.get("subaccount_code"))
+        except Exception as exc:
+            logger.warning(
+                "Bank account saved without subaccount school=%s err=%s",
+                user.school_id, exc,
+            )
+            subaccount = {}
+    else:
+        account_name = _account_name_for_unverified(body.account_name)
+        bank_name = (
+            body.bank_name
+            or _fallback_bank_name(body.bank_code)
+            or body.bank_code
+        )
 
-    # 6. Store in DB
+    # 4. Store in DB. Subaccount fields are only written after a real
+    #    Paystack check and subaccount creation.
     row = db.insert("school_bank_accounts", {
         "bank_name":                bank_name,
         "bank_code":                body.bank_code,
         "account_number":           body.account_number,
         "account_name":             account_name,
-        "paystack_subaccount_code": subaccount.get("subaccount_code"),
-        "paystack_subaccount_id":   subaccount.get("id"),
-        "is_verified":              True,
+        "paystack_subaccount_code": subaccount.get("subaccount_code") if verified else None,
+        "paystack_subaccount_id":   subaccount.get("id") if verified else None,
+        "is_verified":              verified,
+        "verification_status":      "verified" if verified else "unverified",
     })
 
     logger.info(
-        "Bank account created school=%s subaccount=%s",
-        user.school_id, subaccount.get("subaccount_code"),
+        "Bank account created school=%s verified=%s subaccount=%s",
+        user.school_id, verified, subaccount.get("subaccount_code"),
     )
 
     return APIResponse(
         data=BankAccountResponse.from_db(row),
-        message=f"Bank account verified and registered. Account: {account_name}.",
+        message=(
+            f"Bank account verified and registered. Account: {account_name}."
+            if verified
+            else "Bank details saved. Verification is pending review by SchoolPay support."
+        ),
     )
 
 
@@ -320,56 +419,99 @@ async def update_bank_account(
     current = existing.data[0]
     new_bank_code    = body.bank_code or current["bank_code"]
     new_account_num  = body.account_number or current["account_number"]
+    current_verified = bool(current.get("is_verified")) and (
+        current.get("verification_status") in (None, "verified")
+    )
 
-    # Only hit Paystack if something actually changed
+    # Only hit Paystack if the account details changed, or an existing
+    # account still needs verification.
     changed = (
         new_bank_code != current["bank_code"] or
         new_account_num != current["account_number"]
     )
+    needs_verification = changed or not current_verified
 
-    if not changed:
+    if not changed and not needs_verification:
         return APIResponse(
             data=BankAccountResponse.from_db(current),
             message="No changes detected.",
         )
 
-    # Re-verify new account details
-    resolved = await _resolve_account(new_bank_code, new_account_num)
-    account_name = resolved["account_name"]
-    bank_name = await _get_bank_name(new_bank_code)
+    resolved: Optional[dict] = None
+    if settings.PAYSTACK_ENABLED:
+        resolved, _ = await _try_resolve_account(new_bank_code, new_account_num)
 
-    # Update Paystack subaccount if it exists
+    verified = False
     subaccount_code = current.get("paystack_subaccount_code")
-    if subaccount_code:
-        school_result = (
-            supabase_admin.table("schools")
-            .select("name")
-            .eq("id", str(user.school_id))
-            .maybe_single()
-            .execute()
-        )
-        school_name = (school_result.data or {}).get("name", "School")
-        await _update_paystack_subaccount(
-            subaccount_code=subaccount_code,
-            bank_code=new_bank_code,
-            account_number=new_account_num,
-            business_name=school_name,
+    subaccount_id = current.get("paystack_subaccount_id")
+
+    if resolved:
+        account_name = resolved["account_name"]
+        bank_name = await _get_bank_name(new_bank_code)
+        if not bank_name or bank_name == new_bank_code:
+            bank_name = body.bank_name or _fallback_bank_name(new_bank_code) or new_bank_code
+
+        try:
+            school_name = await _school_name(str(user.school_id))
+            if subaccount_code:
+                await _update_paystack_subaccount(
+                    subaccount_code=subaccount_code,
+                    bank_code=new_bank_code,
+                    account_number=new_account_num,
+                    business_name=school_name,
+                )
+            else:
+                subaccount = await _create_paystack_subaccount(
+                    business_name=school_name,
+                    bank_code=new_bank_code,
+                    account_number=new_account_num,
+                    school_id=str(user.school_id),
+                )
+                subaccount_code = subaccount.get("subaccount_code")
+                subaccount_id = subaccount.get("id")
+            verified = bool(subaccount_code)
+        except Exception as exc:
+            logger.warning(
+                "Bank account updated without Paystack verification school=%s err=%s",
+                user.school_id, exc,
+            )
+            subaccount_code = None
+            subaccount_id = None
+    else:
+        account_name = _account_name_for_unverified(body.account_name, current.get("account_name"))
+        bank_name = (
+            body.bank_name
+            or _fallback_bank_name(new_bank_code)
+            or current.get("bank_name")
+            or new_bank_code
         )
 
-    # Update DB
+    # A changed account must never keep the old subaccount code. Clearing
+    # it also guarantees online checkout cannot route to stale details.
+    if changed and not verified:
+        subaccount_code = None
+        subaccount_id = None
+
     updated = db.update("school_bank_accounts", {
-        "bank_name":      bank_name,
-        "bank_code":      new_bank_code,
-        "account_number": new_account_num,
-        "account_name":   account_name,
-        "is_verified":    True,
+        "bank_name":                bank_name,
+        "bank_code":                new_bank_code,
+        "account_number":           new_account_num,
+        "account_name":             account_name,
+        "paystack_subaccount_code": subaccount_code,
+        "paystack_subaccount_id":   subaccount_id,
+        "is_verified":              verified,
+        "verification_status":      "verified" if verified else "unverified",
     }, record_id=current["id"])
 
-    logger.info("Bank account updated school=%s", user.school_id)
+    logger.info("Bank account updated school=%s verified=%s", user.school_id, verified)
 
     return APIResponse(
         data=BankAccountResponse.from_db(updated),
-        message=f"Bank account updated. New account: {account_name}.",
+        message=(
+            f"Bank account updated. New account: {account_name}."
+            if verified
+            else "Bank details saved. Verification is pending review by SchoolPay support."
+        ),
     )
 
 
@@ -379,13 +521,22 @@ async def list_banks(
 ):
     """
     Returns Paystack bank list for dropdowns.
+    Falls back to a static list when Paystack is disabled or unreachable,
+    so a school can still save transfer details.
     Only school_admin can call this.
     """
-    banks = await _fetch_banks()
-    simplified = [
-        {"name": b.get("name"), "code": str(b.get("code"))}
-        for b in banks
-        if b.get("name") and b.get("code") and b.get("active", True)
-    ]
-    simplified.sort(key=lambda b: b["name"].lower())
-    return APIResponse(data=simplified)
+    if not settings.PAYSTACK_ENABLED:
+        return APIResponse(data=FALLBACK_BANKS)
+
+    try:
+        banks = await _fetch_banks()
+        simplified = [
+            {"name": b.get("name"), "code": str(b.get("code"))}
+            for b in banks
+            if b.get("name") and b.get("code") and b.get("active", True)
+        ]
+        simplified.sort(key=lambda b: b["name"].lower())
+        return APIResponse(data=simplified or FALLBACK_BANKS)
+    except Exception as exc:
+        logger.warning("Bank list unavailable, using fallback list: %s", exc)
+        return APIResponse(data=FALLBACK_BANKS)

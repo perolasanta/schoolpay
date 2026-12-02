@@ -39,6 +39,39 @@ def is_demo(school_id: str) -> bool:
     return get_school_mode(school_id) == "demo"
 
 
+ONLINE_PAYMENTS_DISABLED_DETAIL = (
+    "Online payments are not enabled for this school. Please use bank transfer instead."
+)
+
+
+def online_payments_enabled(school_id: str | None) -> bool:
+    """
+    True only when the platform switch AND the school's own flag are on.
+
+    Fails closed: if the school cannot be read, online payments are treated
+    as disabled rather than silently falling through to a checkout.
+    """
+    if not settings.PAYSTACK_ENABLED or not school_id:
+        return False
+    try:
+        result = (
+            supabase_admin.table("schools")
+            .select("online_payments_enabled")
+            .eq("id", str(school_id))
+            .limit(1)
+            .execute()
+        )
+        row = (result.data or [{}])[0]
+        return bool(row.get("online_payments_enabled"))
+    except Exception as exc:
+        logger.error(
+            "Could not resolve online payment setting school=%s err=%s",
+            school_id,
+            exc,
+        )
+        return False
+
+
 def resolve_paystack_credentials(school_id: str) -> tuple[str, str]:
     """
     Returns (secret_key, public_key) based on school mode.
