@@ -55,6 +55,8 @@ export default function Schools() {
   const [detailData, setDetailData]   = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [actionLoading, setActionLoading] = useState(null)
+  const [onlineLoading, setOnlineLoading] = useState(null)
+  const [verifyLoading, setVerifyLoading] = useState(null)
   const [demoResetLoading, setDemoResetLoading] = useState(null)
   const [demoSeedLoading, setDemoSeedLoading] = useState(false)
   const [nowMs, setNowMs]             = useState(() => Date.now())
@@ -142,6 +144,45 @@ export default function Schools() {
       if (detail?.id === schoolId) setDetail(d => ({ ...d, subscription_status: 'suspended' }))
     } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
     finally { setActionLoading(null) }
+  }
+
+  const handleToggleOnline = async (schoolId, nextEnabled) => {
+    setOnlineLoading(schoolId)
+    try {
+      await api.patch(`/platform/schools/${schoolId}`, { online_payments_enabled: nextEnabled })
+      toast.success(nextEnabled ? 'Online payments enabled' : 'Online payments disabled')
+      setDetailData(prev => prev ? {
+        ...prev,
+        school: { ...prev.school, online_payments_enabled: nextEnabled },
+      } : prev)
+      load()
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to update online payments')
+    } finally {
+      setOnlineLoading(null)
+    }
+  }
+
+  const handleVerifyBank = async (schoolId) => {
+    const currentName = detailData?.bank_account?.account_name || ''
+    const accountName = window.prompt(
+      'Account name to show to parents (optional):',
+      currentName === 'Pending verification' ? '' : currentName
+    )
+    if (accountName === null) return
+    setVerifyLoading(schoolId)
+    try {
+      await api.post(`/platform/schools/${schoolId}/bank-account/verify`, {
+        account_name: accountName.trim() || undefined,
+        note: 'Manually verified by platform admin',
+      })
+      toast.success('Bank account marked as verified')
+      if (detail) await openDetail(detail)
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to verify bank account')
+    } finally {
+      setVerifyLoading(null)
+    }
   }
 
   const handleResetDemo = async (schoolId) => {
@@ -609,9 +650,9 @@ export default function Schools() {
                   ['State', detailData.school.state],
                   ['Address', detailData.school.address],
                   ['Status', detailData.school.subscription_status],
-                  ['Subaccount', (() => {
+                  ['Bank Account', (() => {
                     const bank = detailData.bank_account
-                    if (bank?.is_verified) {
+                    if (bank?.is_verified || bank?.verification_status === 'verified') {
                       return (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: 'rgba(34,197,94,0.15)', color: 'var(--success)', fontSize: 11, fontWeight: 600 }}>
                           Verified
@@ -621,7 +662,7 @@ export default function Schools() {
                     if (bank) {
                       return (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: 'var(--warning)', fontSize: 11, fontWeight: 600 }}>
-                          Pending
+                          Unverified, pending review
                         </span>
                       )
                     }
@@ -631,6 +672,11 @@ export default function Schools() {
                       </span>
                     )
                   })()],
+                  ['Online Payments', (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: detailData.school.online_payments_enabled ? 'rgba(34,197,94,0.15)' : 'rgba(148,163,184,0.12)', color: detailData.school.online_payments_enabled ? 'var(--success)' : 'var(--text-muted)', fontSize: 11, fontWeight: 600 }}>
+                      {detailData.school.online_payments_enabled ? 'Enabled' : 'Disabled'}
+                    </span>
+                  )],
                   ['Trial Ends', detailData.school.trial_ends_at ? detailData.school.trial_ends_at.slice(0,10) : '—'],
                   ['Mode', detailData.school.mode || 'live'],
                   ['Last Reset', detailData.school.demo_last_reset_at ? detailData.school.demo_last_reset_at.slice(0,10) : '—'],
@@ -666,6 +712,46 @@ export default function Schools() {
                   </div>
                 </div>
               )}
+
+              <div style={{ background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>Online payments</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Allow this school to accept Paystack checkout.</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={detailData.school.online_payments_enabled ? 'danger' : 'success'}
+                    loading={onlineLoading === detail.id}
+                    onClick={() => handleToggleOnline(detail.id, !detailData.school.online_payments_enabled)}
+                  >
+                    {detailData.school.online_payments_enabled ? 'Disable' : 'Enable'}
+                  </Button>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>Bank account</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      {detailData.bank_account
+                        ? `${detailData.bank_account.bank_name} · ${detailData.bank_account.account_name}`
+                        : 'No bank account saved yet.'}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="success"
+                    loading={verifyLoading === detail.id}
+                    disabled={
+                      !detailData.bank_account ||
+                      detailData.bank_account.is_verified ||
+                      detailData.bank_account.verification_status === 'verified'
+                    }
+                    onClick={() => handleVerifyBank(detail.id)}
+                  >
+                    Mark verified
+                  </Button>
+                </div>
+              </div>
 
               <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
                 {detailData.school.mode === 'demo' && (
