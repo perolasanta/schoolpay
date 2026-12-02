@@ -42,6 +42,7 @@ from app.core.security import require_platform_admin, CurrentUser, create_access
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 from app.services.notification_service import _termii_api_url
 from app.services.activity_service import log_activity
+from app.api.v1.endpoints.bank_account import FALLBACK_BANKS
 from app.services.demo_school_service import reset_demo_school as reset_demo_school_service
 from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util, reset_demo_school_to_seed
 
@@ -124,14 +125,20 @@ async def list_banks(
     admin: CurrentUser = Depends(require_platform_admin),
 ):
     """Return Paystack bank list for onboarding dropdowns."""
-    banks = await _fetch_banks()
-    simplified = [
-        {"name": b.get("name"), "code": str(b.get("code"))}
-        for b in banks
-        if b.get("name") and b.get("code") and b.get("active", True)
-    ]
-    simplified.sort(key=lambda b: b["name"].lower())
-    return APIResponse(data=simplified)
+    if not settings.PAYSTACK_ENABLED:
+        return APIResponse(data=FALLBACK_BANKS)
+
+    try:
+        banks = await _fetch_banks()
+        simplified = [
+            {"name": b.get("name"), "code": str(b.get("code"))}
+            for b in banks
+            if b.get("name") and b.get("code") and b.get("active", True)
+        ]
+        simplified.sort(key=lambda b: b["name"].lower())
+        return APIResponse(data=simplified or FALLBACK_BANKS)
+    except Exception:
+        return APIResponse(data=FALLBACK_BANKS)
 
 
 @router.get("/banks/resolve", response_model=APIResponse[dict])
