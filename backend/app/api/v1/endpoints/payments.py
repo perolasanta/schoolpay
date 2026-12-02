@@ -54,7 +54,12 @@ from app.utils.idempotency import (
     mark_webhook_event_seen,
 )
 from app.services.pricing_service import build_paystack_charge
-from app.services.school_mode_service import resolve_paystack_credentials, is_demo
+from app.services.school_mode_service import (
+    resolve_paystack_credentials,
+    is_demo,
+    online_payments_enabled,
+    ONLINE_PAYMENTS_DISABLED_DETAIL,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +85,21 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
     try:
         ttl_seconds = settings.IDEMPOTENCY_TTL_SECONDS
 
+        invoice = (
+            supabase_admin.table("invoices")
+            .select("id, school_id, student_id, total_amount, amount_paid, status, currency")
+            .eq("payment_token", str(body.payment_token))
+            .limit(1)
+            .execute()
+        )
+        if not invoice.data:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+
+        inv = invoice.data[0]
+        school_id = str(inv["school_id"])
+        if not online_payments_enabled(school_id):
+            raise HTTPException(status_code=403, detail=ONLINE_PAYMENTS_DISABLED_DETAIL)
+
         # Shared store-backed idempotency (works across gunicorn workers in one app instance).
         idem_key = request.headers.get("x-idempotency-key") or f"{body.invoice_id}:{body.payment_token}:{body.email.strip().lower()}"
         replay = get_init_replay(idem_key, ttl_seconds=ttl_seconds)
@@ -93,18 +113,6 @@ async def initialize_payment(body: InitializePaymentRequest, request: Request):
                 message="Idempotent replay",
             )
 
-        invoice = (
-            supabase_admin.table("invoices")
-            .select("id, school_id, student_id, total_amount, amount_paid, status, currency")
-            .eq("payment_token", str(body.payment_token))
-            .limit(1)
-            .execute()
-        )
-        if not invoice.data:
-            raise HTTPException(status_code=404, detail="Invoice not found")
-
-        inv = invoice.data[0]
-        school_id = str(inv["school_id"])
         if inv["status"] == "paid":
             raise HTTPException(status_code=400, detail="This invoice is already fully paid.")
 
@@ -909,7 +917,7 @@ async def payment_callback(reference: str = Query(...)):
     payment = (
         supabase_admin.table("payments")
         .select(
-            "id, amount, status, payment_method, receipt_number, "
+            "id, school_id, amount, status, payment_method, receipt_number, "
             "payment_date, reference, "
             "invoices("
             "  total_amount, amount_paid, status, "
@@ -926,7 +934,11 @@ async def payment_callback(reference: str = Query(...)):
     if not payment.data:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
-    pay     = payment.data[0]
+    pay = payment.data[0]
+    callback_school_id = str(pay.get("school_id") or "")
+    if not online_payments_enabled(callback_school_id):
+        raise HTTPException(status_code=403, detail=ONLINE_PAYMENTS_DISABLED_DETAIL)
+
     inv     = pay.get("invoices") or {}
     student = inv.get("students") or {}
     term    = inv.get("terms") or {}

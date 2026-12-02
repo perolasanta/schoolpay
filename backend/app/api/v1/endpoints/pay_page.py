@@ -33,7 +33,12 @@ from app.core.database import supabase_admin, make_query_client
 from app.core.sentry import capture_payment_error
 from app.services.invoice_service import get_invoice_by_token
 from app.services.pricing_service import build_paystack_charge
-from app.services.school_mode_service import resolve_paystack_credentials, is_demo
+from app.services.school_mode_service import (
+    resolve_paystack_credentials,
+    is_demo,
+    online_payments_enabled,
+    ONLINE_PAYMENTS_DISABLED_DETAIL,
+)
 from app.utils.sms import send_payment_success_notifications
 from app.utils.pdf_receipt import generate_receipt_pdf
 from app.utils.receipt import generate_receipt_number
@@ -72,24 +77,35 @@ async def get_payment_page(token: str):
     # We use school_id from the invoice — no cross-school data possible.
     school_id = inv.get("school_id")
 
+    # Online checkout is available only when the platform switch and this
+    # school's own flag are both on. Bank transfer remains available always.
+    online_enabled = online_payments_enabled(str(school_id)) if school_id else False
+
     # Enrich with Paystack public key (safe — this is the PUBLIC key)
-    if school_id:
+    if online_enabled:
         _, paystack_public = resolve_paystack_credentials(str(school_id))
         inv["paystack_public_key"] = paystack_public
     else:
-        inv["paystack_public_key"] = settings.PAYSTACK_PUBLIC_KEY
+        inv["paystack_public_key"] = ""
     inv["payment_token"] = token
 
-    # Don't show the payment form if already fully paid
+    # Don't show any payment form if already fully paid
     balance = Decimal(str(inv["balance"]))
-    inv["can_pay_online"] = balance > 0 and inv["status"] != "paid"
+    online_available = online_enabled and balance > 0 and inv["status"] != "paid"
+    inv["online_payments_enabled"] = online_enabled
+    inv["online_payments_available"] = online_available
+    # Keep the old field name for older clients, but it now reflects the
+    # actual availability of online checkout for this school.
+    inv["can_pay_online"] = online_available
+
     inv["bank_account"] = None
     if school_id:
+        # Show the school's saved account even when it is unverified: the
+        # details are still the correct destination for a manual transfer.
         bank_result = (
             make_query_client().table("school_bank_accounts")
-            .select("bank_name, account_number, account_name")
+            .select("bank_name, account_number, account_name, is_verified, verification_status")
             .eq("school_id", str(school_id))
-            .eq("is_verified", True)
             .limit(1)
             .execute()
         )
@@ -99,6 +115,10 @@ async def get_payment_page(token: str):
                 "bank_name":      b["bank_name"],
                 "account_number": b["account_number"],   # full number — parent needs this
                 "account_name":   b["account_name"],
+                "is_verified":    bool(b.get("is_verified")),
+                "verification_status": b.get("verification_status") or (
+                    "verified" if b.get("is_verified") else "unverified"
+                ),
             }
 
     return inv
@@ -151,6 +171,9 @@ async def initiate_paystack_payment(token: str, body: InitiateOnlinePayment):
         inv = inv_result.data[0]
         school_id = str(inv.get("school_id") or "")
         invoice_id = str(inv.get("id") or "")
+
+        if not online_payments_enabled(school_id):
+            raise HTTPException(status_code=403, detail=ONLINE_PAYMENTS_DISABLED_DETAIL)
 
         if inv["status"] == "paid":
             raise HTTPException(
