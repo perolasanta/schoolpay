@@ -18,7 +18,7 @@ const EMPTY_FORM = {
   minimum_billing_floor: 100,
   admin_name: '', admin_email: '', admin_password: '',
   start_trial: true, referred_by_subdomain: '',
-  bank_code: '', account_number: '',
+  bank_code: '', account_number: '', bank_name: '', account_name: '',
   termii_api_key: '', termii_sender_id: '',
   referral_code: '',
 }
@@ -535,7 +535,9 @@ export default function Schools() {
                   value={form.bank_code}
                   onChange={e => {
                     const bankCode = e.target.value
+                    const selectedBank = bankList.find(b => b.code === bankCode)
                     handleFormChange('bank_code', bankCode)
+                    handleFormChange('bank_name', selectedBank?.name || '')
                     setResolvedAccountName('')
                     setResolveAccountError('')
                     setLastResolvedKey('')
@@ -578,6 +580,15 @@ export default function Schools() {
                   </div>
                 )}
               </div>
+            </div>
+            <div>
+              <label style={lStyle}>Account Name <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional, used when Paystack is unavailable)</span></label>
+              <input
+                style={iStyle}
+                value={form.account_name}
+                onChange={e => handleFormChange('account_name', e.target.value)}
+                placeholder="Name on the school bank account"
+              />
             </div>
 
             {/* SMS setup */}
