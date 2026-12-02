@@ -40,8 +40,13 @@ class Settings(BaseSettings):
     # Migration 000 sets search_path automatically — you don't need
     # to prefix every table name in queries.
     DB_SCHEMA: str = "schoolpay"
-    ENVIRONMENT: str = "development"        # development | production
+    # Safe default: anything that is not explicitly marked as
+    # staging/development is treated as production.
+    ENVIRONMENT: str = "production"         # production | staging | development
     DEBUG: bool = False
+    # Master switch for background schedulers. Staging turns this off so
+    # it can never send reminders or reset demo data on a timer.
+    SCHEDULERS_ENABLED: bool = True
     # PRIORITY-0: Keep production logs at INFO and suppress verbose HTTP wire logs by default.
     HTTP_CLIENT_DEBUG_LOGS: bool = False
 
@@ -131,6 +136,10 @@ class Settings(BaseSettings):
     # Set to "meta_cloud" to route WhatsApp messages to Meta WhatsApp Cloud API.
     WHATSAPP_PROVIDER: str = "termii"
 
+    # Comma-separated phone numbers allowed to receive SMS/WhatsApp when
+    # ENVIRONMENT != production. Empty means send to nobody.
+    NOTIFY_ALLOWLIST: str = ""
+
 
     # ── n8n Automation ───────────────────────────────────────
     N8N_WEBHOOK_BASE_URL: str = "http://n8n:5678/webhook"
@@ -181,6 +190,10 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.ENVIRONMENT == "development"
+
+    @property
+    def is_staging(self) -> bool:
+        return self.ENVIRONMENT == "staging"
 
 
 # Single instance — import this everywhere

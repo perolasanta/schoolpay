@@ -37,9 +37,17 @@ def init_sentry() -> None:
     # Monitoring must never take the API down: if Sentry is misconfigured or
     # its SDK changes, log the failure and let the application start anyway.
     try:
+        # Non-production deployments always identify themselves by their
+        # ENVIRONMENT name so staging/development events can never be
+        # mistaken for production events, even if SENTRY_ENVIRONMENT is
+        # left at its production default.
+        sentry_environment = settings.SENTRY_ENVIRONMENT
+        if settings.ENVIRONMENT != "production":
+            sentry_environment = settings.ENVIRONMENT
+
         sentry_sdk.init(
             dsn=settings.SENTRY_DSN,
-            environment=settings.SENTRY_ENVIRONMENT,
+            environment=sentry_environment,
 
             # Performance tracing — 20% sample rate is generous on free tier.
             # Lower to 0.05 (5%) once you have more than 5 schools.
