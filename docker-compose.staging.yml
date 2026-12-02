@@ -81,9 +81,9 @@ services:
       context: ./super-admin
       args:
         VITE_API_URL: ${STAGING_API_URL:-https://staging-api.schoolpay.com.ng}
-        VITE_SUPERADMIN_SENTRY_DSN: ${VITE_SUPERADMIN_SENTRY_DSN:-}
-        VITE_SUPERADMIN_SENTRY_ENVIRONMENT: ${VITE_SUPERADMIN_SENTRY_ENVIRONMENT:-staging}
-        VITE_APP_VERSION: ${VITE_APP_VERSION:-staging}
+        VITE_SUPERADMIN_SENTRY_DSN: ${STAGING_VITE_SUPERADMIN_SENTRY_DSN:-}
+        VITE_SUPERADMIN_SENTRY_ENVIRONMENT: staging
+        VITE_APP_VERSION: ${STAGING_APP_VERSION:-staging}
     image: schoolpay-staging-super-admin:local
     container_name: schoolpay_staging_super_admin
     restart: unless-stopped

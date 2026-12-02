@@ -69,6 +69,13 @@ def _load_config() -> dict[str, str]:
         if value is not None:
             config[key] = value
 
+    # Production refs are a safety denylist: combine both sources so an
+    # empty value in one cannot hide a ref supplied by the other.
+    combined_prod_refs = _split_values(os.environ.get("PROD_SUPABASE_REF") or "")
+    combined_prod_refs += _split_values(file_values.get("PROD_SUPABASE_REF") or "")
+    if combined_prod_refs:
+        config["PROD_SUPABASE_REF"] = ",".join(dict.fromkeys(combined_prod_refs))
+
     if env_file.exists():
         print(f"Loaded staging environment from {env_file}")
     else:
