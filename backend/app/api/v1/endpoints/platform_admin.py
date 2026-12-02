@@ -41,6 +41,7 @@ from app.core.database import supabase_admin, make_query_client
 from app.core.security import require_platform_admin, CurrentUser, create_access_token, create_refresh_token, TokenData
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 from app.services.notification_service import _termii_api_url
+from app.services.activity_service import log_activity
 from app.services.demo_school_service import reset_demo_school as reset_demo_school_service
 from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util, reset_demo_school_to_seed
 
@@ -89,6 +90,8 @@ class OnboardSchoolRequest(BaseModel):
     # Optional: create Paystack subaccount during onboarding
     bank_code: Optional[str] = None
     account_number: Optional[str] = None
+    bank_name: Optional[str] = None
+    account_name: Optional[str] = None
 
     # Optional: Termii credentials for SMS
     termii_api_key: Optional[str] = None
@@ -590,7 +593,7 @@ async def get_school_detail(
     # Bank / subaccount status
     bank_account = (
         supabase_admin.table("school_bank_accounts")
-        .select("bank_name, bank_code, account_number, account_name, paystack_subaccount_code, is_verified")
+        .select("id, bank_name, bank_code, account_number, account_name, paystack_subaccount_code, is_verified, verification_status, created_at, updated_at")
         .eq("school_id", school_id)
         .limit(1)
         .execute()
@@ -603,6 +606,76 @@ async def get_school_detail(
         "staff_count": staff.count or 0,
         "total_payments_processed": float(total_payments),
         "bank_account": bank_row,
+    }
+
+
+# ── Manually verify a school bank account ─────────────────────
+
+class VerifyBankAccountRequest(BaseModel):
+    account_name: Optional[str] = None
+    note: Optional[str] = None
+
+
+@router.post("/schools/{school_id}/bank-account/verify")
+async def verify_school_bank_account(
+    school_id: str,
+    body: VerifyBankAccountRequest = VerifyBankAccountRequest(),
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """
+    Explicit platform-admin action: mark a school's saved bank account as
+    verified without a Paystack /bank/resolve call. This is the only way
+    verification can be set without Paystack. The action is written to
+    activity_logs with the actor and timestamp.
+    """
+    bank = (
+        supabase_admin.table("school_bank_accounts")
+        .select("id, bank_name, account_name, verification_status")
+        .eq("school_id", school_id)
+        .limit(1)
+        .execute()
+    )
+    if not bank.data:
+        raise HTTPException(status_code=404, detail="No bank account saved for this school.")
+
+    bank_row = bank.data[0]
+    now = datetime.now(timezone.utc)
+    updates = {
+        "is_verified":         True,
+        "verification_status": "verified",
+        "updated_at":          now.isoformat(),
+    }
+    if body.account_name and body.account_name.strip():
+        updates["account_name"] = body.account_name.strip()
+
+    result = (
+        supabase_admin.table("school_bank_accounts")
+        .update(updates)
+        .eq("id", bank_row["id"])
+        .eq("school_id", school_id)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Bank account not found.")
+
+    await log_activity(
+        school_id=school_id,
+        action="school.bank_account_manually_verified",
+        entity_type="school_bank_account",
+        entity_id=bank_row["id"],
+        metadata={
+            "actor_id":      str(admin.user_id),
+            "actor_email":   admin.email,
+            "actor_name":    admin.full_name,
+            "verified_at":   now.isoformat(),
+            "note":          body.note,
+            "account_name":  result.data[0].get("account_name"),
+        },
+    )
+
+    return {
+        "data": result.data[0],
+        "message": "Bank account marked as manually verified.",
     }
 
 
@@ -844,28 +917,58 @@ async def onboard_school(
     if body.referral_code:
         record_referral(school_id, body.referral_code)
 
-    # ── 4b. Optional: Create Paystack subaccount during onboarding ──
+    # ── 4b. Optional: Save bank details / create Paystack subaccount ──
+    # If Paystack is switched off or unreachable, keep the account as
+    # unverified instead of failing the whole onboarding.
     if body.bank_code and body.account_number:
         try:
-            resolved = await _resolve_account(body.bank_code, body.account_number)
-            account_name = resolved["account_name"]
-            bank_name = await _get_bank_name(body.bank_code)
-            subaccount = await _create_paystack_subaccount(
-                business_name=school["name"],
-                bank_code=body.bank_code,
-                account_number=body.account_number,
-                school_id=school_id,
-            )
+            resolved = None
+            if settings.PAYSTACK_ENABLED:
+                try:
+                    resolved = await _resolve_account(body.bank_code, body.account_number)
+                except HTTPException as exc:
+                    if exc.status_code == 422:
+                        raise
+                    resolved = None
+                except Exception:
+                    resolved = None
+
+            verified = False
+            subaccount = {}
+            if resolved:
+                account_name = resolved["account_name"]
+                bank_name = await _get_bank_name(body.bank_code)
+                if not bank_name or bank_name == body.bank_code:
+                    bank_name = body.bank_name or body.bank_code
+                try:
+                    subaccount = await _create_paystack_subaccount(
+                        business_name=school["name"],
+                        bank_code=body.bank_code,
+                        account_number=body.account_number,
+                        school_id=school_id,
+                    )
+                    verified = bool(subaccount.get("subaccount_code"))
+                except Exception:
+                    verified = False
+                    subaccount = {}
+            else:
+                account_name = (body.account_name or "").strip() or "Pending verification"
+                bank_name = body.bank_name or body.bank_code
+
             supabase_admin.table("school_bank_accounts").insert({
                 "school_id":                school_id,
                 "bank_name":                bank_name,
                 "bank_code":                body.bank_code,
                 "account_number":           body.account_number,
                 "account_name":             account_name,
-                "paystack_subaccount_code": subaccount.get("subaccount_code"),
-                "paystack_subaccount_id":   subaccount.get("id"),
-                "is_verified":              True,
+                "paystack_subaccount_code": subaccount.get("subaccount_code") if verified else None,
+                "paystack_subaccount_id":   subaccount.get("id") if verified else None,
+                "is_verified":              verified,
+                "verification_status":      "verified" if verified else "unverified",
             }).execute()
+        except HTTPException:
+            supabase_admin.table("schools").delete().eq("id", school_id).execute()
+            raise
         except Exception as exc:
             supabase_admin.table("schools").delete().eq("id", school_id).execute()
             raise exc
@@ -962,6 +1065,7 @@ class UpdateSchoolRequest(BaseModel):
     address: Optional[str] = None
     state: Optional[str] = None
     minimum_billing_floor: Optional[int] = None
+    online_payments_enabled: Optional[bool] = None
 
 
 @router.patch("/schools/{school_id}")
@@ -975,7 +1079,21 @@ async def update_school(
     if not updates:
         raise HTTPException(status_code=400, detail="No fields to update.")
 
-    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+    old_online = None
+    online_changed = False
+    if "online_payments_enabled" in updates:
+        current = (
+            supabase_admin.table("schools")
+            .select("online_payments_enabled")
+            .eq("id", school_id)
+            .limit(1)
+            .execute()
+        )
+        old_online = bool((current.data or [{}])[0].get("online_payments_enabled"))
+        online_changed = old_online != updates["online_payments_enabled"]
+
+    now = datetime.now(timezone.utc)
+    updates["updated_at"] = now.isoformat()
 
     result = (
         supabase_admin.table("schools")
@@ -985,6 +1103,22 @@ async def update_school(
     )
     if not result.data:
         raise HTTPException(status_code=404, detail="School not found.")
+
+    if online_changed:
+        await log_activity(
+            school_id=school_id,
+            action="school.online_payments_toggled",
+            entity_type="school",
+            entity_id=school_id,
+            metadata={
+                "actor_id":    str(admin.user_id),
+                "actor_email": admin.email,
+                "actor_name":  admin.full_name,
+                "old":         old_online,
+                "new":         updates["online_payments_enabled"],
+                "changed_at":  now.isoformat(),
+            },
+        )
 
     return {"data": result.data[0], "message": "School updated."}
 
