@@ -352,9 +352,30 @@ async def send_referral_nudge(
     )
 
     # Import here to avoid circular imports
-    from app.services.notification_service import _send_termii, _resolve_termii_credentials
+    from app.services.notification_service import (
+        _send_termii,
+        _resolve_termii_credentials,
+        _log_notification,
+    )
+    from app.utils.notification_guard import STAGING_ALLOWLIST_STATUS
+
     creds = _resolve_termii_credentials(school_id)
-    await _send_termii("generic", phone, sms, creds)
+    sms_result = await _send_termii("generic", phone, sms, creds)
+
+    # Non-production allowlist blocks are recorded just like the other
+    # notification flows. This branch never runs in production.
+    if sms_result.status == STAGING_ALLOWLIST_STATUS:
+        await _log_notification(
+            school_id=school_id,
+            student_id=None,
+            payment_id=None,
+            phone=phone,
+            channel="sms",
+            notification_type="referral_nudge",
+            status="skipped",
+            sms_status=sms_result.status,
+            message_preview=sms,
+        )
 
     logger.info(
         "Referral nudge sent: school=%s rate=%s%% code=%s",
