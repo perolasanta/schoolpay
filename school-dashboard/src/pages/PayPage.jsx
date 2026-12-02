@@ -51,7 +51,21 @@ export default function PayPage() {
   // Load invoice on mount
   useEffect(() => {
     pubApi.get(`/pay/${token}`)
-      .then(res => setInvoice(res.data))
+      .then(res => {
+        setInvoice(res.data)
+        const onlineAvailable = Boolean(
+          res.data?.online_payments_available ?? res.data?.can_pay_online
+        )
+        // If online checkout is off, open the transfer proof form straight
+        // away so parents only see the available option.
+        if (
+          !onlineAvailable &&
+          Number(res.data?.balance || 0) > 0 &&
+          res.data?.status !== 'paid'
+        ) {
+          setMode('transfer')
+        }
+      })
       .catch(() => setError('This payment link is invalid or has expired.'))
       .finally(() => setLoading(false))
   }, [token])
@@ -168,34 +182,44 @@ export default function PayPage() {
     </Shell>
   )
 
+  const onlineAvailable = Boolean(
+    invoice?.online_payments_available ?? invoice?.can_pay_online
+  )
+  const hasBalance = Number(invoice?.balance || 0) > 0
+
   return (
     <Shell invoice={invoice}>
       <InvoiceCard invoice={invoice} />
 
-      {!mode && invoice?.can_pay_online && (
-        <div className="payment-method-grid" style={{ padding: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <MethodCard
-            icon={<CreditCard size={26} style={{ color: '#22c55e' }} />}
-            title="Pay Online"
-            sub="Card, USSD, bank via Paystack"
-            color="#22c55e"
-            onClick={() => setMode('paystack')}
-          />
+      {!mode && hasBalance && invoice?.status !== 'paid' && (
+        <div
+          className="payment-method-grid"
+          style={{ padding: '0 24px 24px', display: 'grid', gridTemplateColumns: onlineAvailable ? '1fr 1fr' : '1fr', gap: 12 }}
+        >
+          {onlineAvailable && (
+            <MethodCard
+              icon={<CreditCard size={26} style={{ color: '#22c55e' }} />}
+              title="Pay Online"
+              sub="Card, USSD, bank via Paystack"
+              color="#22c55e"
+              onClick={() => setMode('paystack')}
+            />
+          )}
           <MethodCard
             icon={<Building2 size={26} style={{ color: '#60a5fa' }} />}
             title="Bank Transfer"
-            sub="Already transferred? Submit proof"
+            sub="Transfer to the school and submit proof"
             color="#60a5fa"
             onClick={() => setMode('transfer')}
           />
         </div>
       )}
 
-      {!invoice?.can_pay_online && invoice?.status !== 'paid' && (
+      {!mode && !onlineAvailable && hasBalance && invoice?.status !== 'paid' && (
         <div style={{ padding: '0 24px 24px' }}>
-          <div style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.2)', borderRadius: 10, padding: 16, fontSize: 14, color: '#93c5fd', textAlign: 'center' }}>
-            Online payment is not available for this invoice.<br />
-            <span style={{ fontSize: 13, opacity: 0.8 }}>Please contact the school for assistance.</span>
+          <div style={{ background: 'rgba(96,165,250,0.08)', border: '1px solid rgba(96,165,250,0.2)', borderRadius: 10, padding: 16, fontSize: 14, color: '#93c5fd', textAlign: 'center' }}>
+            Online card payment is not available for this school.<br />
+            <span style={{ fontSize: 13, opacity: 0.8 }}>Use the bank transfer option below to submit your payment proof.</span>
           </div>
         </div>
       )}
