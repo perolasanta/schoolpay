@@ -17,7 +17,7 @@ export default function Settings() {
   const [bankListLoading, setBankListLoading] = useState(false)
   const [schoolBank, setSchoolBank] = useState(null)
   const [schoolBankLoading, setSchoolBankLoading] = useState(false)
-  const [bankForm, setBankForm] = useState({ bank_code: '', account_number: '' })
+  const [bankForm, setBankForm] = useState({ bank_code: '', account_number: '', bank_name: '', account_name: '' })
   const [bankSaving, setBankSaving] = useState(false)
   const [bankError, setBankError] = useState('')
   const [bankSuccess, setBankSuccess] = useState('')
@@ -93,25 +93,36 @@ export default function Settings() {
       setBankError('Select a bank and enter a valid 10-digit account number.')
       return
     }
+    const payload = {
+      bank_code,
+      account_number,
+      bank_name: bankForm.bank_name || undefined,
+      account_name: bankForm.account_name || undefined,
+    }
+    const successMessage = (data) => (
+      data?.is_verified || data?.verification_status === 'verified'
+        ? (data?.account_name ? `Verified: ${data.account_name}` : 'Bank account verified.')
+        : 'Bank details saved. Verification is pending review by SchoolPay support.'
+    )
     setBankSaving(true)
     try {
       let res
       if (schoolBank?.id) {
-        res = await api.patch('/schools/bank-account', { bank_code, account_number })
+        res = await api.patch('/schools/bank-account', payload)
       } else {
-        res = await api.post('/schools/bank-account', { bank_code, account_number })
+        res = await api.post('/schools/bank-account', payload)
       }
       const data = res.data?.data || null
       setSchoolBank(data)
-      setBankSuccess(data?.account_name ? `Verified: ${data.account_name}` : 'Bank account verified.')
+      setBankSuccess(successMessage(data))
       setBankForm(f => ({ ...f, account_number: '' }))
     } catch (err) {
       if (err.response?.status === 409) {
         try {
-          const res = await api.patch('/schools/bank-account', { bank_code, account_number })
+          const res = await api.patch('/schools/bank-account', payload)
           const data = res.data?.data || null
           setSchoolBank(data)
-          setBankSuccess(data?.account_name ? `Verified: ${data.account_name}` : 'Bank account verified.')
+          setBankSuccess(successMessage(data))
           setBankForm(f => ({ ...f, account_number: '' }))
         } catch (updateErr) {
           setBankError(updateErr.response?.data?.detail || 'Could not verify this account.')
@@ -207,6 +218,23 @@ export default function Settings() {
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>
+        <h3 style={{ fontSize: 15, marginBottom: 10 }}>Online Payments</h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)', maxWidth: 560 }}>
+            Card and USSD payments through Paystack. This is managed by SchoolPay support;
+            cash and bank transfers work regardless of this setting.
+          </div>
+          <span style={{
+            padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
+            background: profile?.online_payments_enabled ? 'rgba(34,197,94,0.15)' : 'rgba(148,163,184,0.12)',
+            color: profile?.online_payments_enabled ? 'var(--success)' : 'var(--text-muted)',
+          }}>
+            {profile?.online_payments_enabled ? 'Enabled' : 'Disabled'}
+          </span>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 15, marginBottom: 10 }}>Account Security</h3>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ color: 'var(--text-secondary)', fontSize: 13, maxWidth: 520 }}>
@@ -219,7 +247,7 @@ export default function Settings() {
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>
-        <h3 style={{ fontSize: 15, marginBottom: 14 }}>Bank Account (Paystack Subaccount)</h3>
+        <h3 style={{ fontSize: 15, marginBottom: 14 }}>Bank Account & Verification</h3>
         {!isAdmin ? (
           <div style={{ color: 'var(--text-muted)' }}>
             Only school admins can update payout bank details.
@@ -232,13 +260,13 @@ export default function Settings() {
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
                 Current: <strong style={{ color: 'var(--text-primary)' }}>{schoolBank.bank_name}</strong> ·{' '}
                 {schoolBank.account_name} · {schoolBank.account_number_masked}{' '}
-                {schoolBank.is_verified ? (
+                {schoolBank.is_verified || schoolBank.verification_status === 'verified' ? (
                   <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'rgba(34,197,94,0.15)', color: 'var(--success)', fontSize: 11, fontWeight: 600 }}>
                     Verified
                   </span>
                 ) : (
                   <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: 'var(--warning)', fontSize: 11, fontWeight: 600 }}>
-                    Pending
+                    Unverified, pending review
                   </span>
                 )}
               </div>
@@ -252,7 +280,10 @@ export default function Settings() {
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Bank</div>
                 <select
                   value={bankForm.bank_code}
-                  onChange={e => setBankForm(f => ({ ...f, bank_code: e.target.value }))}
+                  onChange={e => {
+                    const selected = bankList.find(b => b.code === e.target.value)
+                    setBankForm(f => ({ ...f, bank_code: e.target.value, bank_name: selected?.name || '' }))
+                  }}
                   style={{ ...iStyle, cursor: 'pointer' }}
                   disabled={bankListLoading}
                 >
@@ -271,6 +302,29 @@ export default function Settings() {
                   placeholder="10-digit NUBAN"
                 />
               </label>
+              <label>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Account Name (optional)</div>
+                <input
+                  style={iStyle}
+                  value={bankForm.account_name}
+                  onChange={e => setBankForm(f => ({ ...f, account_name: e.target.value }))}
+                  placeholder="Name on the bank account"
+                />
+              </label>
+              {!bankListLoading && bankList.length === 0 && (
+                <label>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Bank Name</div>
+                  <input
+                    style={iStyle}
+                    value={bankForm.bank_name}
+                    onChange={e => setBankForm(f => ({ ...f, bank_name: e.target.value }))}
+                    placeholder="e.g. Guaranty Trust Bank"
+                  />
+                </label>
+              )}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 10 }}>
+              Account name is shown to parents for bank transfers until SchoolPay verifies the account.
             </div>
             {bankError && (
               <div style={{ fontSize: 11, color: 'var(--danger)', marginBottom: 8 }}>{bankError}</div>
@@ -280,7 +334,7 @@ export default function Settings() {
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button variant="primary" loading={bankSaving} onClick={saveSchoolBank}>
-                Verify & Save Bank
+                Save Bank Account
               </Button>
             </div>
           </>
