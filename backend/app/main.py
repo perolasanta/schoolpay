@@ -189,8 +189,12 @@ READINESS_TIMEOUT_SECONDS = 2.5
 
 @app.get("/health", tags=["Health"])
 async def health():
-    """Liveness only: process is up and the event loop responds."""
-    return {"status": "ok"}
+    """Liveness only: process is up and the event loop responds.
+
+    The environment name is safe to expose (it contains no secrets) and
+    lets the frontends show a STAGING banner outside production.
+    """
+    return {"status": "ok", "environment": settings.ENVIRONMENT}
 
 
 @app.get("/health/db", tags=["Health"])

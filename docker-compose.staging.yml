@@ -9,14 +9,16 @@
 #     super admin      http://127.0.0.1:3102
 # - Uses .env.staging (never .env) and forces ENVIRONMENT=staging and
 #   SCHEDULERS_ENABLED=false even if the env file says otherwise.
-# - BACKEND_IMAGE_TAG selects the GHCR image tag for all three services,
-#   e.g. BACKEND_IMAGE_TAG=sha-abc1234. Keeping one tag keeps the backend
-#   and frontend bundles from the same commit.
+# - BACKEND_IMAGE_TAG selects the backend GHCR image, e.g.
+#   BACKEND_IMAGE_TAG=sha-abc1234. Frontends are built from this checkout
+#   because VITE_API_URL is baked into the JS bundle at build time; using
+#   the production GHCR frontend images would make staging browsers call
+#   the production API.
 #
 # Usage:
 #   cp .env.staging.template .env.staging   # fill in staging-only values
 #   BACKEND_IMAGE_TAG=sha-abc1234 docker compose \
-#     -f docker-compose.staging.yml --env-file .env.staging up -d
+#     -f docker-compose.staging.yml --env-file .env.staging up -d --build
 
 name: schoolpay-staging
 
@@ -51,7 +53,11 @@ services:
       - schoolpay_staging
 
   school-dashboard:
-    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-frontend:${BACKEND_IMAGE_TAG:-latest}
+    build:
+      context: ./school-dashboard
+      args:
+        VITE_API_URL: ${STAGING_API_URL:-https://staging-api.schoolpay.com.ng}
+    image: schoolpay-staging-frontend:local
     container_name: schoolpay_staging_frontend
     restart: unless-stopped
     ports:
@@ -71,7 +77,14 @@ services:
       - schoolpay_staging
 
   super-admin:
-    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-super-admin:${BACKEND_IMAGE_TAG:-latest}
+    build:
+      context: ./super-admin
+      args:
+        VITE_API_URL: ${STAGING_API_URL:-https://staging-api.schoolpay.com.ng}
+        VITE_SUPERADMIN_SENTRY_DSN: ${VITE_SUPERADMIN_SENTRY_DSN:-}
+        VITE_SUPERADMIN_SENTRY_ENVIRONMENT: ${VITE_SUPERADMIN_SENTRY_ENVIRONMENT:-staging}
+        VITE_APP_VERSION: ${VITE_APP_VERSION:-staging}
+    image: schoolpay-staging-super-admin:local
     container_name: schoolpay_staging_super_admin
     restart: unless-stopped
     ports:

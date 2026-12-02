@@ -7,6 +7,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { AuthProvider, useAuth } from './lib/auth'
 import AppLayout from './components/layout/AppLayout'
+import StagingBanner from './components/StagingBanner'
 import { allowedNav } from './lib/permissions'
 
 import Login         from './pages/Login'
@@ -37,6 +38,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <StagingBanner />
         <Routes>
           <Route path="/login"         element={<Login />} />
           <Route path="/dashboard"     element={<Protected><Dashboard /></Protected>} />
