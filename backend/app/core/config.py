@@ -83,6 +83,10 @@ class Settings(BaseSettings):
 
     
     # ── Paystack (dual environment) ───────────────────────────────
+    # Global kill switch. When false, no school can start an online
+    # Paystack checkout even if their per-school flag is enabled.
+    # Bank transfer and cash recording continue to work normally.
+    PAYSTACK_ENABLED: bool = True
     PAYSTACK_SECRET_KEY: str          # sk_live_ — for live schools
     PAYSTACK_PUBLIC_KEY: str          # pk_live_ — for live schools
     PAYSTACK_TEST_SECRET_KEY: str = "" # sk_test_ — for demo schools
