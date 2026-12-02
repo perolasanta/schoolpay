@@ -42,7 +42,8 @@ from app.core.security import require_platform_admin, CurrentUser, create_access
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 from app.services.notification_service import _termii_api_url
 from app.services.activity_service import log_activity
-from app.api.v1.endpoints.bank_account import FALLBACK_BANKS
+from app.api.v1.endpoints.bank_account import FALLBACK_BANKS, _configured_paystack_key
+from app.services.school_mode_service import online_payments_enabled
 from app.services.demo_school_service import reset_demo_school as reset_demo_school_service
 from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util, reset_demo_school_to_seed
 
@@ -88,7 +89,7 @@ class OnboardSchoolRequest(BaseModel):
     referred_by_subdomain: Optional[str] = None   # for referral tracking
     referral_code: Optional[str] = None           # referral code entered during onboarding
 
-    # Optional: create Paystack subaccount during onboarding
+    # Optional: save bank details (subaccount only if online payments are on)
     bank_code: Optional[str] = None
     account_number: Optional[str] = None
     bank_name: Optional[str] = None
@@ -125,7 +126,8 @@ async def list_banks(
     admin: CurrentUser = Depends(require_platform_admin),
 ):
     """Return Paystack bank list for onboarding dropdowns."""
-    if not settings.PAYSTACK_ENABLED:
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
         return APIResponse(data=FALLBACK_BANKS)
 
     try:
@@ -157,13 +159,19 @@ async def resolve_bank_account(
 
 
 async def _resolve_account(bank_code: str, account_number: str) -> dict:
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="No Paystack secret key is configured for bank verification.",
+        )
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.get(
             f"{settings.PAYSTACK_BASE_URL}/bank/resolve",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            headers={"Authorization": f"Bearer {secret_key}"},
             params={"account_number": account_number, "bank_code": bank_code},
         )
-    if resp.status_code == 422:
+    if resp.status_code in (400, 404, 422):
         raise HTTPException(
             status_code=422,
             detail="Could not verify this account. Check the account number and bank, then try again.",
@@ -194,10 +202,16 @@ async def _get_bank_name(bank_code: str) -> str:
 
 
 async def _fetch_banks() -> list[dict]:
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="No Paystack secret key is configured.",
+        )
     async with httpx.AsyncClient(timeout=10.0) as client:
         resp = await client.get(
             f"{settings.PAYSTACK_BASE_URL}/bank",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            headers={"Authorization": f"Bearer {secret_key}"},
             params={"country": "nigeria", "perPage": 200},
         )
     if resp.status_code != 200:
@@ -215,10 +229,16 @@ async def _create_paystack_subaccount(
     account_number: str,
     school_id: str,
 ) -> dict:
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="No Paystack secret key is configured.",
+        )
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post(
             f"{settings.PAYSTACK_BASE_URL}/subaccount",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            headers={"Authorization": f"Bearer {secret_key}"},
             json={
                 "business_name":      business_name,
                 "settlement_bank":    bank_code,
@@ -600,7 +620,7 @@ async def get_school_detail(
     # Bank / subaccount status
     bank_account = (
         supabase_admin.table("school_bank_accounts")
-        .select("id, bank_name, bank_code, account_number, account_name, paystack_subaccount_code, is_verified, verification_status, created_at, updated_at")
+        .select("id, bank_name, bank_code, account_number, account_name, paystack_subaccount_code, is_verified, verification_status, verification_source, verification_key_mode, verification_reason, created_at, updated_at")
         .eq("school_id", school_id)
         .limit(1)
         .execute()
@@ -648,9 +668,12 @@ async def verify_school_bank_account(
     bank_row = bank.data[0]
     now = datetime.now(timezone.utc)
     updates = {
-        "is_verified":         True,
-        "verification_status": "verified",
-        "updated_at":          now.isoformat(),
+        "is_verified":           True,
+        "verification_status":   "verified",
+        "verification_source":   "manual",
+        "verification_key_mode": None,
+        "verification_reason":   None,
+        "updated_at":            now.isoformat(),
     }
     if body.account_name and body.account_name.strip():
         updates["account_name"] = body.account_name.strip()
@@ -671,12 +694,13 @@ async def verify_school_bank_account(
         entity_type="school_bank_account",
         entity_id=bank_row["id"],
         metadata={
-            "actor_id":      str(admin.user_id),
-            "actor_email":   admin.email,
-            "actor_name":    admin.full_name,
-            "verified_at":   now.isoformat(),
-            "note":          body.note,
-            "account_name":  result.data[0].get("account_name"),
+            "actor_id":            str(admin.user_id),
+            "actor_email":         admin.email,
+            "actor_name":          admin.full_name,
+            "verified_at":         now.isoformat(),
+            "verification_source": "manual",
+            "note":                body.note,
+            "account_name":        result.data[0].get("account_name"),
         },
     )
 
@@ -925,39 +949,54 @@ async def onboard_school(
         record_referral(school_id, body.referral_code)
 
     # ── 4b. Optional: Save bank details / create Paystack subaccount ──
-    # If Paystack is switched off or unreachable, keep the account as
-    # unverified instead of failing the whole onboarding.
+    # Resolve runs whenever a Paystack key exists, independent of online
+    # payment switches. Subaccount creation is separate and only happens
+    # when online payments are enabled for the new school. If Paystack is
+    # unreachable, keep the account as unverified instead of failing the
+    # whole onboarding.
     if body.bank_code and body.account_number:
         try:
+            secret_key, key_mode = _configured_paystack_key()
             resolved = None
-            if settings.PAYSTACK_ENABLED:
+            verification_reason = None
+            if secret_key:
                 try:
                     resolved = await _resolve_account(body.bank_code, body.account_number)
                 except HTTPException as exc:
                     if exc.status_code == 422:
                         raise
-                    resolved = None
+                    verification_reason = (
+                        "Bank verification service is temporarily unavailable; "
+                        "bank details were saved without verification."
+                    )
                 except Exception:
-                    resolved = None
+                    verification_reason = (
+                        "Paystack could not be reached; bank details were saved "
+                        "without verification."
+                    )
+            else:
+                verification_reason = (
+                    "No Paystack secret key is configured; bank details were "
+                    "saved without verification."
+                )
 
-            verified = False
+            verified = bool(resolved)
             subaccount = {}
             if resolved:
                 account_name = resolved["account_name"]
                 bank_name = await _get_bank_name(body.bank_code)
                 if not bank_name or bank_name == body.bank_code:
                     bank_name = body.bank_name or body.bank_code
-                try:
-                    subaccount = await _create_paystack_subaccount(
-                        business_name=school["name"],
-                        bank_code=body.bank_code,
-                        account_number=body.account_number,
-                        school_id=school_id,
-                    )
-                    verified = bool(subaccount.get("subaccount_code"))
-                except Exception:
-                    verified = False
-                    subaccount = {}
+                if online_payments_enabled(school_id):
+                    try:
+                        subaccount = await _create_paystack_subaccount(
+                            business_name=school["name"],
+                            bank_code=body.bank_code,
+                            account_number=body.account_number,
+                            school_id=school_id,
+                        )
+                    except Exception:
+                        subaccount = {}
             else:
                 account_name = (body.account_name or "").strip() or "Pending verification"
                 bank_name = body.bank_name or body.bank_code
@@ -972,6 +1011,9 @@ async def onboard_school(
                 "paystack_subaccount_id":   subaccount.get("id") if verified else None,
                 "is_verified":              verified,
                 "verification_status":      "verified" if verified else "unverified",
+                "verification_source":      "paystack_resolve" if verified else None,
+                "verification_key_mode":    key_mode if verified else None,
+                "verification_reason":      None if verified else verification_reason,
             }).execute()
         except HTTPException:
             supabase_admin.table("schools").delete().eq("id", school_id).execute()

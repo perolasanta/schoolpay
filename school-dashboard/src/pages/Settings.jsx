@@ -6,6 +6,18 @@ import api from '../lib/api'
 import ReferralCard from '../components/ReferralCard'
 import { useAuth } from '../lib/auth'
 
+const verificationSourceLabel = (source) => {
+  if (source === 'paystack_resolve') return 'Paystack account resolve'
+  if (source === 'manual') return 'Manual (platform admin)'
+  return '—'
+}
+
+const verificationKeyModeLabel = (mode) => {
+  if (mode === 'test') return 'Test'
+  if (mode === 'live') return 'Live'
+  return '—'
+}
+
 export default function Settings() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -102,7 +114,9 @@ export default function Settings() {
     const successMessage = (data) => (
       data?.is_verified || data?.verification_status === 'verified'
         ? (data?.account_name ? `Verified: ${data.account_name}` : 'Bank account verified.')
-        : 'Bank details saved. Verification is pending review by SchoolPay support.'
+        : data?.verification_reason
+          ? `Bank details saved. ${data.verification_reason}`
+          : 'Bank details saved. Verification is pending review by SchoolPay support.'
     )
     setBankSaving(true)
     try {
@@ -146,6 +160,10 @@ export default function Settings() {
     fontSize: 14,
     boxSizing: 'border-box',
   }
+
+  const bankVerified = Boolean(
+    schoolBank?.is_verified || schoolBank?.verification_status === 'verified'
+  )
 
   if (loading) {
     return (
@@ -257,17 +275,63 @@ export default function Settings() {
         ) : (
           <>
             {schoolBank ? (
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
-                Current: <strong style={{ color: 'var(--text-primary)' }}>{schoolBank.bank_name}</strong> ·{' '}
-                {schoolBank.account_name} · {schoolBank.account_number_masked}{' '}
-                {schoolBank.is_verified || schoolBank.verification_status === 'verified' ? (
-                  <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'rgba(34,197,94,0.15)', color: 'var(--success)', fontSize: 11, fontWeight: 600 }}>
-                    Verified
-                  </span>
-                ) : (
-                  <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: 'var(--warning)', fontSize: 11, fontWeight: 600 }}>
-                    Unverified, pending review
-                  </span>
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  Current: <strong style={{ color: 'var(--text-primary)' }}>{schoolBank.bank_name}</strong> ·{' '}
+                  {schoolBank.account_name} · {schoolBank.account_number_masked}{' '}
+                  {bankVerified ? (
+                    <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'rgba(34,197,94,0.15)', color: 'var(--success)', fontSize: 11, fontWeight: 600 }}>
+                      Verified
+                    </span>
+                  ) : (
+                    <span style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: 'var(--warning)', fontSize: 11, fontWeight: 600 }}>
+                      Unverified, pending review
+                    </span>
+                  )}
+                </div>
+                <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10, fontSize: 12 }}>
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    Status: <strong style={{ color: 'var(--text-primary)' }}>{bankVerified ? 'Verified' : 'Unverified'}</strong>
+                  </div>
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    Source: <strong style={{ color: 'var(--text-primary)' }}>{verificationSourceLabel(schoolBank.verification_source)}</strong>
+                  </div>
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    Resolved account name: <strong style={{ color: 'var(--text-primary)' }}>{schoolBank.account_name || '—'}</strong>
+                  </div>
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    Key mode: <strong style={{ color: 'var(--text-primary)' }}>{verificationKeyModeLabel(schoolBank.verification_key_mode)}</strong>
+                  </div>
+                </div>
+                {schoolBank.verification_key_mode === 'test' && bankVerified && (
+                  <div role="alert" style={{
+                    marginTop: 10,
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '2px solid var(--warning)',
+                    background: 'rgba(245,158,11,0.20)',
+                    color: 'var(--warning)',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    lineHeight: 1.5,
+                  }}>
+                    ⚠ VERIFIED WITH TEST KEY — this is not a live verification.
+                    Re-verify this account when a live Paystack key is configured.
+                  </div>
+                )}
+                {!bankVerified && schoolBank.verification_reason && (
+                  <div style={{
+                    marginTop: 10,
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid rgba(245,158,11,0.35)',
+                    background: 'rgba(245,158,11,0.10)',
+                    color: 'var(--warning)',
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                  }}>
+                    {schoolBank.verification_reason}
+                  </div>
                 )}
               </div>
             ) : (
