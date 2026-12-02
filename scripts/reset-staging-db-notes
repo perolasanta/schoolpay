@@ -1,0 +1,38 @@
+reset-staging-db-notes
+======================
+
+These notes describe how to reset the STAGING database only.
+NEVER run them against the production Supabase project.
+
+1. Confirm the target
+   - Open .env.staging and verify SUPABASE_URL is the staging project.
+   - Set PROD_SUPABASE_REF to the production project ref (and any other
+     production refs) so seed_staging.py can refuse a production target.
+   - In the Supabase dashboard, confirm the project name/ref before running
+     any SQL. Do not rely on a browser tab left open on production.
+
+2. Reset the staging schema (Supabase SQL editor on the STAGING project)
+   - DROP SCHEMA IF EXISTS schoolpay CASCADE;
+   - CREATE SCHEMA schoolpay;
+   - Re-apply migrations/baseline_current_state.sql.
+   - Re-apply every numbered migration in order (005, 006, ...). The
+     migrations are intended to be idempotent; stop and investigate any
+     error instead of continuing.
+
+3. Re-seed fake data
+   - backend/venv/bin/python scripts/seed_staging.py
+   - The script refuses to run unless ENVIRONMENT=staging and the
+     production-ref guard passes.
+
+4. Verify
+   - curl http://127.0.0.1:8100/health  -> {"status":"ok","environment":"staging"}
+   - Log in with a fake staging user and confirm only fake schools exist.
+
+5. If you need to roll back code instead
+   - ./scripts/deploy-staging.sh <previous-sha-tag>
+   - Database changes are additive; do not write destructive down
+     migrations. Restore the staging Supabase backup if a bad migration
+     was applied.
+
+Never copy production rows, auth users, storage objects or backups into
+staging. Staging data must always be synthetic.
