@@ -1,0 +1,99 @@
+# docker-compose.staging.yml
+#
+# STAGING — isolated from production.
+#
+# - Separate Compose project name, container names, network and volumes.
+# - Binds only to 127.0.0.1 on non-production ports:
+#     backend          http://127.0.0.1:8100
+#     school dashboard http://127.0.0.1:3100
+#     super admin      http://127.0.0.1:3102
+# - Uses .env.staging (never .env) and forces ENVIRONMENT=staging and
+#   SCHEDULERS_ENABLED=false even if the env file says otherwise.
+# - BACKEND_IMAGE_TAG selects the GHCR image tag for all three services,
+#   e.g. BACKEND_IMAGE_TAG=sha-abc1234. Keeping one tag keeps the backend
+#   and frontend bundles from the same commit.
+#
+# Usage:
+#   cp .env.staging.template .env.staging   # fill in staging-only values
+#   BACKEND_IMAGE_TAG=sha-abc1234 docker compose \
+#     -f docker-compose.staging.yml --env-file .env.staging up -d
+
+name: schoolpay-staging
+
+services:
+
+  backend:
+    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-backend:${BACKEND_IMAGE_TAG:-latest}
+    container_name: schoolpay_staging_backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8100:8000"
+    env_file:
+      - path: .env.staging
+        required: false
+    environment:
+      ENVIRONMENT: staging
+      SCHEDULERS_ENABLED: "false"
+    volumes:
+      - staging_backend_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - schoolpay_staging
+
+  school-dashboard:
+    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-frontend:${BACKEND_IMAGE_TAG:-latest}
+    container_name: schoolpay_staging_frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3100:80"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay_staging
+
+  super-admin:
+    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-super-admin:${BACKEND_IMAGE_TAG:-latest}
+    container_name: schoolpay_staging_super_admin
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3102:80"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - schoolpay_staging
+
+volumes:
+  staging_backend_data:
+    driver: local
+
+networks:
+  schoolpay_staging:
+    driver: bridge
