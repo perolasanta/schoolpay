@@ -16,6 +16,7 @@ from app.core.database import supabase_admin
 from app.utils.datetime_utils import parse_iso_datetime
 from app.services.school_mode_service import sms_allowed, resolve_notification_phone
 from app.utils.phone import normalize_phone
+from app.utils.notification_guard import guard_recipient
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +200,12 @@ async def _send_termii(
     message: str,
     credentials: TermiiCredentials,
 ) -> ChannelResult:
+    # Central staging/development allowlist guard. Must run before any
+    # provider call so non-production can never message real people.
+    blocked = guard_recipient(phone, channel=channel)
+    if blocked is not None:
+        return blocked
+
     if not (credentials.api_key or "").strip():
         logger.warning("Termii %s skipped — missing API key", channel)
         return ChannelResult(channel=channel, status="skipped:missing_key", raw=None)

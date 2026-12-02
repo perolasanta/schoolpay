@@ -4,6 +4,7 @@ from typing import Optional
 
 from app.core.config import settings
 from app.utils.notification_types import ChannelResult
+from app.utils.notification_guard import guard_recipient
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,12 @@ async def send_whatsapp_template(
 
     Retries twice with timeouts 8s then 12s and a short backoff between attempts.
     """
+    # Central staging/development allowlist guard. Must run before any
+    # provider call so non-production can never message real people.
+    blocked = guard_recipient(to, channel="whatsapp")
+    if blocked is not None:
+        return blocked
+
     access_token = settings.WHATSAPP_CLOUD_ACCESS_TOKEN or ""
     phone_number_id = settings.WHATSAPP_CLOUD_PHONE_NUMBER_ID or ""
     api_version = settings.WHATSAPP_CLOUD_API_VERSION or "v26.0"
