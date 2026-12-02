@@ -70,24 +70,31 @@ async def lifespan(app: FastAPI):
         except Exception as exc:
             logger.error("Demo seed on startup failed: %s", exc)
 
-    # Start overdue reminder scheduler
+    # Start background schedulers only when explicitly enabled. Staging
+    # sets SCHEDULERS_ENABLED=false so it can never send reminders or
+    # reset demo schools on a timer.
     stop_event = asyncio.Event()
-    scheduler_task = asyncio.create_task(overdue_scheduler_loop(stop_event))
-    logger.info("✅ Overdue scheduler started (weekdays 8AM Lagos time)")
-    asyncio.create_task(subscription_scheduler_loop(stop_event))
-    logger.info("✅ Subscription scheduler started (runs daily)")
-    asyncio.create_task(demo_reset_scheduler_loop(stop_event))
-    logger.info("✅ Demo reset scheduler started (runs daily)")
+    scheduler_task = None
+    if settings.SCHEDULERS_ENABLED:
+        scheduler_task = asyncio.create_task(overdue_scheduler_loop(stop_event))
+        logger.info("✅ Overdue scheduler started (weekdays 8AM Lagos time)")
+        asyncio.create_task(subscription_scheduler_loop(stop_event))
+        logger.info("✅ Subscription scheduler started (runs daily)")
+        asyncio.create_task(demo_reset_scheduler_loop(stop_event))
+        logger.info("✅ Demo reset scheduler started (runs daily)")
+    else:
+        logger.info("⏸ Schedulers disabled (SCHEDULERS_ENABLED=false)")
 
     yield
 
     # Shutdown — stop scheduler and close HTTP client cleanly
     stop_event.set()
-    scheduler_task.cancel()
-    try:
-        await scheduler_task
-    except asyncio.CancelledError:
-        pass
+    if scheduler_task is not None:
+        scheduler_task.cancel()
+        try:
+            await scheduler_task
+        except asyncio.CancelledError:
+            pass
 
     client = get_http_client()
     if not client.is_closed:
