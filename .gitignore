@@ -46,6 +46,7 @@ super-admin/node_modules/
 .env
 .env.*
 !.env.template
+!.env.staging.template
 
 # n8n — not in use yet, will enable later
 n8n/
