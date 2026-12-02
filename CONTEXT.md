@@ -133,6 +133,15 @@ School dashboard routes are defined in `school-dashboard/src/App.jsx`; public ro
 - n8n has a separate setup/configuration under `n8n/`; don't assume it is part of the current production `docker-compose.yml` service list.
 - Main references: `school-dashboard/SETUP_GUIDE.md`, `n8n/SETUP_GUIDE.md`, `migrations/db migration README.md`, `.env.template`, `docker-compose*.yml`, and `nginx/schoolpay.conf`.
 
+## Staging
+
+- `docs/STAGING.md` is the runbook for the isolated staging environment.
+- `docker-compose.staging.yml` defines the `schoolpay-staging` project: backend on `127.0.0.1:8100`, school dashboard on `127.0.0.1:3100`, super-admin on `127.0.0.1:3102`, with its own env file, containers, network and volume.
+- Staging uses a separate Supabase project and `.env.staging`. It forces `ENVIRONMENT=staging` and `SCHEDULERS_ENABLED=false`; `NOTIFY_ALLOWLIST` is the non-production SMS/WhatsApp allowlist and is empty by default (send to nobody).
+- The backend image is selected with `BACKEND_IMAGE_TAG` (for example `sha-abc1234`). Frontends are built from the checkout with the staging API URL because Vite bakes it into the bundle.
+- `scripts/deploy-staging.sh <sha-tag>` deploys and health-checks staging. `scripts/seed_staging.py` creates only fake data and refuses production targets. `scripts/reset-staging-db-notes` documents the staging-only reset procedure.
+- `nginx/staging.conf` serves `staging-app`, `staging-pay`, `staging-admin` and `staging-api`; app/admin use the uncommitted htpasswd file and all staging responses are `noindex, nofollow`.
+
 ## Context maintenance
 
 When changing a feature, update this file if architecture, configuration, routes, UI mapping, provider behavior, or deployment instructions change. Prefer current source over older session notes in comments and guides; flag mismatches when they affect how a developer should run or operate the code.
