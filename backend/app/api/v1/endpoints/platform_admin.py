@@ -27,6 +27,7 @@ from decimal import Decimal
 from uuid import UUID
 from typing import Optional
 from app.schemas.common import APIResponse
+import logging
 import httpx
 import secrets, string
 
@@ -42,10 +43,16 @@ from app.core.security import require_platform_admin, CurrentUser, create_access
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 from app.services.notification_service import _termii_api_url
 from app.services.activity_service import log_activity
-from app.api.v1.endpoints.bank_account import FALLBACK_BANKS, _configured_paystack_key
+from app.api.v1.endpoints.bank_account import (
+    FALLBACK_BANKS,
+    _configured_paystack_key,
+    _try_resolve_account,
+)
 from app.services.school_mode_service import online_payments_enabled
 from app.services.demo_school_service import reset_demo_school as reset_demo_school_service
 from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util, reset_demo_school_to_seed
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/platform", tags=["Platform Admin"])
 
@@ -154,8 +161,13 @@ async def resolve_bank_account(
         raise HTTPException(status_code=422, detail="Account number must be 10 digits.")
     if not bank_code:
         raise HTTPException(status_code=422, detail="Bank code is required.")
-    data = await _resolve_account(bank_code, account_number)
-    return APIResponse(data=data)
+    resolved, reason = await _try_resolve_account(bank_code, account_number)
+    if not resolved:
+        raise HTTPException(
+            status_code=503,
+            detail=reason or "Bank verification is temporarily unavailable. Please try again.",
+        )
+    return APIResponse(data={"account_name": resolved["account_name"]})
 
 
 async def _resolve_account(bank_code: str, account_number: str) -> dict:
@@ -960,20 +972,9 @@ async def onboard_school(
             resolved = None
             verification_reason = None
             if secret_key:
-                try:
-                    resolved = await _resolve_account(body.bank_code, body.account_number)
-                except HTTPException as exc:
-                    if exc.status_code == 422:
-                        raise
-                    verification_reason = (
-                        "Bank verification service is temporarily unavailable; "
-                        "bank details were saved without verification."
-                    )
-                except Exception:
-                    verification_reason = (
-                        "Paystack could not be reached; bank details were saved "
-                        "without verification."
-                    )
+                resolved, verification_reason = await _try_resolve_account(
+                    body.bank_code, body.account_number,
+                )
             else:
                 verification_reason = (
                     "No Paystack secret key is configured; bank details were "
@@ -995,7 +996,11 @@ async def onboard_school(
                             account_number=body.account_number,
                             school_id=school_id,
                         )
-                    except Exception:
+                    except Exception as exc:
+                        logger.warning(
+                            "Paystack onboarding subaccount creation failed school=%s err=%s",
+                            school_id, type(exc).__name__,
+                        )
                         subaccount = {}
             else:
                 account_name = (body.account_name or "").strip() or "Pending verification"
