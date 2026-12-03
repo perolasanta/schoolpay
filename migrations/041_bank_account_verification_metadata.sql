@@ -7,20 +7,19 @@
 --   verification_source
 --     'paystack_resolve' -> Paystack /bank/resolve returned an account
 --     'manual'           -> explicit platform-admin action
---     NULL               -> unverified / no verification yet
+--     NULL               -> legacy, unverified, or unknown source
 --
 --   verification_key_mode
 --     'test' | 'live'    -> derived from the key prefix used for resolve
---     NULL               -> no key-based verification
+--     NULL               -> no known key-based verification
 --
 --   verification_reason
---     Human-readable reason an account was saved as unverified
---     (no key, timeout, rate limit, provider unreachable, ...).
+--     Human-readable reason an account was saved as unverified.
 --
--- Existing verified rows keep their current status and are backfilled
--- with source='paystack_resolve'. Re-running this file is safe: columns
--- and constraints are created only when missing, and the backfill only
--- fills rows whose source is still NULL.
+-- These columns remain nullable so this migration can be applied before
+-- deploying code that reads or writes them. Existing verification records
+-- are intentionally not backfilled: the legacy schema cannot distinguish
+-- Paystack verification from platform-admin manual verification.
 -- ============================================================
 
 BEGIN;
@@ -68,30 +67,11 @@ BEGIN
 END
 $do$;
 
--- Existing rows keep their current verification_status. Only the new
--- source column is backfilled, and only when it is still empty.
-DO $do$
-BEGIN
-    IF EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_schema = 'schoolpay'
-          AND table_name = 'school_bank_accounts'
-          AND column_name = 'verification_status'
-    ) THEN
-        UPDATE schoolpay.school_bank_accounts
-        SET verification_source = 'paystack_resolve'
-        WHERE verification_status = 'verified'
-          AND verification_source IS NULL;
-    END IF;
-END
-$do$;
-
 COMMENT ON COLUMN schoolpay.school_bank_accounts.verification_source IS
-    'paystack_resolve after a real /bank/resolve success, manual after an explicit platform-admin action, otherwise NULL.';
+    'paystack_resolve after a real /bank/resolve success, manual after an explicit platform-admin action; NULL for legacy/unknown or unverified rows.';
 
 COMMENT ON COLUMN schoolpay.school_bank_accounts.verification_key_mode IS
-    'Paystack key mode used for verification: test or live. NULL when not verified by a key.';
+    'Paystack key mode used for verification: test or live. NULL when unknown or not verified by a key.';
 
 COMMENT ON COLUMN schoolpay.school_bank_accounts.verification_reason IS
     'Visible reason the account was saved unverified (no key, timeout, rate limit, provider unreachable).';
