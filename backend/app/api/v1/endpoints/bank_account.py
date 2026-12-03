@@ -566,10 +566,11 @@ async def update_bank_account(
     current_verified = bool(current.get("is_verified")) and (
         current.get("verification_status") in (None, "verified")
     )
+    secret_key, key_mode = _configured_paystack_key()
 
     # Only hit Paystack if the account details changed, an existing account
     # still needs verification, or it was verified with a test key and the
-    # admin is explicitly re-saving it after a live key was configured.
+    # live key is now configured.
     changed = (
         new_bank_code != current["bank_code"] or
         new_account_num != current["account_number"]
@@ -577,7 +578,10 @@ async def update_bank_account(
     needs_verification = (
         changed
         or not current_verified
-        or current.get("verification_key_mode") == "test"
+        or (
+            current.get("verification_key_mode") == "test"
+            and key_mode == "live"
+        )
     )
 
     if not changed and not needs_verification:
@@ -586,7 +590,6 @@ async def update_bank_account(
             message="No changes detected.",
         )
 
-    secret_key, key_mode = _configured_paystack_key()
     resolved: Optional[dict] = None
     verification_reason: Optional[str] = None
     if secret_key:
