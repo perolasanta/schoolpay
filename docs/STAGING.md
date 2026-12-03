@@ -19,6 +19,8 @@ integrations without risking production data or messaging real people.
    staging defaults.
 5. **Staging must never send to real people.** Outside production the
    notification guard only allows recipients in `NOTIFY_ALLOWLIST`.
+6. **The VPS runs images only.** It has no application source and never builds
+   images. GitHub Actions builds and pushes staging images to GHCR.
 
 ## What is isolated
 
@@ -29,21 +31,28 @@ integrations without risking production data or messaging real people.
 | School dashboard | `127.0.0.1:3000` | `127.0.0.1:3100` |
 | Super admin | `127.0.0.1:3002` | `127.0.0.1:3102` |
 | Env file | `.env` | `.env.staging` |
-| Database | production Supabase | separate staging Supabase |
+| Database | production Supabase | separate staging Supabase project |
 | Containers/network/volume | `schoolpay_*` | `schoolpay_staging_*` |
 | Schedulers | enabled | disabled |
 | SMS/WhatsApp | normal | allowlist only |
 
-`docker-compose.staging.yml` uses the GHCR **backend** image selected by
-`BACKEND_IMAGE_TAG`. The two frontends are built from this checkout because
-`VITE_API_URL` is baked into the JavaScript at build time. Reusing the
-production GHCR frontend images would make staging browsers call the
-production API.
+`docker-compose.staging.yml` has no `build:` sections. It pulls these three
+images using the same `IMAGE_TAG`:
+
+- `ghcr.io/<owner>/schoolpay-backend:sha-<7-hex>`
+- `ghcr.io/<owner>/schoolpay-frontend-staging:sha-<7-hex>`
+- `ghcr.io/<owner>/schoolpay-super-admin-staging:sha-<7-hex>`
+
+The frontend images are built by GitHub Actions with
+`VITE_API_URL=https://staging-api.schoolpay.com.ng`, so the staging browsers
+call the staging API. The workflow pushes only immutable `sha-<7-hex>` tags;
+it does not push `latest`.
 
 ## 1. Create a separate Supabase project
 
 1. In the Supabase dashboard, create a new project, for example
-   `schoolpay-staging`. Do not reuse the production project.
+   `schoolpay-staging`. Staging must use this separate project, never the
+   production project.
 2. Save its project ref, URL, anon key and service-role key.
 3. In `.env.staging`, set:
    - `SUPABASE_URL=https://<staging-ref>.supabase.co`
@@ -66,24 +75,30 @@ against an existing database.
 
 ## 2. Configure staging secrets
 
+Create `.env.staging` from the placeholder template and fill in staging-only
+values. Keep it private and never commit it:
+
 ```bash
 cp .env.staging.template .env.staging
 ```
 
-Fill in **staging-only** values:
+Configure at least:
 
-- `SUPABASE_*` from the staging project.
+- `SUPABASE_*` from the separate staging project.
+- `PROD_SUPABASE_REF` with the production project ref for the seed guard.
 - `JWT_SECRET_KEY` and `INTERNAL_SECRET_KEY` generated independently
   (`openssl rand -hex 32`). Never reuse production secrets.
 - Paystack **test** keys (`sk_test_...`, `pk_test_...`) and test webhook
   secret.
 - `FRONTEND_URL`, `PAYMENT_PAGE_URL` and `ALLOWED_ORIGINS` using the
   `staging-*` subdomains.
-- `GHCR_OWNER` and `BACKEND_IMAGE_TAG`.
+- `GHCR_OWNER` set to the GitHub owner that publishes the images.
 - `NOTIFY_ALLOWLIST` with only your own test numbers, comma-separated.
   Leave it empty to send to nobody.
 
-`.env.staging` is gitignored. Never commit it.
+`.env.staging` is gitignored. The `deploy-staging.sh` helper exports the
+selected `IMAGE_TAG` at deployment time; a mutable `latest` tag is not used
+for staging deployment.
 
 ## 3. DNS and Cloudflare
 
@@ -108,32 +123,42 @@ If Cloudflare is in front:
 
 ## 4. TLS, nginx and basic auth
 
-Create the basic-auth file (the path is referenced by
-`nginx/staging.conf`; the file itself is never committed):
+Create the staging basic-auth file (it is not committed):
 
 ```bash
 sudo apt-get install apache2-utils
-sudo htpasswd -c /etc/nginx/.htpasswd-staging staginguser
+sudo htpasswd -c /etc/nginx/.htpasswd_staging staginguser
 # Add more users without -c:
-sudo htpasswd /etc/nginx/.htpasswd-staging anotheruser
+sudo htpasswd /etc/nginx/.htpasswd_staging anotheruser
 ```
 
-Install the site and expand the certificate so it covers the staging
-subdomains:
+Issue a **separate staging certificate** covering only the four staging
+hostnames. The active HTTP server must serve
+`/.well-known/acme-challenge/` from `/var/www/html` before redirecting other
+requests to HTTPS. If the final TLS site is not active yet, use a temporary
+HTTP-only vhost for the four names while obtaining the certificate.
+
+```bash
+sudo mkdir -p /var/www/html/.well-known/acme-challenge
+sudo certbot certonly --webroot -w /var/www/html \
+  -d staging-app.schoolpay.com.ng \
+  -d staging-pay.schoolpay.com.ng \
+  -d staging-admin.schoolpay.com.ng \
+  -d staging-api.schoolpay.com.ng
+```
+
+This creates the staging certificate under
+`/etc/letsencrypt/live/staging-app.schoolpay.com.ng/`, which is the path used
+by `nginx/staging.conf`. **Never use `--expand` on the production certificate**
+to add staging hostnames.
+
+After the certificate exists, install the final nginx site configuration and
+reload nginx:
 
 ```bash
 sudo cp nginx/staging.conf /etc/nginx/sites-available/schoolpay-staging
 sudo ln -s /etc/nginx/sites-available/schoolpay-staging \
   /etc/nginx/sites-enabled/schoolpay-staging
-
-sudo certbot --nginx --expand \
-  -d schoolpay.com.ng -d www.schoolpay.com.ng \
-  -d app.schoolpay.com.ng -d api.schoolpay.com.ng \
-  -d admin.schoolpay.com.ng -d pay.schoolpay.com.ng \
-  -d status.schoolpay.com.ng \
-  -d staging-app.schoolpay.com.ng -d staging-pay.schoolpay.com.ng \
-  -d staging-admin.schoolpay.com.ng -d staging-api.schoolpay.com.ng
-
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -146,48 +171,70 @@ Notes:
   `/api/v1/payments/webhook/paystack`.
 - Every staging response includes `X-Robots-Tag: noindex, nofollow`.
 
-## 5. Deploy a backend image
+## 5. Install staging deployment files and deploy images
 
-CI publishes backend images as `ghcr.io/<owner>/schoolpay-backend:sha-<short>`.
-To deploy one:
+The VPS staging folder contains only deployment configuration, scripts and
+`.env` files—not application source. These three files are copied by hand to
+the VPS folder next to `.env.staging`:
+
+- `docker-compose.staging.yml`
+- `scripts/deploy-staging.sh` (place it in the folder as `deploy-staging.sh`)
+- `scripts/seed_staging.py` (place it in the folder as `seed_staging.py`)
+
+Keep `.env.staging` in that same folder. The Compose file mounts the seeder
+read-only into the backend container. The workflow does not copy any files to
+the VPS, check out source there, or build on the VPS.
+
+### Build images in GitHub Actions
+
+1. Open **Actions → Build Staging Images → Run workflow**.
+2. Choose the branch/ref to test in the **Run workflow** dropdown. The three
+   images are built from that selected commit (`github.sha`).
+3. Leave the `deploy` input off to build and publish only, or turn it on to
+   run the optional SSH deploy after all three builds succeed.
+
+The workflow uses GHCR and publishes the backend, school dashboard and
+super-admin images with the same `sha-<7-hex>` tag. No `latest` tag is pushed.
+The two frontends use the staging API URL and empty Sentry DSNs; production
+build secrets are not used.
+
+### Deploy from the VPS folder
+
+For a manual deploy, authenticate Docker to GHCR with an account/token that
+can pull the packages, then run the tag produced by the workflow:
 
 ```bash
-# Check out the commit you want to test first: the frontends are built
-# from this checkout so they match the backend image.
-git checkout <commit-or-branch>
-
-./scripts/deploy-staging.sh sha-abc1234
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
+  -u "$GHCR_USER" --password-stdin
+./deploy-staging.sh sha-abc1234
 ```
 
-The script:
+The helper accepts only `sha-` followed by seven hexadecimal characters,
+works from any current directory, pulls all three images, starts the staging
+services with `docker compose up -d --remove-orphans`, and checks backend and
+frontend health. It does not build images. The `deploy` workflow input performs
+the same operation over SSH using `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` and
+`VPS_DEPLOY_PATH`; it does not copy files or touch production containers.
 
-1. Pulls `schoolpay-backend:<tag>`.
-2. Builds the school dashboard and super-admin with
-   `VITE_API_URL=https://staging-api.schoolpay.com.ng`.
-3. Recreates only the `schoolpay-staging` Compose project.
-4. Polls `http://127.0.0.1:8100/health` and checks both frontends.
-
-Manual equivalent:
-
-```bash
-BACKEND_IMAGE_TAG=sha-abc1234 docker compose \
-  -f docker-compose.staging.yml --env-file .env.staging \
-  up -d --build
-```
-
-Validate the Compose file without starting anything:
+Validate Compose configuration without starting containers:
 
 ```bash
-docker compose -f docker-compose.staging.yml config
+IMAGE_TAG=sha-abc1234 docker compose \
+  -f docker-compose.staging.yml --env-file .env.staging config
 ```
 
 ## 6. Seed fake data
 
+Run the command from the VPS folder. Compose's `env_file` supplies the staging
+environment directly to the backend; the script does not need a `.env.staging`
+file inside the container:
+
 ```bash
-backend/venv/bin/python scripts/seed_staging.py
+docker compose -f docker-compose.staging.yml --env-file .env.staging \
+  exec backend python /seed/seed_staging.py
 ```
 
-The script loads `.env.staging` (override with `STAGING_ENV_FILE`) and:
+The script:
 
 - Refuses to run unless `ENVIRONMENT=staging`.
 - Refuses if `SUPABASE_URL` contains any value from `PROD_SUPABASE_REF`.
@@ -209,51 +256,46 @@ All outbound SMS and WhatsApp sends pass through
   flows record it in `notification_logs.sms_status` or
   `notification_logs.whatsapp_status` without calling Termii or Meta.
 
-Run the tests:
-
-```bash
-cd backend && venv/bin/python -m pytest -q
-```
-
 ## 8. Reset staging
 
-See `scripts/reset-staging-db-notes` for the full procedure. In short:
+See `scripts/reset-staging-db-notes` for the full database procedure. In
+short:
 
 1. Confirm the Supabase project ref is staging.
 2. Drop/recreate the `schoolpay` schema in the **staging** SQL editor.
 3. Re-apply the baseline and numbered migrations in order.
-4. Re-run `scripts/seed_staging.py`.
+4. Run the container-based seed command in section 6.
 
-To recreate containers without deleting the staging volume:
+To recreate containers without deleting the staging volume, run the image
+deploy helper with the selected SHA tag:
 
 ```bash
-docker compose -f docker-compose.staging.yml --env-file .env.staging \
-  up -d --build --force-recreate
+./deploy-staging.sh sha-abc1234
 ```
 
 ## 9. Rollback
 
 - **Code:** redeploy the previous image tag:
   ```bash
-  ./scripts/deploy-staging.sh sha-previous
+  ./deploy-staging.sh sha-1a2b3c4
   ```
 - **Database:** there are no destructive down migrations. Fix forward with
   a new additive migration. If a bad migration was applied to staging,
-  restore the staging Supabase backup or reset staging using the notes
-  above.
-- **Production:** take a Supabase backup before applying the same
-  migration to production, and only after staging has passed.
+  restore the staging Supabase backup or reset staging using the notes above.
+- **Production:** take a Supabase backup before applying the same migration
+  to production, and only after staging has passed.
 
 ## 10. Verification checklist
 
 ```bash
-# Compose syntax
-docker compose -f docker-compose.staging.yml config >/dev/null
+# Compose syntax (use a valid example image tag)
+IMAGE_TAG=sha-abc1234 docker compose \
+  -f docker-compose.staging.yml --env-file .env.staging config >/dev/null
 
-# Backend tests
-cd backend && venv/bin/python -m pytest -q
+# Deploy helper syntax
+bash -n deploy-staging.sh
 
-# Health (staging)
+# Staging health, from the VPS or an authorized client
 curl http://127.0.0.1:8100/health
 # {"status":"ok","environment":"staging"}
 ```
@@ -262,5 +304,5 @@ curl http://127.0.0.1:8100/health
   `https://staging-admin.schoolpay.com.ng`: basic auth prompt, then the red
   STAGING banner.
 - Confirm production shows no STAGING banner.
-- Confirm production `docker-compose.yml` and `nginx/schoolpay.conf` were
-  not changed.
+- Confirm production `docker-compose.yml` and `nginx/schoolpay.conf` were not
+  changed.
