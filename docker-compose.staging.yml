@@ -1,43 +1,29 @@
 # docker-compose.staging.yml
 #
-# STAGING — isolated from production.
-#
-# - Separate Compose project name, container names, network and volumes.
-# - Binds only to 127.0.0.1 on non-production ports:
-#     backend          http://127.0.0.1:8100
-#     school dashboard http://127.0.0.1:3100
-#     super admin      http://127.0.0.1:3102
-# - Uses .env.staging (never .env) and forces ENVIRONMENT=staging and
-#   SCHEDULERS_ENABLED=false even if the env file says otherwise.
-# - BACKEND_IMAGE_TAG selects the backend GHCR image, e.g.
-#   BACKEND_IMAGE_TAG=sha-abc1234. Frontends are built from this checkout
-#   because VITE_API_URL is baked into the JS bundle at build time; using
-#   the production GHCR frontend images would make staging browsers call
-#   the production API.
+# STAGING — isolated from production. Images are built and pushed to GHCR by
+# .github/workflows/staging-images.yml; this VPS only pulls and runs images.
 #
 # Usage:
-#   cp .env.staging.template .env.staging   # fill in staging-only values
-#   BACKEND_IMAGE_TAG=sha-abc1234 docker compose \
-#     -f docker-compose.staging.yml --env-file .env.staging up -d --build
+#   IMAGE_TAG=sha-abc1234 docker compose \
+#     -f docker-compose.staging.yml --env-file .env.staging up -d
 
 name: schoolpay-staging
 
 services:
-
   backend:
-    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-backend:${BACKEND_IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-backend:${IMAGE_TAG:?Set IMAGE_TAG to a SHA tag}
     container_name: schoolpay_staging_backend
     restart: unless-stopped
     ports:
       - "127.0.0.1:8100:8000"
     env_file:
-      - path: .env.staging
-        required: false
+      - .env.staging
     environment:
       ENVIRONMENT: staging
       SCHEDULERS_ENABLED: "false"
     volumes:
       - staging_backend_data:/app/data
+      - ./seed_staging.py:/seed/seed_staging.py:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
@@ -52,12 +38,8 @@ services:
     networks:
       - schoolpay_staging
 
-  school-dashboard:
-    build:
-      context: ./school-dashboard
-      args:
-        VITE_API_URL: ${STAGING_API_URL:-https://staging-api.schoolpay.com.ng}
-    image: schoolpay-staging-frontend:local
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-frontend-staging:${IMAGE_TAG:?Set IMAGE_TAG to a SHA tag}
     container_name: schoolpay_staging_frontend
     restart: unless-stopped
     ports:
@@ -77,14 +59,7 @@ services:
       - schoolpay_staging
 
   super-admin:
-    build:
-      context: ./super-admin
-      args:
-        VITE_API_URL: ${STAGING_API_URL:-https://staging-api.schoolpay.com.ng}
-        VITE_SUPERADMIN_SENTRY_DSN: ${STAGING_VITE_SUPERADMIN_SENTRY_DSN:-}
-        VITE_SUPERADMIN_SENTRY_ENVIRONMENT: staging
-        VITE_APP_VERSION: ${STAGING_APP_VERSION:-staging}
-    image: schoolpay-staging-super-admin:local
+    image: ghcr.io/${GHCR_OWNER:-your-github-username}/schoolpay-super-admin-staging:${IMAGE_TAG:?Set IMAGE_TAG to a SHA tag}
     container_name: schoolpay_staging_super_admin
     restart: unless-stopped
     ports:
@@ -105,8 +80,10 @@ services:
 
 volumes:
   staging_backend_data:
+    name: schoolpay_staging_backend_data
     driver: local
 
 networks:
   schoolpay_staging:
+    name: schoolpay_staging_network
     driver: bridge
