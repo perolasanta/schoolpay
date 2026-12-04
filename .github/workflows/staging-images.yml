@@ -158,4 +158,4 @@ jobs:
             set -e
             cd "${{ secrets.VPS_DEPLOY_PATH }}"
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-            bash deploy-staging.sh sha-${GITHUB_SHA::7}
+            bash scripts/deploy-staging.sh sha-${GITHUB_SHA::7}
