@@ -25,6 +25,29 @@ SchoolPay is a multi-tenant fee management and payment platform for Nigerian sch
 - SMS and WhatsApp notifications for receipts and fee reminders; a weekday overdue reminder scheduler.
 - Subscription billing, platform revenue/admin tools, demo-school setup/reset, and referral support.
 
+## Report cards
+
+### Module gating and trial mode
+
+- Per-school module access lives in `schoolpay.school_modules` (`migrations/042_school_modules.sql`), keyed by `(school_id, module_key)`. The only exposed key is `report_cards`; `lesson_notes` is permitted by the DB check but not yet exposed by `ALLOWED_MODULE_KEYS` in `app/core/constants.py`.
+- `backend/app/services/module_service.py` computes `{state, watermark, can_write}` (`locked`, `trial`, `trial_expired`, `active`, `suspended`) and platform actions (`activate`, `suspend`, `extend_trial`) write activity logs. Trial length is `MODULE_TRIAL_DAYS` (default 30); no row means locked.
+- `backend/app/core/module_guard.py` provides `require_module(key, write=False)`; 403 detail codes are `module_locked` and `module_read_only`. All report-card endpoints and service writes pass through this guard.
+- School endpoints: `GET /modules`, `POST /modules/{key}/start-trial` (school admin). Platform endpoints: `GET/POST /platform/schools/{id}/modules[...]` (`platform_admin` writes, `platform_admin` + `platform_support` reads). UI: `Modules` page in school dashboard, `ModulesPanel` in the super-admin school detail modal.
+- `backend/app/utils/pdf_watermark.py` exposes `draw_watermark(canvas, doc, text=...)` for ReportLab `onPage` callbacks; trial output must be watermarked server-side.
+
+### Academic core
+
+- `migrations/043_report_cards_academic_core.sql` adds `subjects`, `class_subjects`, `subject_teacher_assignments`, `class_teacher_assignments`, `assessment_components` and `scores` in schema `schoolpay`, all RLS-protected with school-scoped reads and service-role writes.
+- Arms are the free-text `arm varchar(10)` column on `student_enrollments` (from `008_arm_support.sql`); there is no `class_arms` table. Assignments link `(subject, class, arm, session)`. `terms.session_id` links a term to `student_enrollments.session_id`.
+- `backend/app/services/report_academic_service.py` enforces: teachers may read/write scores only for their active `subject_teacher_assignments`; `school_admin` may all; other roles denied. Score writes validate enrollment, active subject/component, and `0 <= score <= component.max_score`; a DB trigger backstops the max. Bulk upserts are all-or-nothing and return per-row errors; assignment changes and score writes log activity summaries only.
+- Endpoints under `/api/v1/report-cards/`: subjects, class-subjects, assignments, components and scores (`scores/grid`, `scores/bulk`, `scores/my-assignments`). School dashboard pages: `ReportCardsSetup.jsx` (admin) and `ScoreEntry.jsx` (admin/assigned teachers).
+
+### Grade scales, settings and remarks
+
+- `migrations/044_report_cards_grades_settings.sql` adds `grade_scales` (one default per school via partial unique index), `grade_scale_bands` (percent ranges), `report_settings` (one row per school: template key, motto, headteacher, display toggles, decimals 0–2, next term date, accent hex) and `student_remarks` (one row per student/term). No default scale or settings row is seeded by the migration.
+- Grade bands are percent-based so they work with any component maximums. Validation requires full 0–100 coverage in 0.01 steps with no gaps/overlaps and unique grade letters. A school may opt into a Nigerian default scale (A 70–100 … F 0–39.99) through a service action; it remains editable. Changing a scale never rewrites stored scores — results are always computed from the current scale.
+- Grade scales, report settings, remarks, results and preview PDFs are under `/api/v1/report-cards/`; calculation, templates and PDF rendering are described below as they are implemented. These PDFs are previews for `school_admin` and class teachers only; approval/release, status transitions, snapshots, fee holds and parent access are out of scope.
+
 ## WhatsApp and notifications
 
 ### Current architecture
