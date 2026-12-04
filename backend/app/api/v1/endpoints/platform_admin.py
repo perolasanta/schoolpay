@@ -68,6 +68,21 @@ async def require_platform_school_reader(
     raise HTTPException(status_code=403, detail="Platform school access required.")
 
 
+def _without_school_secrets(row: dict) -> dict:
+    secret_names = {
+        "api_key", "secret", "secret_key", "access_token", "refresh_token", "token", "password",
+    }
+    secret_suffixes = (
+        "_api_key", "_secret", "_secret_key", "_access_token", "_refresh_token", "_token",
+        "_password", "_password_hash",
+    )
+    return {
+        key: value
+        for key, value in row.items()
+        if key.lower() not in secret_names and not key.lower().endswith(secret_suffixes)
+    }
+
+
 # ── Platform admin login ──────────────────────────────────────
 # Separate from school login. Uses platform_users table.
 
@@ -656,17 +671,7 @@ async def get_school_detail(
     )
     bank_row = bank_account.data[0] if bank_account.data else None
 
-    secret_names = {
-        "api_key", "secret", "secret_key", "access_token", "refresh_token", "token", "password",
-    }
-    secret_suffixes = (
-        "_api_key", "_secret", "_secret_key", "_access_token", "_refresh_token", "_token",
-    )
-    school_data = {
-        key: value
-        for key, value in school.data[0].items()
-        if key.lower() not in secret_names and not key.lower().endswith(secret_suffixes)
-    }
+    school_data = _without_school_secrets(school.data[0])
     _, current_key_mode = _configured_paystack_key()
     school_data["key_mode"] = current_key_mode
     school_data["effective_online_payments_enabled"] = online_payments_enabled(school_id)
@@ -753,7 +758,7 @@ async def update_school_online_payments(
         },
     )
     return {
-        "data": result.data[0],
+        "data": {"online_payments_enabled": body.enabled},
         "message": "Online payments updated.",
     }
 
@@ -1256,7 +1261,7 @@ async def update_school(
     if not result.data:
         raise HTTPException(status_code=404, detail="School not found.")
 
-    return {"data": result.data[0], "message": "School updated."}
+    return {"data": _without_school_secrets(result.data[0]), "message": "School updated."}
 
 # ── Revenue chart data ────────────────────────────────────────
 

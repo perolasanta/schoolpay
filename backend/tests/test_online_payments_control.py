@@ -90,7 +90,12 @@ def install_app(user):
 
 def school_rows(flag=True):
     return [
-        {"id": str(SCHOOL_ID), "name": "Test School", "online_payments_enabled": flag},
+        {
+            "id": str(SCHOOL_ID),
+            "name": "Test School",
+            "online_payments_enabled": flag,
+            "termii_api_key": "school_termii_secret_never_return",
+        },
         {"id": str(OTHER_SCHOOL_ID), "name": "Other School", "online_payments_enabled": False},
     ]
 
@@ -115,6 +120,8 @@ async def test_online_payments_write_is_admin_only_and_audits_actor_and_values(m
         )
 
     assert response.status_code == 200
+    assert response.json()["data"] == {"online_payments_enabled": True}
+    assert "school_termii_secret_never_return" not in response.text
     assert db.tables["schools"][0]["online_payments_enabled"] is True
     assert db.tables["schools"][1]["online_payments_enabled"] is False
     assert len(events) == 1
@@ -273,3 +280,21 @@ async def test_generic_school_patch_cannot_bypass_the_audited_online_payments_ro
 
     assert response.status_code == 400
     assert db.tables["schools"][0]["online_payments_enabled"] is False
+
+
+@pytest.mark.asyncio
+async def test_generic_school_patch_redacts_school_credentials(monkeypatch):
+    db = FakeSupabase(schools=school_rows(flag=False))
+    monkeypatch.setattr(platform_admin, "supabase_admin", db)
+    app = install_app(make_user())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.patch(
+            f"/api/v1/platform/schools/{SCHOOL_ID}",
+            json={"name": "Renamed School"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["name"] == "Renamed School"
+    assert "school_termii_secret_never_return" not in response.text
