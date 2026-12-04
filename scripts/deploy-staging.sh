@@ -15,7 +15,7 @@
 set -euo pipefail
 
 TAG="${1:-}"
-if [[ ! "$TAG" =~ ^sha-[[:xdigit:]]{7}$ ]]; then
+if [[ "$#" -ne 1 || ! "$TAG" =~ ^sha-[[:xdigit:]]{7}$ ]]; then
   echo "Usage: $0 sha-<7 hex>" >&2
   exit 1
 fi

@@ -20,10 +20,12 @@ services:
       - .env.staging
     environment:
       ENVIRONMENT: staging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SCHEDULERS_ENABLED: "false"
     volumes:
       - staging_backend_data:/app/data
       - ./seed_staging.py:/seed/seed_staging.py:ro
+      - ./staging_users.py:/seed/staging_users.py:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
