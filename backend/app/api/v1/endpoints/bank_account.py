@@ -45,6 +45,7 @@ from app.services.school_mode_service import online_payments_enabled
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/schools/bank-account", tags=["Bank Account"])
+resolve_lookup_router = APIRouter(prefix="/bank-account", tags=["Bank Account"])
 _RESOLVE_RATE_LIMIT = 10
 _RESOLVE_RATE_WINDOW_SECONDS = 60.0
 _RESOLVE_ATTEMPTS: dict[str, deque[float]] = {}
@@ -516,6 +517,17 @@ async def resolve_bank_account(
             ),
             message="Bank verification is temporarily unavailable. You can still save these details.",
         )
+
+
+@resolve_lookup_router.post(
+    "/resolve", response_model=APIResponse[BankAccountResolveResponse],
+)
+async def resolve_bank_account_lookup_alias(
+    body: BankAccountResolveRequest,
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    """Required public API path; keep the school-settings route compatible."""
+    return await resolve_bank_account(body, user)
 
 
 @router.post("", response_model=APIResponse[BankAccountResponse], status_code=201)

@@ -119,7 +119,7 @@ export default function Settings() {
       if (requestId !== resolveRequestRef.current) return
       setResolvingAccount(true)
       try {
-        const res = await api.post('/schools/bank-account/resolve', {
+        const res = await api.post('/bank-account/resolve', {
           bank_code: bankForm.bank_code,
           account_number: accountNumber,
         }, { signal: controller.signal })

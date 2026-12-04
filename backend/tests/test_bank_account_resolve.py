@@ -249,6 +249,7 @@ async def test_resolve_ignores_body_school_id_and_never_uses_school_database(mon
 async def test_resolve_route_is_school_admin_only(monkeypatch):
     app = FastAPI()
     app.include_router(bank_account.router, prefix="/api/v1")
+    app.include_router(bank_account.resolve_lookup_router, prefix="/api/v1")
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(
         user_id=USER_ID,
         school_id=SCHOOL_ID,
@@ -260,10 +261,49 @@ async def test_resolve_route_is_school_admin_only(monkeypatch):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        response = await client.post(
+        for path in (
             "/api/v1/schools/bank-account/resolve",
+            "/api/v1/bank-account/resolve",
+        ):
+            response = await client.post(
+                path,
+                json={"bank_code": "058", "account_number": ACCOUNT_NUMBER},
+            )
+            assert response.status_code == 403
+            assert "school_admin" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_required_bank_account_resolve_path_uses_school_admin_jwt_and_sanitized_resolver(monkeypatch):
+    asgi_client = httpx.AsyncClient
+    set_keys(monkeypatch)
+    install_transport(
+        monkeypatch,
+        lambda request: httpx.Response(
+            200, json={"data": {"account_name": "Verified School Account"}}
+        ),
+    )
+    app = FastAPI()
+    app.include_router(bank_account.resolve_lookup_router, prefix="/api/v1")
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(
+        user_id=USER_ID,
+        school_id=SCHOOL_ID,
+        role="school_admin",
+        email="admin@example.com",
+        full_name="School Admin",
+    )
+
+    async with asgi_client(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/v1/bank-account/resolve",
             json={"bank_code": "058", "account_number": ACCOUNT_NUMBER},
         )
 
-    assert response.status_code == 403
-    assert "school_admin" in response.json()["detail"]
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload.get("data", {}).get("resolved") is True, payload
+    assert payload.get("data", {}).get("account_name") == "Verified School Account"
+    assert SECRET_KEY not in response.text
+    assert ACCOUNT_NUMBER not in response.text
