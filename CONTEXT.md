@@ -136,11 +136,12 @@ School dashboard routes are defined in `school-dashboard/src/App.jsx`; public ro
 ## Staging
 
 - `docs/STAGING.md` is the runbook for the isolated staging environment.
-- `docker-compose.staging.yml` defines the `schoolpay-staging` project: backend on `127.0.0.1:8100`, school dashboard on `127.0.0.1:3100`, super-admin on `127.0.0.1:3102`, with its own env file, containers, network and volume.
-- Staging uses a separate Supabase project and `.env.staging`. It forces `ENVIRONMENT=staging` and `SCHEDULERS_ENABLED=false`; `NOTIFY_ALLOWLIST` is the non-production SMS/WhatsApp allowlist and is empty by default (send to nobody).
-- The backend image is selected with `BACKEND_IMAGE_TAG` (for example `sha-abc1234`). Frontends are built from the checkout with the staging API URL because Vite bakes it into the bundle.
-- `scripts/deploy-staging.sh <sha-tag>` deploys and health-checks staging. `scripts/seed_staging.py` creates only fake data and refuses production targets. `scripts/reset-staging-db-notes` documents the staging-only reset procedure.
-- `nginx/staging.conf` serves `staging-app`, `staging-pay`, `staging-admin` and `staging-api`; app/admin use the uncommitted htpasswd file and all staging responses are `noindex, nofollow`.
+- `docker-compose.staging.yml` is an image-only `schoolpay-staging` project: backend on `127.0.0.1:8100`, school dashboard on `127.0.0.1:3100`, and super-admin on `127.0.0.1:3102`, with unique `schoolpay_staging_` containers/network and its own volume.
+- Staging uses a separate Supabase project and `.env.staging`. Compose forces `ENVIRONMENT=staging` and `SCHEDULERS_ENABLED=false`; `NOTIFY_ALLOWLIST` is the non-production SMS/WhatsApp allowlist and is empty by default (send to nobody).
+- The dispatch-only `.github/workflows/staging-images.yml` builds the selected `github.sha` and pushes backend, school-dashboard and super-admin images to GHCR with only `sha-<7-hex>` tags. Frontends use `https://staging-api.schoolpay.com.ng`; no production frontend secrets or `latest` tag are used.
+- The VPS contains no application source and performs no builds. `docker-compose.staging.yml`, `scripts/deploy-staging.sh` (as `deploy-staging.sh`) and `scripts/seed_staging.py` (as `seed_staging.py`) are copied by hand to its staging folder next to `.env.staging`. Run the workflow, then deploy manually with `deploy-staging.sh sha-<7-hex>` or choose its optional deploy input.
+- The deploy script pulls all three images and health-checks staging; the seeder runs inside the backend container with Compose-injected environment variables: `docker compose -f docker-compose.staging.yml --env-file .env.staging exec backend python /seed/seed_staging.py`. It refuses non-staging environments and URLs matching `PROD_SUPABASE_REF`.
+- `scripts/reset-staging-db-notes` documents the staging-only reset procedure. `nginx/staging.conf` serves `staging-app`, `staging-pay`, `staging-admin` and `staging-api`; app/admin use `/etc/nginx/.htpasswd_staging`. Staging TLS uses a separate certificate issued with Certbot's webroot flow for the four staging names; never expand the production certificate. All staging responses are `noindex, nofollow`.
 
 ## Context maintenance
 

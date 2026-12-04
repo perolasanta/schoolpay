@@ -28,6 +28,18 @@ function slugify(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
 }
 
+const verificationSourceLabel = (source) => {
+  if (source === 'paystack_resolve') return 'Paystack account resolve'
+  if (source === 'manual') return 'Manual (platform admin)'
+  return '—'
+}
+
+const verificationKeyModeLabel = (mode) => {
+  if (mode === 'test') return 'Test'
+  if (mode === 'live') return 'Live'
+  return '—'
+}
+
 function formatCountdown(targetIso, nowMs) {
   if (!targetIso) return null
   const target = new Date(targetIso).getTime()
@@ -526,7 +538,7 @@ export default function Schools() {
             {/* Payment setup */}
             <div style={{ ...sectionHead, marginTop: 4 }}>🏦 Bank Details (Optional)</div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6 }}>
-              Provide bank details now to auto-create Paystack subaccount during onboarding.
+              Provide bank details now to verify the account. A Paystack subaccount is created only when online payments are enabled.
             </div>
             <div className="platform-settings-grid" style={rowStyle}>
               <div>
@@ -689,6 +701,10 @@ export default function Schools() {
                       {detailData.school.online_payments_enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   )],
+                  ['Verification Source', verificationSourceLabel(detailData.bank_account?.verification_source)],
+                  ['Resolved Account Name', detailData.bank_account?.account_name || '—'],
+                  ['Key Mode', verificationKeyModeLabel(detailData.bank_account?.verification_key_mode)],
+                  ['Verification Reason', detailData.bank_account?.verification_reason || '—'],
                   ['Trial Ends', detailData.school.trial_ends_at ? detailData.school.trial_ends_at.slice(0,10) : '—'],
                   ['Mode', detailData.school.mode || 'live'],
                   ['Last Reset', detailData.school.demo_last_reset_at ? detailData.school.demo_last_reset_at.slice(0,10) : '—'],
@@ -765,6 +781,37 @@ export default function Schools() {
                     Mark verified
                   </Button>
                 </div>
+                {detailData.bank_account?.verification_key_mode === 'test' &&
+                  (detailData.bank_account?.is_verified || detailData.bank_account?.verification_status === 'verified') && (
+                  <div role="alert" style={{
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '2px solid var(--warning)',
+                    background: 'rgba(245,158,11,0.20)',
+                    color: 'var(--warning)',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    lineHeight: 1.5,
+                  }}>
+                    ⚠ VERIFIED WITH TEST KEY — this is not a live verification.
+                    Re-verify this account when a live Paystack key is configured.
+                  </div>
+                )}
+                {detailData.bank_account &&
+                  !(detailData.bank_account.is_verified || detailData.bank_account.verification_status === 'verified') &&
+                  detailData.bank_account.verification_reason && (
+                  <div style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid rgba(245,158,11,0.35)',
+                    background: 'rgba(245,158,11,0.10)',
+                    color: 'var(--warning)',
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                  }}>
+                    {detailData.bank_account.verification_reason}
+                  </div>
+                )}
               </div>
 
               <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>

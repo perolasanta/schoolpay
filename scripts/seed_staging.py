@@ -4,17 +4,18 @@
 Safety rules:
 - Refuses to run unless ENVIRONMENT=staging.
 - Refuses if SUPABASE_URL contains any value from PROD_SUPABASE_REF.
-- Reads only the staging env file (.env.staging by default), never the
-  production .env. Values in the staging file take precedence over ambient
-  environment variables so a production shell cannot redirect the seed.
+- In the backend container, uses the staging variables already injected by
+  Compose's env_file; it does not require a local .env.staging file.
+- A standalone run may opt into STAGING_ENV_FILE. Explicit file values take
+  precedence over ambient environment variables.
 - Creates fake schools/staff/students only. It never reads or copies
   production data.
 
 Usage:
-    backend/venv/bin/python scripts/seed_staging.py
+    docker compose -f docker-compose.staging.yml --env-file .env.staging exec backend python /seed/seed_staging.py
 
-Optional:
-    STAGING_ENV_FILE=/path/to/.env.staging backend/venv/bin/python scripts/seed_staging.py
+Optional standalone run:
+    STAGING_ENV_FILE=/path/to/.env.staging python scripts/seed_staging.py
 """
 
 from __future__ import annotations
@@ -28,9 +29,6 @@ from pathlib import Path
 from dotenv import dotenv_values
 from supabase import create_client
 from supabase.lib.client_options import SyncClientOptions
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_ENV_FILE = REPO_ROOT / ".env.staging"
 
 FAKE_SCHOOLS = (
     {
@@ -58,9 +56,10 @@ FAKE_STUDENT_NAMES = (
 
 
 def _load_config() -> dict[str, str]:
-    """Load staging env file first; it wins over ambient environment."""
-    env_file = Path(os.environ.get("STAGING_ENV_FILE", DEFAULT_ENV_FILE))
-    file_values = dotenv_values(env_file) if env_file.exists() else {}
+    """Use injected process env; an explicitly named file may override it."""
+    env_file_value = os.environ.get("STAGING_ENV_FILE")
+    env_file = Path(env_file_value) if env_file_value else None
+    file_values = dotenv_values(env_file) if env_file is not None else {}
 
     config: dict[str, str] = {}
     for key, value in os.environ.items():
@@ -76,10 +75,13 @@ def _load_config() -> dict[str, str]:
     if combined_prod_refs:
         config["PROD_SUPABASE_REF"] = ",".join(dict.fromkeys(combined_prod_refs))
 
-    if env_file.exists():
-        print(f"Loaded staging environment from {env_file}")
+    if env_file is not None:
+        if env_file.exists():
+            print(f"Loaded staging environment from {env_file}")
+        else:
+            print(f"No env file at {env_file}; using process environment only")
     else:
-        print(f"No env file at {env_file}; using process environment only")
+        print("Using process environment (provided by the backend container)")
     return config
 
 

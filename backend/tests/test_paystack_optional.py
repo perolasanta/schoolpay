@@ -76,24 +76,34 @@ def make_create_body():
 
 
 @pytest.mark.asyncio
-async def test_bank_account_saved_unverified_when_paystack_disabled(monkeypatch):
+async def test_bank_account_saved_unverified_without_key(monkeypatch):
     db = BankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
     monkeypatch.setattr(bank_account.settings, "PAYSTACK_ENABLED", False)
+    monkeypatch.setattr(bank_account.settings, "PAYSTACK_SECRET_KEY", "")
+    monkeypatch.setattr(bank_account.settings, "PAYSTACK_TEST_SECRET_KEY", "")
+
+    resolve_called = False
 
     async def unexpected_resolve(*args, **kwargs):
-        raise AssertionError("Paystack resolve must not be called when disabled")
+        nonlocal resolve_called
+        resolve_called = True
+        raise AssertionError("Paystack resolve must not be called without a key")
 
     async def unexpected_subaccount(*args, **kwargs):
-        raise AssertionError("Subaccount must not be created when disabled")
+        raise AssertionError("Subaccount must not be created without a key")
 
     monkeypatch.setattr(bank_account, "_resolve_account", unexpected_resolve)
     monkeypatch.setattr(bank_account, "_create_paystack_subaccount", unexpected_subaccount)
 
     result = await bank_account.create_bank_account(make_create_body(), make_user())
 
+    assert resolve_called is False
     assert result.data.is_verified is False
     assert result.data.verification_status == "unverified"
+    assert result.data.verification_source is None
+    assert result.data.verification_key_mode is None
+    assert result.data.verification_reason
     assert db.payload["is_verified"] is False
     assert db.payload["verification_status"] == "unverified"
     assert db.payload["paystack_subaccount_code"] is None
@@ -105,6 +115,9 @@ async def test_bank_account_still_verified_when_paystack_enabled(monkeypatch):
     db = BankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
     monkeypatch.setattr(bank_account.settings, "PAYSTACK_ENABLED", True)
+    monkeypatch.setattr(bank_account.settings, "PAYSTACK_SECRET_KEY", "sk_live_example")
+    monkeypatch.setattr(bank_account.settings, "PAYSTACK_TEST_SECRET_KEY", "")
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: True)
 
     async def resolve(*args, **kwargs):
         return {"account_name": "Bright Future Academy"}
@@ -127,6 +140,9 @@ async def test_bank_account_still_verified_when_paystack_enabled(monkeypatch):
 
     assert result.data.is_verified is True
     assert result.data.verification_status == "verified"
+    assert result.data.verification_source == "paystack_resolve"
+    assert result.data.verification_key_mode == "live"
+    assert result.data.verification_reason is None
     assert db.payload["paystack_subaccount_code"] == "ACCT_test"
     assert db.payload["paystack_subaccount_id"] == 123
 

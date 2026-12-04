@@ -20,6 +20,7 @@
 # ============================================================
 
 import logging
+from datetime import datetime, timezone
 from typing import Optional
 
 import httpx
@@ -34,6 +35,8 @@ from app.schemas.bank_account import (
     BankAccountResponse,
 )
 from app.schemas.common import APIResponse
+from app.services.activity_service import log_activity
+from app.services.school_mode_service import online_payments_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -71,30 +74,90 @@ def _fallback_bank_name(bank_code: str) -> Optional[str]:
     return None
 
 
-async def _try_resolve_account(bank_code: str, account_number: str) -> tuple[Optional[dict], Optional[Exception]]:
+def _account_last4(account_number: Optional[str]) -> str:
+    """Return only the last four digits, for logs and audit metadata."""
+    digits = "".join(c for c in str(account_number or "") if c.isdigit())
+    return digits[-4:] if digits else ""
+
+
+def _configured_paystack_key() -> tuple[str, Optional[str]]:
+    """
+    Return (secret_key, key_mode) for bank-account verification.
+
+    Verification is deliberately independent of PAYSTACK_ENABLED and the
+    school's online_payments_enabled flag: those switches control online
+    checkout, not whether a bank account can be resolved. The primary key is
+    preferred so existing live behaviour is unchanged; a test-only
+    environment can still verify with PAYSTACK_TEST_SECRET_KEY.
+    """
+    primary = (settings.PAYSTACK_SECRET_KEY or "").strip()
+    test = (settings.PAYSTACK_TEST_SECRET_KEY or "").strip()
+    secret = primary or test
+    if not secret:
+        return "", None
+    if secret.startswith("sk_test_"):
+        return secret, "test"
+    if secret.startswith("sk_live_"):
+        return secret, "live"
+    # A configured key with a non-standard prefix is still usable, but its
+    # mode cannot be asserted.
+    return secret, None
+
+
+async def _try_resolve_account(bank_code: str, account_number: str) -> tuple[Optional[dict], Optional[str]]:
     """
     Resolve an account when Paystack is reachable.
 
-    An explicit 422 means the account details are wrong, so that is surfaced.
-    A network error, timeout, auth failure or provider 5xx returns (None, exc)
-    so the caller can save the details as unverified instead of losing them.
+    An explicit 422 means the account details are wrong, so that is surfaced
+    and the caller must not save. A missing key, network error, timeout,
+    rate limit, auth failure or provider 5xx returns (None, reason) so the
+    caller can save the details as unverified instead of losing them.
     """
     try:
         return await _resolve_account(bank_code, account_number), None
     except HTTPException as exc:
         if exc.status_code == 422:
             raise
+        if exc.status_code == 429:
+            reason = (
+                "Paystack rate limit reached; bank details were saved without "
+                "verification. Please try again later."
+            )
+        elif exc.status_code in (401, 403, 503):
+            reason = (
+                "Paystack could not verify the account with the configured "
+                "key; bank details were saved without verification."
+            )
+        else:
+            reason = (
+                "Bank verification service is temporarily unavailable; bank "
+                "details were saved without verification."
+            )
         logger.warning(
-            "Paystack account resolve unavailable bank=%s acct=%s status=%s",
-            bank_code, account_number, exc.status_code,
+            "Paystack account resolve unavailable bank=%s acct=****%s status=%s",
+            bank_code, _account_last4(account_number), exc.status_code,
         )
-        return None, exc
+        return None, reason
+    except httpx.TimeoutException:
+        logger.warning(
+            "Paystack account resolve timed out bank=%s acct=****%s",
+            bank_code, _account_last4(account_number),
+        )
+        return None, (
+            "Paystack timed out; bank details were saved without verification. "
+            "Please try again."
+        )
     except Exception as exc:
+        # Do not log str(exc): HTTP client errors can include the request URL,
+        # which contains the full account number.
         logger.warning(
-            "Paystack account resolve failed bank=%s acct=%s err=%s",
-            bank_code, account_number, exc,
+            "Paystack account resolve failed bank=%s acct=****%s err=%s",
+            bank_code, _account_last4(account_number), type(exc).__name__,
         )
-        return None, exc
+        return None, (
+            "Paystack could not be reached; bank details were saved without "
+            "verification. Please try again."
+        )
 
 
 def _account_name_for_unverified(provided: Optional[str], existing: Optional[str] = None) -> str:
@@ -105,6 +168,33 @@ def _account_name_for_unverified(provided: Optional[str], existing: Optional[str
     if existing and existing != "Pending verification":
         return existing
     return "Pending verification"
+
+
+async def _log_bank_account_verification_reset(
+    *,
+    user: CurrentUser,
+    current: dict,
+    new_bank_code: str,
+    new_account_number: str,
+) -> None:
+    """Audit a verified bank account being changed to new details."""
+    await log_activity(
+        school_id=str(user.school_id),
+        user_id=str(user.user_id),
+        action="school.bank_account_verification_reset",
+        entity_type="school_bank_account",
+        entity_id=current.get("id"),
+        metadata={
+            "actor_id":            str(user.user_id),
+            "actor_email":         getattr(user, "email", None),
+            "actor_name":          getattr(user, "full_name", None),
+            "old_account_last4":   _account_last4(current.get("account_number")),
+            "new_account_last4":   _account_last4(new_account_number),
+            "old_bank_code":       current.get("bank_code"),
+            "new_bank_code":       new_bank_code,
+            "reset_at":            datetime.now(timezone.utc).isoformat(),
+        },
+    )
 
 
 async def _school_name(school_id: str) -> str:
@@ -128,17 +218,34 @@ async def _resolve_account(bank_code: str, account_number: str) -> dict:
     Returns {"account_number": ..., "account_name": ..., "bank_id": ...}
     Raises HTTPException if account cannot be resolved.
     """
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="No Paystack secret key is configured for bank verification.",
+        )
+
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.get(
             f"{settings.PAYSTACK_BASE_URL}/bank/resolve",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            headers={"Authorization": f"Bearer {secret_key}"},
             params={"account_number": account_number, "bank_code": bank_code},
         )
 
-    if resp.status_code == 422:
+    if resp.status_code in (400, 404, 422):
         raise HTTPException(
             status_code=422,
             detail="Could not verify this account. Check the account number and bank, then try again.",
+        )
+    if resp.status_code == 429:
+        raise HTTPException(
+            status_code=429,
+            detail="Bank verification is rate limited. Please try again shortly.",
+        )
+    if resp.status_code in (401, 403):
+        raise HTTPException(
+            status_code=503,
+            detail="Bank verification could not authenticate with Paystack.",
         )
     if resp.status_code != 200:
         raise HTTPException(
@@ -160,10 +267,16 @@ async def _fetch_banks() -> list[dict]:
     Fetch Paystack bank list for dropdowns and lookups.
     Returns raw bank objects from Paystack.
     """
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="No Paystack secret key is configured.",
+        )
     async with httpx.AsyncClient(timeout=10.0) as client:
         resp = await client.get(
             f"{settings.PAYSTACK_BASE_URL}/bank",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            headers={"Authorization": f"Bearer {secret_key}"},
             params={"country": "nigeria", "perPage": 200},
         )
     if resp.status_code != 200:
@@ -185,7 +298,7 @@ async def _get_bank_name(bank_code: str) -> str:
             if str(bank.get("code", "")) == str(bank_code):
                 return bank["name"]
     except Exception as exc:
-        logger.warning("Bank name lookup failed for code %s: %s", bank_code, exc)
+        logger.warning("Bank name lookup failed for code %s: %s", bank_code, type(exc).__name__)
     return bank_code     # fallback — not critical
 
 
@@ -204,10 +317,16 @@ async def _create_paystack_subaccount(
     bearer = "subaccount" → school bears Paystack transaction fees,
     your platform fee is deducted from the school's settlement.
     """
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="No Paystack secret key is configured.",
+        )
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post(
             f"{settings.PAYSTACK_BASE_URL}/subaccount",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            headers={"Authorization": f"Bearer {secret_key}"},
             json={
                 "business_name":      business_name,
                 "settlement_bank":    bank_code,
@@ -222,9 +341,10 @@ async def _create_paystack_subaccount(
         )
 
     if resp.status_code not in (200, 201):
+        # Do not log the response body: it can contain the full account number.
         logger.error(
-            "Paystack subaccount creation failed school=%s status=%s body=%s",
-            school_id, resp.status_code, resp.text[:500],
+            "Paystack subaccount creation failed school=%s status=%s",
+            school_id, resp.status_code,
         )
         raise HTTPException(
             status_code=502,
@@ -242,10 +362,16 @@ async def _update_paystack_subaccount(
     business_name: str,
 ) -> dict:
     """Update an existing Paystack subaccount with new bank details."""
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="No Paystack secret key is configured.",
+        )
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.put(
             f"{settings.PAYSTACK_BASE_URL}/subaccount/{subaccount_code}",
-            headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            headers={"Authorization": f"Bearer {secret_key}"},
             json={
                 "settlement_bank": bank_code,
                 "account_number":  account_number,
@@ -274,8 +400,8 @@ async def create_bank_account(
     Set up the school's bank account.
     Steps:
       1. Check no account exists yet
-      2. Verify account via Paystack /bank/resolve → get account_name
-      3. Create Paystack subaccount → get subaccount_code
+      2. Resolve the account name whenever a Paystack key exists
+      3. Create the Paystack subaccount only when online payments are on
       4. Store everything in school_bank_accounts
 
     Only school_admin can call this.
@@ -294,14 +420,24 @@ async def create_bank_account(
             detail="A bank account is already set up for this school. Use PATCH to update it.",
         )
 
-    # 2. Verify with Paystack only when online payments are switched on.
-    #    If it is off or unreachable, keep the school's details and mark
-    #    them unverified — never pretend the account was checked.
+    # 2. Resolve the account name whenever a Paystack secret key exists.
+    #    This is independent of PAYSTACK_ENABLED and the school's
+    #    online_payments_enabled flag, which only control online checkout.
+    secret_key, key_mode = _configured_paystack_key()
     resolved: Optional[dict] = None
-    if settings.PAYSTACK_ENABLED:
-        resolved, _ = await _try_resolve_account(body.bank_code, body.account_number)
+    verification_reason: Optional[str] = None
+    if secret_key:
+        resolved, verification_reason = await _try_resolve_account(
+            body.bank_code, body.account_number,
+        )
+    else:
+        verification_reason = (
+            "No Paystack secret key is configured; bank details were saved "
+            "without verification."
+        )
 
-    verified = False
+    # A successful resolve is the only automatic proof of verification.
+    verified = bool(resolved)
     subaccount: dict = {}
 
     if resolved:
@@ -310,22 +446,25 @@ async def create_bank_account(
         if not bank_name or bank_name == body.bank_code:
             bank_name = body.bank_name or _fallback_bank_name(body.bank_code) or body.bank_code
 
-        # 3. Create Paystack subaccount. If this call fails, still save
-        #    the bank details but leave the account unverified.
-        try:
-            subaccount = await _create_paystack_subaccount(
-                business_name=await _school_name(str(user.school_id)),
-                bank_code=body.bank_code,
-                account_number=body.account_number,
-                school_id=str(user.school_id),
-            )
-            verified = bool(subaccount.get("subaccount_code"))
-        except Exception as exc:
-            logger.warning(
-                "Bank account saved without subaccount school=%s err=%s",
-                user.school_id, exc,
-            )
-            subaccount = {}
+        # 3. Create the Paystack subaccount only when online payments are
+        #    enabled for this school. Resolve and subaccount are separate:
+        #    a school can have a verified account while online payments stay
+        #    switched off. If subaccount creation fails, keep the verified
+        #    resolve result but leave online checkout without a subaccount.
+        if online_payments_enabled(str(user.school_id)):
+            try:
+                subaccount = await _create_paystack_subaccount(
+                    business_name=await _school_name(str(user.school_id)),
+                    bank_code=body.bank_code,
+                    account_number=body.account_number,
+                    school_id=str(user.school_id),
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Bank account resolved but subaccount creation failed school=%s err=%s",
+                    user.school_id, type(exc).__name__,
+                )
+                subaccount = {}
     else:
         account_name = _account_name_for_unverified(body.account_name)
         bank_name = (
@@ -345,6 +484,9 @@ async def create_bank_account(
         "paystack_subaccount_id":   subaccount.get("id") if verified else None,
         "is_verified":              verified,
         "verification_status":      "verified" if verified else "unverified",
+        "verification_source":      "paystack_resolve" if verified else None,
+        "verification_key_mode":    key_mode if verified else None,
+        "verification_reason":      None if verified else verification_reason,
     })
 
     logger.info(
@@ -355,9 +497,10 @@ async def create_bank_account(
     return APIResponse(
         data=BankAccountResponse.from_db(row),
         message=(
-            f"Bank account verified and registered. Account: {account_name}."
+            f"Bank account verified. Account: {account_name}."
             if verified
-            else "Bank details saved. Verification is pending review by SchoolPay support."
+            else verification_reason
+            or "Bank details saved. Verification is pending review by SchoolPay support."
         ),
     )
 
@@ -397,7 +540,8 @@ async def update_bank_account(
 ):
     """
     Update the school's bank account.
-    Re-verifies account with Paystack and updates the subaccount.
+    Re-resolves the account name whenever a Paystack key exists and updates
+    the subaccount only when online payments are enabled.
 
     Use case: school changes their bank or account number.
     Only school_admin can call this.
@@ -422,14 +566,23 @@ async def update_bank_account(
     current_verified = bool(current.get("is_verified")) and (
         current.get("verification_status") in (None, "verified")
     )
+    secret_key, key_mode = _configured_paystack_key()
 
-    # Only hit Paystack if the account details changed, or an existing
-    # account still needs verification.
+    # Only hit Paystack if the account details changed, an existing account
+    # still needs verification, or it was verified with a test key and the
+    # live key is now configured.
     changed = (
         new_bank_code != current["bank_code"] or
         new_account_num != current["account_number"]
     )
-    needs_verification = changed or not current_verified
+    needs_verification = (
+        changed
+        or not current_verified
+        or (
+            current.get("verification_key_mode") == "test"
+            and key_mode == "live"
+        )
+    )
 
     if not changed and not needs_verification:
         return APIResponse(
@@ -438,12 +591,31 @@ async def update_bank_account(
         )
 
     resolved: Optional[dict] = None
-    if settings.PAYSTACK_ENABLED:
-        resolved, _ = await _try_resolve_account(new_bank_code, new_account_num)
+    verification_reason: Optional[str] = None
+    if secret_key:
+        resolved, verification_reason = await _try_resolve_account(
+            new_bank_code, new_account_num,
+        )
+    else:
+        verification_reason = (
+            "No Paystack secret key is configured; bank details were saved "
+            "without verification."
+        )
 
-    verified = False
+    # A successful resolve is the only automatic proof of verification.
+    verified = bool(resolved)
     subaccount_code = current.get("paystack_subaccount_code")
     subaccount_id = current.get("paystack_subaccount_id")
+
+    # Changing bank details on a verified account invalidates the previous
+    # verification. Record who changed it and only the last four digits.
+    if changed and current_verified:
+        await _log_bank_account_verification_reset(
+            user=user,
+            current=current,
+            new_bank_code=new_bank_code,
+            new_account_number=new_account_num,
+        )
 
     if resolved:
         account_name = resolved["account_name"]
@@ -451,30 +623,36 @@ async def update_bank_account(
         if not bank_name or bank_name == new_bank_code:
             bank_name = body.bank_name or _fallback_bank_name(new_bank_code) or new_bank_code
 
-        try:
-            school_name = await _school_name(str(user.school_id))
-            if subaccount_code:
-                await _update_paystack_subaccount(
-                    subaccount_code=subaccount_code,
-                    bank_code=new_bank_code,
-                    account_number=new_account_num,
-                    business_name=school_name,
+        # Subaccount work is gated by online payments, not by verification.
+        if online_payments_enabled(str(user.school_id)):
+            try:
+                school_name = await _school_name(str(user.school_id))
+                if subaccount_code:
+                    await _update_paystack_subaccount(
+                        subaccount_code=subaccount_code,
+                        bank_code=new_bank_code,
+                        account_number=new_account_num,
+                        business_name=school_name,
+                    )
+                else:
+                    subaccount = await _create_paystack_subaccount(
+                        business_name=school_name,
+                        bank_code=new_bank_code,
+                        account_number=new_account_num,
+                        school_id=str(user.school_id),
+                    )
+                    subaccount_code = subaccount.get("subaccount_code")
+                    subaccount_id = subaccount.get("id")
+            except Exception as exc:
+                logger.warning(
+                    "Bank account resolved but subaccount update failed school=%s err=%s",
+                    user.school_id, type(exc).__name__,
                 )
-            else:
-                subaccount = await _create_paystack_subaccount(
-                    business_name=school_name,
-                    bank_code=new_bank_code,
-                    account_number=new_account_num,
-                    school_id=str(user.school_id),
-                )
-                subaccount_code = subaccount.get("subaccount_code")
-                subaccount_id = subaccount.get("id")
-            verified = bool(subaccount_code)
-        except Exception as exc:
-            logger.warning(
-                "Bank account updated without Paystack verification school=%s err=%s",
-                user.school_id, exc,
-            )
+                if changed:
+                    subaccount_code = None
+                    subaccount_id = None
+        elif changed:
+            # A changed account must never keep the old subaccount code.
             subaccount_code = None
             subaccount_id = None
     else:
@@ -485,6 +663,9 @@ async def update_bank_account(
             or current.get("bank_name")
             or new_bank_code
         )
+        if changed:
+            subaccount_code = None
+            subaccount_id = None
 
     # A changed account must never keep the old subaccount code. Clearing
     # it also guarantees online checkout cannot route to stale details.
@@ -501,6 +682,9 @@ async def update_bank_account(
         "paystack_subaccount_id":   subaccount_id,
         "is_verified":              verified,
         "verification_status":      "verified" if verified else "unverified",
+        "verification_source":      "paystack_resolve" if verified else None,
+        "verification_key_mode":    key_mode if verified else None,
+        "verification_reason":      None if verified else verification_reason,
     }, record_id=current["id"])
 
     logger.info("Bank account updated school=%s verified=%s", user.school_id, verified)
@@ -510,7 +694,8 @@ async def update_bank_account(
         message=(
             f"Bank account updated. New account: {account_name}."
             if verified
-            else "Bank details saved. Verification is pending review by SchoolPay support."
+            else verification_reason
+            or "Bank details saved. Verification is pending review by SchoolPay support."
         ),
     )
 
@@ -521,11 +706,12 @@ async def list_banks(
 ):
     """
     Returns Paystack bank list for dropdowns.
-    Falls back to a static list when Paystack is disabled or unreachable,
-    so a school can still save transfer details.
+    Falls back to a static list when no Paystack key is configured or the
+    provider is unreachable, so a school can still save transfer details.
     Only school_admin can call this.
     """
-    if not settings.PAYSTACK_ENABLED:
+    secret_key, _ = _configured_paystack_key()
+    if not secret_key:
         return APIResponse(data=FALLBACK_BANKS)
 
     try:
@@ -538,5 +724,5 @@ async def list_banks(
         simplified.sort(key=lambda b: b["name"].lower())
         return APIResponse(data=simplified or FALLBACK_BANKS)
     except Exception as exc:
-        logger.warning("Bank list unavailable, using fallback list: %s", exc)
+        logger.warning("Bank list unavailable, using fallback list: %s", type(exc).__name__)
         return APIResponse(data=FALLBACK_BANKS)

@@ -25,6 +25,13 @@ baseline_current_state.sql   ← full schema dump as of project baseline
 007_referral_system.sql
 ```
 
+## Rollback scripts
+
+Rollback SQL belongs under `migrations/rollback/` and is kept separate from the
+numbered forward migrations. Files in `migrations/rollback/` are manual recovery
+scripts and must never be applied in sequence or included in a migration batch.
+Review the specific migration and database state before running any rollback.
+
 ## How to run a migration
 
 1. Open Supabase dashboard → SQL Editor

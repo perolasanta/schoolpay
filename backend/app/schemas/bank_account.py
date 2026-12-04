@@ -82,6 +82,9 @@ class BankAccountResponse(BaseModel):
     paystack_subaccount_code: Optional[str]
     is_verified: bool
     verification_status: str
+    verification_source: Optional[str] = None
+    verification_key_mode: Optional[str] = None
+    verification_reason: Optional[str] = None
     created_at: str
     updated_at: str
 
@@ -103,6 +106,9 @@ class BankAccountResponse(BaseModel):
             paystack_subaccount_code=row.get("paystack_subaccount_code"),
             is_verified=is_verified,
             verification_status=verification_status,
+            verification_source=row.get("verification_source"),
+            verification_key_mode=row.get("verification_key_mode"),
+            verification_reason=row.get("verification_reason"),
             created_at=str(row["created_at"]),
             updated_at=str(row["updated_at"]),
         )
