@@ -117,7 +117,7 @@ async def test_bank_account_still_verified_when_paystack_enabled(monkeypatch):
     monkeypatch.setattr(bank_account.settings, "PAYSTACK_ENABLED", True)
     monkeypatch.setattr(bank_account.settings, "PAYSTACK_SECRET_KEY", "sk_live_example")
     monkeypatch.setattr(bank_account.settings, "PAYSTACK_TEST_SECRET_KEY", "")
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: True)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: True)
 
     async def resolve(*args, **kwargs):
         return {"account_name": "Bright Future Academy"}

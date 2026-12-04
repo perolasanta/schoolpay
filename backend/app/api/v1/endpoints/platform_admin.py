@@ -32,14 +32,14 @@ import httpx
 import secrets, string
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, StrictBool
 from jose import JWTError, jwt
 from supabase import create_client
 from supabase.lib.client_options import SyncClientOptions
 
 from app.core.config import settings
 from app.core.database import supabase_admin, make_query_client
-from app.core.security import require_platform_admin, CurrentUser, create_access_token, create_refresh_token, TokenData
+from app.core.security import require_platform_admin, get_current_user, CurrentUser, create_access_token, create_refresh_token, TokenData
 from app.services.referral_service import generate_referral_code, record_referral, mark_onboarding_paid, mark_first_subscription_paid
 from app.services.notification_service import _termii_api_url
 from app.services.activity_service import log_activity
@@ -55,6 +55,32 @@ from app.utils.seed_demo_school import seed_demo_school as seed_demo_school_util
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/platform", tags=["Platform Admin"])
+
+
+async def require_platform_school_reader(
+    current_user: CurrentUser = Depends(get_current_user),
+) -> CurrentUser:
+    """Allow platform admins and support to read school information only."""
+    if current_user.role == "platform_admin" and current_user.is_platform_admin:
+        return current_user
+    if current_user.role == "platform_support" and not current_user.is_platform_admin:
+        return current_user
+    raise HTTPException(status_code=403, detail="Platform school access required.")
+
+
+def _without_school_secrets(row: dict) -> dict:
+    secret_names = {
+        "api_key", "secret", "secret_key", "access_token", "refresh_token", "token", "password",
+    }
+    secret_suffixes = (
+        "_api_key", "_secret", "_secret_key", "_access_token", "_refresh_token", "_token",
+        "_password", "_password_hash",
+    )
+    return {
+        key: value
+        for key, value in row.items()
+        if key.lower() not in secret_names and not key.lower().endswith(secret_suffixes)
+    }
 
 
 # ── Platform admin login ──────────────────────────────────────
@@ -527,7 +553,7 @@ async def platform_dashboard(
 async def list_schools(
     status_filter: Optional[str] = None,
     search: Optional[str] = None,
-    admin: CurrentUser = Depends(require_platform_admin),
+    admin: CurrentUser = Depends(require_platform_school_reader),
 ):
     """
     All schools on the platform with their subscription status.
@@ -535,7 +561,7 @@ async def list_schools(
     """
     query = supabase_admin.table("schools").select(
         "id, name, subdomain, email, phone, subscription_status, "
-        "is_active, trial_ends_at, referred_by, referral_discount, "
+        "is_active, trial_ends_at, referred_by, referral_discount, online_payments_enabled, "
         "created_at, mode, demo_last_reset_at, demo_expires_at"
     ).order("created_at", desc=True)
 
@@ -573,8 +599,14 @@ async def list_schools(
         )
         student_count = enroll_res.count or 0
 
+        school_summary = {**sc}
+        if admin.role == "platform_support" and latest_sub:
+            latest_sub = {
+                key: latest_sub.get(key)
+                for key in ("term_label", "status", "due_date")
+            }
         enriched.append({
-            **sc,
+            **school_summary,
             "latest_subscription": latest_sub,
             "active_students": student_count,
         })
@@ -587,7 +619,7 @@ async def list_schools(
 @router.get("/schools/{school_id}")
 async def get_school_detail(
     school_id: str,
-    admin: CurrentUser = Depends(require_platform_admin),
+    admin: CurrentUser = Depends(require_platform_school_reader),
 ):
     """Full detail view for one school — all subscriptions, staff count, payment totals."""
     school = (
@@ -639,12 +671,95 @@ async def get_school_detail(
     )
     bank_row = bank_account.data[0] if bank_account.data else None
 
-    return {
-        "school": school.data[0],
+    school_data = _without_school_secrets(school.data[0])
+    _, current_key_mode = _configured_paystack_key()
+    school_data["key_mode"] = current_key_mode
+    school_data["effective_online_payments_enabled"] = online_payments_enabled(school_id)
+
+    response = {
+        "school": school_data,
         "subscriptions": subs.data or [],
         "staff_count": staff.count or 0,
         "total_payments_processed": float(total_payments),
         "bank_account": bank_row,
+        "paystack_enabled": bool(settings.PAYSTACK_ENABLED),
+    }
+    if admin.role == "platform_support":
+        school_fields = {
+            "id", "name", "subdomain", "email", "phone", "address", "state",
+            "subscription_status", "is_active", "trial_ends_at", "created_at",
+            "mode", "demo_last_reset_at", "demo_expires_at",
+            "online_payments_enabled", "key_mode", "effective_online_payments_enabled",
+        }
+        bank_fields = {
+            "bank_name", "account_name", "is_verified", "verification_status",
+            "verification_source", "verification_key_mode", "verification_reason",
+            "created_at", "updated_at",
+        }
+        response.update({
+            "school": {key: value for key, value in school_data.items() if key in school_fields},
+            "subscriptions": [],
+            "staff_count": None,
+            "total_payments_processed": None,
+            "bank_account": (
+                {key: value for key, value in bank_row.items() if key in bank_fields}
+                if bank_row else None
+            ),
+            "read_only": True,
+        })
+    return response
+
+
+class OnlinePaymentsUpdateRequest(BaseModel):
+    enabled: StrictBool
+
+
+@router.post("/schools/{school_id}/online-payments")
+async def update_school_online_payments(
+    school_id: str,
+    body: OnlinePaymentsUpdateRequest,
+    admin: CurrentUser = Depends(require_platform_admin),
+):
+    """Platform-admin-only, audited change to a school's Paystack flag."""
+    current = (
+        supabase_admin.table("schools")
+        .select("id, online_payments_enabled")
+        .eq("id", school_id)
+        .limit(1)
+        .execute()
+    )
+    if not current.data:
+        raise HTTPException(status_code=404, detail="School not found")
+
+    previous = bool(current.data[0].get("online_payments_enabled"))
+    now = datetime.now(timezone.utc).isoformat()
+    result = (
+        supabase_admin.table("schools")
+        .update({"online_payments_enabled": body.enabled, "updated_at": now})
+        .eq("id", school_id)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="School not found")
+
+    await log_activity(
+        school_id=school_id,
+        user_id=str(admin.user_id),
+        action="school.online_payments_toggled",
+        entity_type="school",
+        entity_id=school_id,
+        metadata={
+            "actor_id": str(admin.user_id),
+            "actor_email": admin.email,
+            "actor_name": admin.full_name,
+            "old": previous,
+            "new": body.enabled,
+            "changed_at": now,
+        },
+    )
+    return {
+        "data": {"online_payments_enabled": body.enabled},
+        "message": "Online payments updated.",
     }
 
 
@@ -988,7 +1103,9 @@ async def onboard_school(
                 bank_name = await _get_bank_name(body.bank_code)
                 if not bank_name or bank_name == body.bank_code:
                     bank_name = body.bank_name or body.bank_code
-                if online_payments_enabled(school_id):
+                if online_payments_enabled(
+                    school_id, bank_account_is_verified=verified,
+                ):
                     try:
                         subaccount = await _create_paystack_subaccount(
                             business_name=school["name"],
@@ -1119,7 +1236,6 @@ class UpdateSchoolRequest(BaseModel):
     address: Optional[str] = None
     state: Optional[str] = None
     minimum_billing_floor: Optional[int] = None
-    online_payments_enabled: Optional[bool] = None
 
 
 @router.patch("/schools/{school_id}")
@@ -1133,19 +1249,6 @@ async def update_school(
     if not updates:
         raise HTTPException(status_code=400, detail="No fields to update.")
 
-    old_online = None
-    online_changed = False
-    if "online_payments_enabled" in updates:
-        current = (
-            supabase_admin.table("schools")
-            .select("online_payments_enabled")
-            .eq("id", school_id)
-            .limit(1)
-            .execute()
-        )
-        old_online = bool((current.data or [{}])[0].get("online_payments_enabled"))
-        online_changed = old_online != updates["online_payments_enabled"]
-
     now = datetime.now(timezone.utc)
     updates["updated_at"] = now.isoformat()
 
@@ -1158,23 +1261,7 @@ async def update_school(
     if not result.data:
         raise HTTPException(status_code=404, detail="School not found.")
 
-    if online_changed:
-        await log_activity(
-            school_id=school_id,
-            action="school.online_payments_toggled",
-            entity_type="school",
-            entity_id=school_id,
-            metadata={
-                "actor_id":    str(admin.user_id),
-                "actor_email": admin.email,
-                "actor_name":  admin.full_name,
-                "old":         old_online,
-                "new":         updates["online_payments_enabled"],
-                "changed_at":  now.isoformat(),
-            },
-        )
-
-    return {"data": result.data[0], "message": "School updated."}
+    return {"data": _without_school_secrets(result.data[0]), "message": "School updated."}
 
 # ── Revenue chart data ────────────────────────────────────────
 

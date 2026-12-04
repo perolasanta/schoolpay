@@ -1,5 +1,5 @@
 // src/pages/Settings.jsx
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageHeader, Button, Spinner, Skeleton } from '../components/ui'
 import api from '../lib/api'
@@ -18,6 +18,17 @@ const verificationKeyModeLabel = (mode) => {
   return '—'
 }
 
+const resolveFailureMessage = (reason) => ({
+  no_key: 'Bank verification is unavailable right now. You can still save the account for review.',
+  invalid_key: 'Bank verification is unavailable with the configured key. You can still save the account.',
+  invalid_account: 'Check the bank and 10-digit account number, then try again.',
+  lookup_limit_reached: 'The daily bank-lookup limit has been reached. You can still save the account.',
+  rate_limit_exceeded: 'Too many lookups were made. Wait a minute before trying again; you can still save.',
+  rate_limited: 'The bank verification service is rate limited. You can still save the account.',
+  timeout: 'Bank verification timed out. You can still save the account for review.',
+  provider_unavailable: 'Bank verification is temporarily unavailable. You can still save the account for review.',
+})[reason] || 'Could not verify the account right now. You can still save it for review.'
+
 export default function Settings() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -33,6 +44,20 @@ export default function Settings() {
   const [bankSaving, setBankSaving] = useState(false)
   const [bankError, setBankError] = useState('')
   const [bankSuccess, setBankSuccess] = useState('')
+  const [bankKeyMode, setBankKeyMode] = useState(null)
+  const [lookupLimitReached, setLookupLimitReached] = useState(false)
+  const [resolvingAccount, setResolvingAccount] = useState(false)
+  const [resolvedAccountName, setResolvedAccountName] = useState('')
+  const [resolveAccountError, setResolveAccountError] = useState('')
+  const resolveRequestRef = useRef(0)
+  const resolveAbortRef = useRef(null)
+
+  const cancelPendingResolve = () => {
+    resolveRequestRef.current += 1
+    resolveAbortRef.current?.abort()
+    resolveAbortRef.current = null
+    setResolvingAccount(false)
+  }
 
   useEffect(() => {
     api.get('/schools/profile')
@@ -58,6 +83,13 @@ export default function Settings() {
   }, [isAdmin])
 
   useEffect(() => {
+    if (!isAdmin) return
+    api.get('/schools/bank-account/key-mode')
+      .then(res => setBankKeyMode(res.data?.data?.key_mode || null))
+      .catch(() => setBankKeyMode(null))
+  }, [isAdmin])
+
+  useEffect(() => {
     if (!isAdmin || bankList.length) return
     const loadBanks = async () => {
       setBankListLoading(true)
@@ -72,6 +104,55 @@ export default function Settings() {
     }
     loadBanks()
   }, [isAdmin, bankList.length])
+
+  useEffect(() => {
+    const requestId = ++resolveRequestRef.current
+    const accountNumber = (bankForm.account_number || '').replace(/\D/g, '')
+    const shouldResolve = isAdmin && bankKeyMode === 'live' && !lookupLimitReached &&
+      Boolean(bankForm.bank_code) && accountNumber.length === 10
+
+    if (!shouldResolve) {
+      setResolvingAccount(false)
+      return undefined
+    }
+
+    const controller = new AbortController()
+    resolveAbortRef.current = controller
+    const timer = setTimeout(async () => {
+      if (requestId !== resolveRequestRef.current) return
+      setResolvingAccount(true)
+      try {
+        const res = await api.post('/bank-account/resolve', {
+          bank_code: bankForm.bank_code,
+          account_number: accountNumber,
+        }, { signal: controller.signal })
+        if (requestId !== resolveRequestRef.current) return
+        const result = res.data?.data
+        if (result?.resolved && result.account_name) {
+          setResolvedAccountName(result.account_name)
+          setResolveAccountError('')
+        } else {
+          if (result?.reason === 'lookup_limit_reached') setLookupLimitReached(true)
+          setResolvedAccountName('')
+          setResolveAccountError(resolveFailureMessage(result?.reason))
+        }
+      } catch (err) {
+        if (controller.signal.aborted || err.code === 'ERR_CANCELED') return
+        if (requestId === resolveRequestRef.current) {
+          setResolvedAccountName('')
+          setResolveAccountError('Could not verify the account right now. You can still save it for review.')
+        }
+      } finally {
+        if (requestId === resolveRequestRef.current) setResolvingAccount(false)
+      }
+    }, 400)
+
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+      if (resolveAbortRef.current === controller) resolveAbortRef.current = null
+    }
+  }, [isAdmin, bankKeyMode, bankForm.bank_code, bankForm.account_number, lookupLimitReached])
 
   const update = (field, value) => {
     setProfile(p => ({ ...p, [field]: value }))
@@ -239,8 +320,9 @@ export default function Settings() {
         <h3 style={{ fontSize: 15, marginBottom: 10 }}>Online Payments</h3>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', maxWidth: 560 }}>
-            Card and USSD payments through Paystack. This is managed by SchoolPay support;
-            cash and bank transfers work regardless of this setting.
+            Card and USSD payments through Paystack. Only SchoolPay can change this setting;
+            checkout also requires the platform payment switch to be on and a verified bank account.
+            Cash and bank transfers continue to work when online payments are unavailable.
           </div>
           <span style={{
             padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
@@ -339,17 +421,39 @@ export default function Settings() {
                 No payout account set up yet.
               </div>
             )}
-            <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 10 }}>
+            {bankKeyMode !== 'live' && (
+              <div role="status" aria-live="polite" style={{
+                marginBottom: 12,
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'rgba(245,158,11,0.10)',
+                border: '1px solid rgba(245,158,11,0.30)',
+                color: 'var(--text-secondary)',
+                fontSize: 12,
+                lineHeight: 1.5,
+                overflowWrap: 'anywhere',
+              }}>
+                Your account will be saved and verified by the SchoolPay team.
+                {bankKeyMode === 'test' && <span> Automatic account-name lookup is disabled in test mode to preserve the limited test lookup allowance.</span>}
+                {lookupLimitReached && <span> The daily bank-lookup limit has been reached.</span>}
+              </div>
+            )}
+            <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBottom: 10 }}>
               <label>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Bank</div>
                 <select
+                  id="school-bank-code"
                   value={bankForm.bank_code}
                   onChange={e => {
                     const selected = bankList.find(b => b.code === e.target.value)
+                    cancelPendingResolve()
+                    setResolvedAccountName('')
+                    setResolveAccountError('')
                     setBankForm(f => ({ ...f, bank_code: e.target.value, bank_name: selected?.name || '' }))
                   }}
                   style={{ ...iStyle, cursor: 'pointer' }}
                   disabled={bankListLoading}
+                  aria-describedby="school-bank-lookup-guidance"
                 >
                   <option value="">{bankListLoading ? 'Loading banks…' : 'Select a bank'}</option>
                   {bankList.map(b => (
@@ -360,11 +464,41 @@ export default function Settings() {
               <label>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Account Number</div>
                 <input
+                  id="school-bank-account-number"
                   style={iStyle}
                   value={bankForm.account_number}
-                  onChange={e => setBankForm(f => ({ ...f, account_number: e.target.value }))}
+                  onChange={e => {
+                    cancelPendingResolve()
+                    setResolvedAccountName('')
+                    setResolveAccountError('')
+                    setBankForm(f => ({ ...f, account_number: e.target.value.replace(/\D/g, '').slice(0, 10) }))
+                  }}
                   placeholder="10-digit NUBAN"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={10}
+                  aria-invalid={Boolean(resolveAccountError)}
+                  aria-describedby="school-bank-lookup-guidance bank-resolve-status"
                 />
+                <div id="school-bank-lookup-guidance" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>
+                  {bankKeyMode === 'live'
+                    ? 'With a live key, account-name lookup starts after you choose a bank and enter 10 digits.'
+                    : 'You can save these details without an automatic lookup.'}
+                </div>
+                {resolvingAccount && (
+                  <div id="bank-resolve-status" role="status" aria-live="polite" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>Checking the account name…</div>
+                )}
+                {resolvedAccountName && !resolvingAccount && (
+                  <div id="bank-resolve-status" role="status" aria-live="polite" style={{ fontSize: 12, color: 'var(--success)', marginTop: 6, fontWeight: 600, overflowWrap: 'anywhere' }}>
+                    ✓ {resolvedAccountName}
+                  </div>
+                )}
+                {resolveAccountError && !resolvingAccount && (
+                  <div id="bank-resolve-status" role="alert" aria-live="assertive" style={{ fontSize: 11, color: 'var(--danger)', marginTop: 6, overflowWrap: 'anywhere' }}>
+                    ✗ {resolveAccountError}
+                  </div>
+                )}
               </label>
               <label>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>Account Name (optional)</div>

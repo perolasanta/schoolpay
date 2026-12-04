@@ -95,13 +95,15 @@ All backend routes below are under `/api/v1` unless stated otherwise. Route defi
 | Payments, transfer approvals, receipts | `Payments.jsx`, `Approvals.jsx` | `/payments/*`, `/uploads/*` |
 | Parent payment | `school-dashboard/src/pages/PayPage.jsx` | `/pay/{token}/*`; payment public routes in `payments.py` |
 | Debtors, SMS/WhatsApp blast, SMS balance | `Debtors.jsx`, `SmsBalanceWidget.jsx` | `/sms/blast`, `/sms/balance` |
-| School profile/settings and logo | `Settings.jsx`, `Setup.jsx` | `/schools/*`, `/bank-account/*` |
+| School profile/settings and logo | `Settings.jsx`, `Setup.jsx` | `/schools/*`, `/bank-account/*` (includes bank resolve preview and key-mode lookup) |
 | Daily collection and reports | `DailyCollection.jsx`, `Reports.jsx` | `/reports/daily`, `/reports/pdf/*` |
 | Subscription view | `Subscriptions.jsx` | `/subscriptions/*` |
 | Platform dashboard, schools, revenue, team, settings | `super-admin/src/pages/*` | `/platform/*` |
 | n8n internal integration | `backend/app/api/v1/endpoints/internal.py` | `/internal/*`, guarded by shared internal key |
 | Paystack callbacks/webhook | Backend payment endpoints | `/payments/webhook/paystack`, `/payments/callback` |
 | Meta WhatsApp status webhook | `backend/app/api/v1/endpoints/webhooks.py` | `/webhooks/whatsapp` |
+
+The transient lookup is `POST /bank-account/resolve`; the existing `POST /schools/bank-account/resolve` path remains as a compatibility alias. Settings reads key mode without a lookup through `GET /schools/bank-account/key-mode`. Online Paystack checkout is available only when the platform `PAYSTACK_ENABLED` switch, the school's `online_payments_enabled` flag, and a verified saved bank account are all true. Platform admins change the per-school flag through `POST /platform/schools/{id}/online-payments`; that action is audited with the actor and old/new values. Platform support can read school summaries/details but receives redacted financial and bank-account identifiers and has no write controls. School Settings reports effective availability and does not expose a school-side enable switch.
 
 School dashboard routes are defined in `school-dashboard/src/App.jsx`; public routes include login recovery, `/pay/:token`, terms, and privacy. The super-admin routes are defined in `super-admin/src/App.jsx`.
 

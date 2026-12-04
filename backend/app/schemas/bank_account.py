@@ -8,6 +8,35 @@ from uuid import UUID
 import re
 
 
+class BankAccountResolveRequest(BaseModel):
+    """Inputs for a one-off account-name lookup; no school identifier is accepted."""
+    bank_code: str = Field(..., min_length=1, max_length=12)
+    account_number: str = Field(..., description="Exactly 10 digits")
+
+    @field_validator("bank_code")
+    @classmethod
+    def validate_bank_code_value(cls, value: str) -> str:
+        code = value.strip()
+        if not code:
+            raise ValueError("Bank code is required")
+        return code
+
+    @field_validator("account_number")
+    @classmethod
+    def validate_resolve_account_number(cls, value: str) -> str:
+        if not re.fullmatch(r"\d{10}", value or ""):
+            raise ValueError("Account number must be exactly 10 digits (NUBAN format)")
+        return value
+
+
+class BankAccountResolveResponse(BaseModel):
+    """Safe result of a transient account lookup; provider details are omitted."""
+    resolved: bool
+    account_name: Optional[str] = None
+    key_mode: Optional[str] = None
+    reason: Optional[str] = None
+
+
 class BankAccountCreateRequest(BaseModel):
     """
     School admin submits their bank details.
