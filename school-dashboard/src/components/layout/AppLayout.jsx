@@ -7,7 +7,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, FileText, CreditCard,
   AlertCircle, Clock, LogOut, Menu, UserCog,
-  ShieldCheck, Settings, Banknote, ArrowRight, BarChart2, TrendingUp,
+  ShieldCheck, Settings, Banknote, ArrowRight, BarChart2, TrendingUp, Lock,
 } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { allowedNav, roleInfo } from '../../lib/permissions'
@@ -35,7 +35,8 @@ const ALL_NAV = [
   { id: 'setup',         to: '/setup',         icon: Settings,  label: 'Academic Setup' },
   { id: 'fee-structure', to: '/fee-structure',  icon: Banknote,  label: 'Fee Structure' },
   { id: 'promote', to: '/promote', icon: ArrowRight, label: 'Promote Class' },
-  
+  { id: 'modules', to: '/modules', icon: FileText, label: 'Report Cards', moduleBadge: true },
+
 ]
 
 export default function AppLayout({ children }) {
@@ -44,6 +45,7 @@ export default function AppLayout({ children }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
+  const [reportCardState, setReportCardState] = useState(null)
   const menuButtonRef = useRef(null)
   const sidebarRef = useRef(null)
   const mainRef = useRef(null)
@@ -69,6 +71,18 @@ useEffect(() => {
   return () => clearInterval(interval)
 }, [user?.role])
 
+
+  useEffect(() => {
+    if (!allowedNav(user?.role).includes('modules')) return undefined
+    let active = true
+    api.get('/modules')
+      .then(res => {
+        const reportCards = (res.data?.data || []).find(m => m.module_key === 'report_cards')
+        if (active) setReportCardState(reportCards?.state || 'locked')
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [user?.role])
 
   const handleLogout = () => { logout(); navigate('/login') }
 
@@ -236,7 +250,7 @@ useEffect(() => {
 
         {/* Navigation */}
         <nav style={{ flex: 1, padding: '12px 10px', overflowY: 'auto' }}>
-          {visibleNav.map(({ to, icon: Icon, label, badge }) => (
+          {visibleNav.map(({ to, icon: Icon, label, badge, moduleBadge }) => (
             <NavLink
               key={to}
               to={to}
@@ -257,9 +271,27 @@ useEffect(() => {
                 borderLeft: isActive ? '2px solid var(--gold-500)' : '2px solid transparent',
               })}
             >
-              <Icon size={16} />
-              {label}
-              
+              <Icon size={16} style={{ flexShrink: 0 }} />
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {label}
+              </span>
+
+              {moduleBadge && reportCardState && reportCardState !== 'active' && (
+                <span
+                  aria-label={reportCardState === 'locked' ? 'Locked' : 'Free trial'}
+                  style={{
+                    marginLeft: 'auto', flexShrink: 0,
+                    display: 'inline-flex', alignItems: 'center', gap: 3,
+                    background: 'rgba(245,158,11,0.12)', color: '#fbbf24',
+                    border: '1px solid rgba(245,158,11,0.25)',
+                    borderRadius: 10, padding: '1px 6px',
+                    fontSize: 10, fontWeight: 700, lineHeight: '14px',
+                  }}
+                >
+                  {reportCardState === 'locked' ? <Lock size={10} /> : 'TRIAL'}
+                </span>
+              )}
+
 		{badge && pendingCount > 0 && (
 		  <span style={{
 		    marginLeft: 'auto',

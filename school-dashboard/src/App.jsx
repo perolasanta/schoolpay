@@ -27,6 +27,7 @@ import Privacy         from './pages/Privacy'
 import ChangePassword  from './pages/ChangePassword'
 import ForgotPassword  from './pages/ForgotPassword'
 import ResetPassword   from './pages/ResetPassword'
+import Modules         from './pages/Modules'
 
 // Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
@@ -102,6 +103,7 @@ export default function App() {
           <Route path="/settings"        element={<RoleGuard routeId="settings"><Settings /></RoleGuard>} />
           <Route path="/daily-collection"element={<RoleGuard routeId="daily-collection"><DailyCollection /></RoleGuard>} />
           <Route path="/reports"         element={<RoleGuard routeId="reports"><Reports /></RoleGuard>} />
+          <Route path="/modules"         element={<RoleGuard routeId="modules"><Modules /></RoleGuard>} />
 
           {/* Default — each role goes to their correct home */}
           <Route path="/"  element={<HomeRedirect />} />

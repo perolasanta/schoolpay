@@ -18,7 +18,7 @@ export const SCHOOL_PERMISSIONS = {
     nav: [
       'dashboard', 'students', 'invoices', 'subscriptions', 'payments', 'debtors',
       'approvals', 'users', 'setup', 'fee-structure', 'promote',
-      'daily-collection', 'reports', 'settings',
+      'daily-collection', 'reports', 'settings', 'modules',
     ],
     can: {
       view_dashboard:        true,
@@ -46,7 +46,7 @@ export const SCHOOL_PERMISSIONS = {
     color: '#60a5fa',
     nav: [
       'dashboard', 'students', 'invoices', 'payments', 'debtors',
-      'approvals', 'daily-collection', 'reports',
+      'approvals', 'daily-collection', 'reports', 'modules',
     ],
     can: {
       view_dashboard:        true,
@@ -74,7 +74,7 @@ export const SCHOOL_PERMISSIONS = {
     color: '#a78bfa',
     nav: [
       'dashboard', 'students', 'invoices', 'payments', 'debtors',
-      'approvals', 'daily-collection', 'reports',
+      'approvals', 'daily-collection', 'reports', 'modules',
     ],
     can: {
       view_dashboard:        true,
@@ -126,7 +126,7 @@ export const SCHOOL_PERMISSIONS = {
     label: 'Accountant',
     description: 'Read-only financial reports. Cannot record or approve payments.',
     color: '#f472b6',
-    nav: ['dashboard', 'invoices', 'debtors', 'daily-collection', 'reports'],
+    nav: ['dashboard', 'invoices', 'debtors', 'daily-collection', 'reports', 'modules'],
     can: {
       view_dashboard:        true,
       view_students:         false,

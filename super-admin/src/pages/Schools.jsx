@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Search, CheckCircle, XCircle, Eye, Plus, Building2 } from 'lucide-react'
 import { PageHeader, Button, Modal, EmptyState, Spinner, TableSkeleton, Skeleton } from '../components/ui'
+import ModulesPanel from '../components/ModulesPanel'
 import api, { fmt, fmtDate } from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -723,6 +724,8 @@ export default function Schools() {
                   </div>
                 </div>
               )}
+
+              <ModulesPanel schoolId={detail.id} />
 
               <div style={{ background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
