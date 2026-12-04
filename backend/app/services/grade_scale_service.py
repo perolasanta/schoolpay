@@ -130,8 +130,8 @@ def validate_bands(bands: Any) -> list[dict]:
     for previous, current in zip(normalized, normalized[1:]):
         prev_max = Decimal(previous["max_percent"])
         next_min = Decimal(current["min_percent"])
-        if next_min == prev_max:
-            raise _fail(status.HTTP_400_BAD_REQUEST, prefix + "Bands must not overlap at their shared edge.")
+        if next_min <= prev_max:
+            raise _fail(status.HTTP_400_BAD_REQUEST, prefix + "Bands must not overlap.")
         if next_min - prev_max != STEP:
             raise _fail(
                 status.HTTP_400_BAD_REQUEST,
