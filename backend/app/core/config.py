@@ -92,7 +92,8 @@ class Settings(BaseSettings):
     # Paystack checkout even if their per-school flag is enabled.
     # Bank transfer and cash recording continue to work normally.
     PAYSTACK_ENABLED: bool = True
-    PAYSTACK_SECRET_KEY: str          # sk_live_ — for live schools
+    # Optional: bank details can still be saved as unverified when no key is configured.
+    PAYSTACK_SECRET_KEY: str = ""     # sk_live_ — for live schools
     PAYSTACK_PUBLIC_KEY: str          # pk_live_ — for live schools
     PAYSTACK_TEST_SECRET_KEY: str = "" # sk_test_ — for demo schools
     PAYSTACK_TEST_PUBLIC_KEY: str = "" # pk_test_ — for demo schools
