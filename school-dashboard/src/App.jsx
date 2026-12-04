@@ -34,6 +34,7 @@ import ReportSettings   from './pages/ReportSettings'
 import GradeScale       from './pages/GradeScale'
 import ReportRemarks    from './pages/ReportRemarks'
 import ClassResults     from './pages/ClassResults'
+import PublicReportCard from './pages/PublicReportCard'
 
 // Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
@@ -86,6 +87,7 @@ export default function App() {
           <Route path="/reset-password"      element={<ResetPassword />} />
           <Route path="/pay/:token"          element={<PayPage />} />
           <Route path="/pay/:token/callback" element={<PayPage />} />
+          <Route path="/report/:token" element={<PublicReportCard />} />
           <Route path="/terms"               element={<Terms />} />
           <Route path="/privacy"             element={<Privacy />} />
           <Route path="/change-password"     element={<AuthOnly><ChangePassword /></AuthOnly>} />
