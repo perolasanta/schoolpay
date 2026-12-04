@@ -67,6 +67,11 @@ def _get_row(school_id: str, module_key: str) -> Optional[dict]:
     return rows[0] if rows else None
 
 
+def get_module_row(school_id: str, module_key: str) -> Optional[dict]:
+    """Public read of a school/module row (school_id always from the JWT)."""
+    return _get_row(school_id, module_key)
+
+
 def get_module_access(school_id: str, module_key: str) -> dict:
     """
     Return the access dict for one school/module:
