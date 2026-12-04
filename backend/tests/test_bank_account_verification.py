@@ -148,7 +148,7 @@ async def test_resolves_with_key_while_online_payments_are_off(monkeypatch):
     db = FakeBankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
     monkeypatch.setattr(bank_account.settings, "PAYSTACK_ENABLED", False)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch)
 
     async def resolve(*args, **kwargs):
@@ -179,7 +179,7 @@ async def test_resolves_with_key_while_online_payments_are_off(monkeypatch):
 async def test_test_key_is_used_when_primary_key_is_absent(monkeypatch):
     db = FakeBankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch, primary="", test="sk_test_example")
 
     async def resolve(*args, **kwargs):
@@ -286,7 +286,7 @@ async def test_test_key_verification_can_be_refreshed_with_live_key(monkeypatch)
     existing["verification_key_mode"] = "test"
     db = FakeBankDB(existing=[existing])
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch, primary="sk_live_new")
 
     async def resolve(*args, **kwargs):
@@ -309,7 +309,7 @@ async def test_test_key_verification_can_be_refreshed_with_live_key(monkeypatch)
     assert db.update_payload["verification_key_mode"] == "live"
     db = FakeBankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: True)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: True)
     set_keys(monkeypatch)
 
     async def resolve(*args, **kwargs):

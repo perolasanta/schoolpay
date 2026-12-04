@@ -317,8 +317,9 @@ export default function Settings() {
         <h3 style={{ fontSize: 15, marginBottom: 10 }}>Online Payments</h3>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', maxWidth: 560 }}>
-            Card and USSD payments through Paystack. This is managed by SchoolPay support;
-            cash and bank transfers work regardless of this setting.
+            Card and USSD payments through Paystack. Only SchoolPay can change this setting;
+            checkout also requires the platform payment switch to be on and a verified bank account.
+            Cash and bank transfers continue to work when online payments are unavailable.
           </div>
           <span style={{
             padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,

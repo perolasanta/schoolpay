@@ -160,7 +160,7 @@ async def test_http_resolve_runs_with_test_or_live_key_while_online_payments_are
     db_scopes = []
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: (db_scopes.append(school_id) or db))
     monkeypatch.setattr(bank_account.settings, "PAYSTACK_ENABLED", False)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch, primary=primary, test=test)
     requests = []
 
@@ -187,7 +187,7 @@ async def test_http_resolve_runs_with_test_or_live_key_while_online_payments_are
 async def test_missing_paystack_key_saves_unverified_with_clear_message_and_no_http(monkeypatch):
     db = FakeBankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch, primary="", test="")
     calls = []
 
@@ -214,7 +214,7 @@ async def test_provider_auth_rate_limit_and_server_errors_save_unverified_safely
 ):
     db = FakeBankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch)
 
     def handler(request):
@@ -242,7 +242,7 @@ async def test_provider_auth_rate_limit_and_server_errors_save_unverified_safely
 async def test_paystack_timeout_saves_unverified_and_redacts_exception(caplog, monkeypatch):
     db = FakeBankDB()
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch)
 
     def handler(request):
@@ -265,7 +265,7 @@ async def test_paystack_timeout_saves_unverified_and_redacts_exception(caplog, m
 async def test_changed_account_and_bank_code_are_resolved_again_and_reset(monkeypatch):
     db = FakeBankDB(existing=[make_existing_verified()])
     monkeypatch.setattr(bank_account, "SchoolDB", lambda school_id: db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     monkeypatch.setattr(bank_account, "log_activity", _noop_activity)
     set_keys(monkeypatch)
     requests = []
@@ -359,7 +359,7 @@ async def test_school_read_and_write_are_scoped_to_jwt_school_not_extra_body_fie
         return db
 
     monkeypatch.setattr(bank_account, "SchoolDB", school_db)
-    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id: False)
+    monkeypatch.setattr(bank_account, "online_payments_enabled", lambda school_id, **kwargs: False)
     set_keys(monkeypatch, primary="", test="")
     install_http_mock(monkeypatch, lambda request: (_ for _ in ()).throw(AssertionError("unexpected HTTP")))
 

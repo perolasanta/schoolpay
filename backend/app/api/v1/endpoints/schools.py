@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr
 from app.core.security import CurrentUser, get_active_user, require_roles
 from app.core.database import supabase_admin, SchoolDB
 from app.core.constants import ALLOWED_TYPES, MAX_SIZE_BYTES
-from app.services.school_mode_service import is_demo
+from app.services.school_mode_service import is_demo, online_payments_enabled
 from app.utils.phone import normalize_phone
 from app.schemas.common import APIResponse
 from app.services.activity_service import log_activity
@@ -100,7 +100,9 @@ async def get_school_profile(
     )
     if not result.data:
         raise HTTPException(status_code=404, detail="School not found")
-    return APIResponse(data=result.data[0])
+    profile = dict(result.data[0])
+    profile["online_payments_enabled"] = online_payments_enabled(school_id)
+    return APIResponse(data=profile)
 
 
 @router.patch("/profile")
@@ -141,7 +143,9 @@ async def update_school_profile(
             entity_id=school_id,
             metadata={"require_transfer_approval": {"old": old_setting, "new": updates["require_transfer_approval"]}},
         )
-    return APIResponse(data=res.data[0], message="Profile updated")
+    updated_profile = dict(res.data[0])
+    updated_profile["online_payments_enabled"] = online_payments_enabled(school_id)
+    return APIResponse(data=updated_profile, message="Profile updated")
 
 
 @router.post("/logo")

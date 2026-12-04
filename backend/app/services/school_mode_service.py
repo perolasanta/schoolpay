@@ -44,12 +44,18 @@ ONLINE_PAYMENTS_DISABLED_DETAIL = (
 )
 
 
-def online_payments_enabled(school_id: str | None) -> bool:
+def online_payments_enabled(
+    school_id: str | None,
+    *,
+    bank_account_is_verified: bool = False,
+) -> bool:
     """
-    True only when the platform switch AND the school's own flag are on.
+    True only when the platform switch, school flag, and verified bank are on.
 
-    Fails closed: if the school cannot be read, online payments are treated
-    as disabled rather than silently falling through to a checkout.
+    ``bank_account_is_verified`` is used only while saving a freshly resolved
+    bank account, before that verified state has been persisted. All checkout
+    callers use the default and must find a verified saved bank account.
+    Fails closed if any required row cannot be read.
     """
     if not settings.PAYSTACK_ENABLED or not school_id:
         return False
@@ -62,7 +68,23 @@ def online_payments_enabled(school_id: str | None) -> bool:
             .execute()
         )
         row = (result.data or [{}])[0]
-        return bool(row.get("online_payments_enabled"))
+        if not row.get("online_payments_enabled"):
+            return False
+        if bank_account_is_verified:
+            return True
+
+        bank_result = (
+            supabase_admin.table("school_bank_accounts")
+            .select("is_verified, verification_status")
+            .eq("school_id", str(school_id))
+            .limit(1)
+            .execute()
+        )
+        bank = (bank_result.data or [{}])[0]
+        return bool(bank.get("is_verified")) and bank.get("verification_status") in (
+            None,
+            "verified",
+        )
     except Exception as exc:
         logger.error(
             "Could not resolve online payment setting school=%s err=%s",

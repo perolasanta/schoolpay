@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Search, CheckCircle, XCircle, Eye, Plus, Building2 } from 'lucide-react'
 import { PageHeader, Button, Modal, EmptyState, Spinner, TableSkeleton, Skeleton } from '../components/ui'
 import api, { fmt, fmtDate } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import toast from 'react-hot-toast'
 
 const NIGERIAN_STATES = [
@@ -39,6 +40,9 @@ const verificationKeyModeLabel = (mode) => {
   return '—'
 }
 
+const bankAccountIsVerified = (bank) => Boolean(bank?.is_verified) &&
+  (bank?.verification_status == null || bank.verification_status === 'verified')
+
 function formatCountdown(targetIso, nowMs) {
   if (!targetIso) return null
   const target = new Date(targetIso).getTime()
@@ -59,6 +63,8 @@ function formatCountdown(targetIso, nowMs) {
 }
 
 export default function Schools() {
+  const { user } = useAuth()
+  const isPlatformAdmin = user?.role === 'platform_admin'
   const [schools, setSchools]         = useState([])
   const [loading, setLoading]         = useState(true)
   const [search, setSearch]           = useState('')
@@ -159,13 +165,25 @@ export default function Schools() {
   }
 
   const handleToggleOnline = async (schoolId, nextEnabled) => {
+    const bank = detailData?.bank_account
+    const bankVerified = bankAccountIsVerified(bank)
+    const confirmation = nextEnabled
+      ? bankVerified
+        ? 'Enable online payments (Paystack) for this school?'
+        : 'Warning: this school’s bank account is unverified. Enabling the platform flag will not make checkout available until the bank is verified. Enable the platform flag anyway?'
+      : 'Disable online payments (Paystack) for this school?'
+    if (!window.confirm(confirmation)) return
+
     setOnlineLoading(schoolId)
     try {
-      await api.patch(`/platform/schools/${schoolId}`, { online_payments_enabled: nextEnabled })
-      toast.success(nextEnabled ? 'Online payments enabled' : 'Online payments disabled')
+      await api.post(`/platform/schools/${schoolId}/online-payments`, { enabled: nextEnabled })
+      toast.success(nextEnabled ? 'Online payments platform flag enabled' : 'Online payments disabled')
       setDetailData(prev => prev ? {
         ...prev,
         school: { ...prev.school, online_payments_enabled: nextEnabled },
+        effective_online_payments_enabled: Boolean(
+          nextEnabled && prev.paystack_enabled && bankVerified
+        ),
       } : prev)
       load()
     } catch (err) {
@@ -317,7 +335,7 @@ export default function Schools() {
       <PageHeader
         title="All Schools"
         subtitle={`${schools.length} schools on the platform`}
-        action={
+        action={isPlatformAdmin ? (
           <div className="platform-action-row" style={{ display: 'flex', gap: 8 }}>
             <Button variant="ghost" loading={demoSeedLoading} onClick={handleSeedDemo}>
               Seed Demo
@@ -326,7 +344,7 @@ export default function Schools() {
               <Plus size={14} /> Add School
             </Button>
           </div>
-        }
+        ) : null}
       />
 
       {/* Filters */}
@@ -400,7 +418,7 @@ export default function Schools() {
                           <Button size="sm" variant="ghost" onClick={() => openDetail(sc)} title="View detail">
                             <Eye size={13} />
                           </Button>
-                          {sc.subscription_status === 'suspended' ? (
+                          {isPlatformAdmin && (sc.subscription_status === 'suspended' ? (
                             <Button size="sm" variant="success" loading={isLoading} onClick={() => handleActivate(sc.id)}>
                               <CheckCircle size={12} /> Activate
                             </Button>
@@ -408,7 +426,7 @@ export default function Schools() {
                             <Button size="sm" variant="danger" loading={isLoading} onClick={() => handleSuspend(sc.id)}>
                               <XCircle size={12} /> Suspend
                             </Button>
-                          )}
+                          ))}
                         </div>
                       </td>
                     </tr>
@@ -695,14 +713,15 @@ export default function Schools() {
                       </span>
                     )
                   })()],
-                  ['Online Payments', (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: detailData.school.online_payments_enabled ? 'rgba(34,197,94,0.15)' : 'rgba(148,163,184,0.12)', color: detailData.school.online_payments_enabled ? 'var(--success)' : 'var(--text-muted)', fontSize: 11, fontWeight: 600 }}>
-                      {detailData.school.online_payments_enabled ? 'Enabled' : 'Disabled'}
+                  ['Online Payments (effective)', (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 8px', borderRadius: 999, background: detailData.effective_online_payments_enabled ? 'rgba(34,197,94,0.15)' : 'rgba(148,163,184,0.12)', color: detailData.effective_online_payments_enabled ? 'var(--success)' : 'var(--text-muted)', fontSize: 11, fontWeight: 600 }}>
+                      {detailData.effective_online_payments_enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   )],
                   ['Verification Source', verificationSourceLabel(detailData.bank_account?.verification_source)],
                   ['Resolved Account Name', detailData.bank_account?.account_name || '—'],
                   ['Key Mode', verificationKeyModeLabel(detailData.bank_account?.verification_key_mode)],
+                  ['Current Paystack Key Mode', verificationKeyModeLabel(detailData.school.key_mode)],
                   ['Verification Reason', detailData.bank_account?.verification_reason || '—'],
                   ['Trial Ends', detailData.school.trial_ends_at ? detailData.school.trial_ends_at.slice(0,10) : '—'],
                   ['Mode', detailData.school.mode || 'live'],
@@ -743,18 +762,31 @@ export default function Schools() {
               <div style={{ background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>Online payments</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Allow this school to accept Paystack checkout.</div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>Online payments (Paystack)</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      Platform flag: {detailData.school.online_payments_enabled ? 'on' : 'off'} · Effective: {detailData.effective_online_payments_enabled ? 'available' : 'unavailable'}.
+                    </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={detailData.school.online_payments_enabled ? 'danger' : 'success'}
-                    loading={onlineLoading === detail.id}
-                    onClick={() => handleToggleOnline(detail.id, !detailData.school.online_payments_enabled)}
-                  >
-                    {detailData.school.online_payments_enabled ? 'Disable' : 'Enable'}
-                  </Button>
+                  {isPlatformAdmin ? (
+                    <Button
+                      size="sm"
+                      variant={detailData.school.online_payments_enabled ? 'danger' : 'success'}
+                      loading={onlineLoading === detail.id}
+                      onClick={() => handleToggleOnline(detail.id, !detailData.school.online_payments_enabled)}
+                    >
+                      {detailData.school.online_payments_enabled ? 'Disable' : 'Enable'}
+                    </Button>
+                  ) : <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Read only</span>}
                 </div>
+                {detailData.school.online_payments_enabled && !detailData.effective_online_payments_enabled && (
+                  <div role="status" style={{ fontSize: 12, color: 'var(--warning)' }}>
+                      {!detailData.paystack_enabled
+                      ? 'The platform-wide Paystack switch is off.'
+                      : !bankAccountIsVerified(detailData.bank_account)
+                        ? 'The school bank account is unverified; checkout remains unavailable until verification.'
+                        : 'Online checkout is currently unavailable.'}
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>Bank account</div>
@@ -764,7 +796,7 @@ export default function Schools() {
                         : 'No bank account saved yet.'}
                     </div>
                   </div>
-                  <Button
+                  {isPlatformAdmin && <Button
                     size="sm"
                     variant="success"
                     loading={verifyLoading === detail.id}
@@ -776,7 +808,7 @@ export default function Schools() {
                     onClick={() => handleVerifyBank(detail.id)}
                   >
                     Mark verified
-                  </Button>
+                  </Button>}
                 </div>
                 {detailData.bank_account?.verification_key_mode === 'test' &&
                   (detailData.bank_account?.is_verified || detailData.bank_account?.verification_status === 'verified') && (
@@ -812,12 +844,12 @@ export default function Schools() {
               </div>
 
               <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
-                {detailData.school.mode === 'demo' && (
+                {isPlatformAdmin && detailData.school.mode === 'demo' && (
                   <Button variant="ghost" loading={demoResetLoading === detail.id} onClick={() => handleResetDemo(detail.id)}>
                     Reset Demo Data
                   </Button>
                 )}
-                {detail.subscription_status === 'suspended' ? (
+                {isPlatformAdmin && (detail.subscription_status === 'suspended' ? (
                   <Button variant="success" loading={actionLoading === detail.id} onClick={() => handleActivate(detail.id)}>
                     <CheckCircle size={14} /> Activate School
                   </Button>
@@ -825,7 +857,7 @@ export default function Schools() {
                   <Button variant="danger" loading={actionLoading === detail.id} onClick={() => handleSuspend(detail.id)}>
                     <XCircle size={14} /> Suspend School
                   </Button>
-                )}
+                ))}
               </div>
             </div>
           ) : (

@@ -578,7 +578,9 @@ async def create_bank_account(
         #    a school can have a verified account while online payments stay
         #    switched off. If subaccount creation fails, keep the verified
         #    resolve result but leave online checkout without a subaccount.
-        if online_payments_enabled(str(user.school_id)):
+        if online_payments_enabled(
+            str(user.school_id), bank_account_is_verified=verified,
+        ):
             try:
                 subaccount = await _create_paystack_subaccount(
                     business_name=await _school_name(str(user.school_id)),
@@ -750,8 +752,10 @@ async def update_bank_account(
         if not bank_name or bank_name == new_bank_code:
             bank_name = body.bank_name or _fallback_bank_name(new_bank_code) or new_bank_code
 
-        # Subaccount work is gated by online payments, not by verification.
-        if online_payments_enabled(str(user.school_id)):
+        # A successful resolve verifies the new details before they are saved.
+        if online_payments_enabled(
+            str(user.school_id), bank_account_is_verified=verified,
+        ):
             try:
                 school_name = await _school_name(str(user.school_id))
                 if subaccount_code:
