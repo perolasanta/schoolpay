@@ -5,6 +5,22 @@
 Staging is a production-like environment for testing code, migrations and
 integrations without risking production data or messaging real people.
 
+### Demo-mode behavior reviewed
+
+| Area | Observed behavior |
+|---|---|
+| Bank account create/PATCH and resolve | The school bank-account create/PATCH paths call the Paystack resolver when `PAYSTACK_ENABLED` is on. The resolver uses the configured `PAYSTACK_SECRET_KEY` without checking `schools.mode`; a successful resolve supplies the saved account name and the route attempts subaccount creation/update, while provider unavailability saves the account unverified. Demo mode does not hide or block these routes. |
+| Super-admin Schools and manual verification | `GET /platform/schools` includes demo and live schools. Opening a school's details exposes **Mark verified** whenever a bank account exists; it is disabled only when already verified. The verify API has no demo-mode exclusion, so both modes are eligible. |
+| Platform Subscriptions | The platform list returns subscription rows without filtering by school mode. Subscription generation skips demo schools, but any existing demo subscription row would still be listed. |
+| Payments | Checkout selects `PAYSTACK_TEST_SECRET_KEY` (falling back to `PAYSTACK_SECRET_KEY`) for demo schools and `PAYSTACK_SECRET_KEY` for live-mode schools. Demo checkout also omits the school subaccount. The optional `--with-test-school` path exercises the live-mode branch while staging must still use test-only provider credentials. |
+| Notifications and SMS cap | Demo notifications route both SMS and WhatsApp to `demo_notification_phone`. The configurable `demo_sms_cap` defaults to 20; when the cap is reached, receipt/reminder flows return before sending either SMS or WhatsApp. Live schools use the guardian phone and do not consume the demo cap. |
+
+The SchoolPay list and manual verification action already support both demo and
+non-demo schools, so no UI/API change was needed. The optional
+`Staging Test School` is provided because demo mode changes the payment
+credential/subaccount behavior; use it to exercise the non-demo branch with
+staging-only test keys.
+
 ### Non-negotiable rules
 
 1. **Never copy production data into staging.** No production database rows,
