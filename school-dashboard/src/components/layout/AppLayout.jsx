@@ -36,6 +36,8 @@ const ALL_NAV = [
   { id: 'fee-structure', to: '/fee-structure',  icon: Banknote,  label: 'Fee Structure' },
   { id: 'promote', to: '/promote', icon: ArrowRight, label: 'Promote Class' },
   { id: 'modules', to: '/modules', icon: FileText, label: 'Report Cards', moduleBadge: true },
+  { id: 'report-cards-setup', to: '/report-cards/setup', icon: Settings, label: 'Report Cards Setup', adminOnly: true },
+  { id: 'score-entry', to: '/report-cards/scores', icon: FileText, label: 'Score Entry' },
 
 ]
 

@@ -290,7 +290,27 @@ async def list_my_assignments(user: CurrentUser) -> dict:
     classes = _select(
         "class_teacher_assignments", school_id, user_id=str(user.user_id), is_active=True
     )
-    return {"subject_teacher": subject, "class_teacher": classes}
+
+    # Add display names so teachers can pick their assignments without
+    # needing the admin-only configuration endpoints.
+    subject_names = {str(row["id"]): row.get("name") for row in _select("subjects", school_id)}
+    class_names = {str(row["id"]): row.get("name") for row in _select("classes", school_id)}
+    session_names = {
+        str(row["id"]): row.get("name") for row in _select("academic_sessions", school_id)
+    }
+
+    def enrich(rows: list[dict]) -> list[dict]:
+        return [
+            {
+                **row,
+                "subject_name": subject_names.get(str(row.get("subject_id"))),
+                "class_name": class_names.get(str(row.get("class_id"))),
+                "session_name": session_names.get(str(row.get("session_id"))),
+            }
+            for row in rows
+        ]
+
+    return {"subject_teacher": enrich(subject), "class_teacher": enrich(classes)}
 
 
 async def create_assignment(user: CurrentUser, kind: str, data: dict) -> dict:

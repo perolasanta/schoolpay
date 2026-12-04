@@ -28,6 +28,8 @@ import ChangePassword  from './pages/ChangePassword'
 import ForgotPassword  from './pages/ForgotPassword'
 import ResetPassword   from './pages/ResetPassword'
 import Modules         from './pages/Modules'
+import ReportCardsSetup from './pages/ReportCardsSetup'
+import ScoreEntry       from './pages/ScoreEntry'
 
 // Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
@@ -104,6 +106,8 @@ export default function App() {
           <Route path="/daily-collection"element={<RoleGuard routeId="daily-collection"><DailyCollection /></RoleGuard>} />
           <Route path="/reports"         element={<RoleGuard routeId="reports"><Reports /></RoleGuard>} />
           <Route path="/modules"         element={<RoleGuard routeId="modules"><Modules /></RoleGuard>} />
+          <Route path="/report-cards/setup" element={<RoleGuard routeId="report-cards-setup"><ReportCardsSetup /></RoleGuard>} />
+          <Route path="/report-cards/scores" element={<RoleGuard routeId="score-entry"><ScoreEntry /></RoleGuard>} />
 
           {/* Default — each role goes to their correct home */}
           <Route path="/"  element={<HomeRedirect />} />

@@ -19,6 +19,7 @@ export const SCHOOL_PERMISSIONS = {
       'dashboard', 'students', 'invoices', 'subscriptions', 'payments', 'debtors',
       'approvals', 'users', 'setup', 'fee-structure', 'promote',
       'daily-collection', 'reports', 'settings', 'modules',
+      'report-cards-setup', 'score-entry',
     ],
     can: {
       view_dashboard:        true,
@@ -98,10 +99,10 @@ export const SCHOOL_PERMISSIONS = {
 
   teacher: {
     label: 'Teacher',
-    description: 'View-only access to student list. No financial access.',
+    description: 'Score entry only for assigned subjects and classes.',
     color: '#4ade80',
-    // No dashboard — teachers land on /students
-    nav: ['students'],
+    // Teachers land directly on the score grid.
+    nav: ['score-entry'],
     can: {
       view_dashboard:        false,
       view_students:         true,
@@ -206,7 +207,9 @@ export function roleInfo(role) {
  * Teachers land on /students. Everyone else lands on /dashboard.
  */
 export function homeRoute(role) {
-  return allowedNav(role).includes('dashboard') ? '/dashboard' : '/students'
+  if (allowedNav(role).includes('dashboard')) return '/dashboard'
+  if (role === 'teacher') return '/report-cards/scores'
+  return '/students'
 }
 
 export const SCHOOL_ROLE_OPTIONS = Object.entries(SCHOOL_PERMISSIONS).map(([value, meta]) => ({
