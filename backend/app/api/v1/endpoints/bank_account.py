@@ -20,6 +20,8 @@
 # ============================================================
 
 import logging
+import time
+from collections import deque
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -30,6 +32,8 @@ from app.core.config import settings
 from app.core.database import SchoolDB, supabase_admin
 from app.core.security import CurrentUser, get_active_user, require_roles
 from app.schemas.bank_account import (
+    BankAccountResolveRequest,
+    BankAccountResolveResponse,
     BankAccountCreateRequest,
     BankAccountUpdateRequest,
     BankAccountResponse,
@@ -41,6 +45,21 @@ from app.services.school_mode_service import online_payments_enabled
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/schools/bank-account", tags=["Bank Account"])
+_RESOLVE_RATE_LIMIT = 10
+_RESOLVE_RATE_WINDOW_SECONDS = 60.0
+_RESOLVE_ATTEMPTS: dict[str, deque[float]] = {}
+
+
+def _take_resolve_rate_limit(user_id: str, now: Optional[float] = None) -> bool:
+    """Apply a process-local per-user lookup limit without storing account data."""
+    current_time = time.monotonic() if now is None else now
+    attempts = _RESOLVE_ATTEMPTS.setdefault(user_id, deque())
+    while attempts and current_time - attempts[0] >= _RESOLVE_RATE_WINDOW_SECONDS:
+        attempts.popleft()
+    if len(attempts) >= _RESOLVE_RATE_LIMIT:
+        return False
+    attempts.append(current_time)
+    return True
 
 # Used only to keep the bank dropdown usable when Paystack cannot be
 # reached. It is a convenience list, not a verification source.
@@ -238,9 +257,14 @@ async def _resolve_account(bank_code: str, account_number: str) -> dict:
             detail="Could not verify this account. Check the account number and bank, then try again.",
         )
     if resp.status_code == 429:
+        try:
+            provider_message = str(resp.json().get("message") or "").casefold()
+        except Exception:
+            provider_message = ""
+        reason = "lookup_limit_reached" if "daily limit" in provider_message else "rate_limited"
         raise HTTPException(
             status_code=429,
-            detail="Bank verification is rate limited. Please try again shortly.",
+            detail=reason,
         )
     if resp.status_code in (401, 403):
         raise HTTPException(
@@ -390,6 +414,109 @@ async def _update_paystack_subaccount(
 # ═══════════════════════════════════════════════════════════
 # Endpoints
 # ═══════════════════════════════════════════════════════════
+
+@router.get("/key-mode", response_model=APIResponse[dict])
+async def get_bank_account_key_mode(
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    """Expose the configured key mode without consuming a Paystack lookup."""
+    _, key_mode = _configured_paystack_key()
+    return APIResponse(data={"key_mode": key_mode})
+
+
+@router.post("/resolve", response_model=APIResponse[BankAccountResolveResponse])
+async def resolve_bank_account(
+    body: BankAccountResolveRequest,
+    user: CurrentUser = Depends(require_roles("school_admin")),
+):
+    """Resolve an account name transiently; this endpoint never persists bank data."""
+    known_bank_codes = {bank["code"] for bank in FALLBACK_BANKS}
+    if body.bank_code not in known_bank_codes:
+        raise HTTPException(status_code=422, detail="Select a bank from the supported list.")
+
+    _, key_mode = _configured_paystack_key()
+    if not _take_resolve_rate_limit(str(user.user_id)):
+        return APIResponse(
+            data=BankAccountResolveResponse(
+                resolved=False,
+                key_mode=key_mode,
+                reason="rate_limit_exceeded",
+            ),
+            message="Too many account lookups. Please try again in a minute.",
+        )
+
+    secret_key, key_mode = _configured_paystack_key()
+    if not secret_key:
+        return APIResponse(
+            data=BankAccountResolveResponse(resolved=False, key_mode=None, reason="no_key"),
+            message="Bank verification is unavailable; the account can still be saved for review.",
+        )
+
+    try:
+        resolved = await _resolve_account(body.bank_code, body.account_number)
+        account_name = resolved.get("account_name")
+        if not isinstance(account_name, str) or not account_name.strip():
+            return APIResponse(
+                data=BankAccountResolveResponse(
+                    resolved=False, key_mode=key_mode, reason="invalid_account",
+                ),
+                message="The account could not be verified. Check the bank and number.",
+            )
+        return APIResponse(
+            data=BankAccountResolveResponse(
+                resolved=True,
+                account_name=account_name.strip(),
+                key_mode=key_mode,
+                reason=None,
+            ),
+            message="Account resolved.",
+        )
+    except HTTPException as exc:
+        if exc.status_code == 422:
+            reason = "invalid_account"
+            message = "The account could not be verified. Check the bank and number."
+        elif exc.status_code == 429:
+            reason = (
+                "lookup_limit_reached"
+                if exc.detail == "lookup_limit_reached"
+                else "rate_limited"
+            )
+            message = "The bank verification limit has been reached. You can still save these details."
+        elif exc.status_code == 503:
+            reason = "invalid_key"
+            message = "Bank verification is unavailable with the configured key. You can still save these details."
+        else:
+            reason = "provider_unavailable"
+            message = "Bank verification is temporarily unavailable. You can still save these details."
+        return APIResponse(
+            data=BankAccountResolveResponse(
+                resolved=False, key_mode=key_mode, reason=reason,
+            ),
+            message=message,
+        )
+    except httpx.TimeoutException:
+        logger.warning(
+            "Paystack account lookup timed out bank=%s acct=****%s",
+            body.bank_code, _account_last4(body.account_number),
+        )
+        return APIResponse(
+            data=BankAccountResolveResponse(
+                resolved=False, key_mode=key_mode, reason="timeout",
+            ),
+            message="Bank verification timed out. You can still save these details.",
+        )
+    except Exception as exc:
+        logger.warning(
+            "Paystack account lookup failed bank=%s acct=****%s err=%s",
+            body.bank_code, _account_last4(body.account_number), type(exc).__name__,
+        )
+        return APIResponse(
+            data=BankAccountResolveResponse(
+                resolved=False, key_mode=key_mode, reason="provider_unavailable",
+            ),
+            message="Bank verification is temporarily unavailable. You can still save these details.",
+        )
+
 
 @router.post("", response_model=APIResponse[BankAccountResponse], status_code=201)
 async def create_bank_account(
