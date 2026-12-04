@@ -174,3 +174,13 @@ School dashboard routes are defined in `school-dashboard/src/App.jsx`; public ro
 ## Context maintenance
 
 When changing a feature, update this file if architecture, configuration, routes, UI mapping, provider behavior, or deployment instructions change. Prefer current source over older session notes in comments and guides; flag mismatches when they affect how a developer should run or operate the code.
+
+## Report card workflow
+
+Migration `045_report_card_workflow.sql` adds school-scoped `report_cards`, append-only `report_card_snapshots`, and append-only `report_card_events`, plus the idempotent `report_settings.hold_until_fees_cleared` setting. Its rollback is `migrations/rollback/045_report_card_workflow_rollback.sql`; migrations are not applied by this change.
+
+The workflow service is `backend/app/services/report_workflow_service.py`. Authenticated workflow routes are under `/api/v1/report-cards/workflow`: status, per-student action, and school-admin event history. The supported sequence is draft → submitted → reviewed → approved → released, with admin-only return/reopen paths; teachers may submit only for their assigned arm. Approved cards snapshot the template-ready report data. Submitted and later cards reject score and remark edits with HTTP 409 until returned to draft.
+
+When report settings enable fee holds, release checks the existing `invoices` rows for the same school, student, and term using `total_amount - amount_paid`; a positive balance holds the card, and no invoice means no hold. Holds are not automatic and do not change results. Public links are served without authentication at `/api/v1/public/report-card/{token}` and `/pdf`, expose only school/student/term/session/released-at summary data, render the stored snapshot, return generic 404s for invalid/revoked/unreleased links, and send `Cache-Control: no-store` and `X-Robots-Tag: noindex`. The school dashboard route is `/report/:token`.
+
+The existing repository has no rollback file for pre-existing migration `042_school_modules.sql`; this task did not invent or alter an unrelated rollback. The new migration number is `045`.
