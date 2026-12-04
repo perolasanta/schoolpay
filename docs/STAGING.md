@@ -38,6 +38,10 @@ staging-only test keys.
 6. **The VPS runs images only.** It has no application source and never builds
    images. GitHub Actions builds and pushes staging images to GHCR.
 
+Before deploying code that needs a schema change, apply the migration to the
+target Supabase project first, then run `notify pgrst, 'reload schema';` in
+that same project, and only then deploy the code.
+
 ## What is isolated
 
 | Resource | Production | Staging |
@@ -51,6 +55,7 @@ staging-only test keys.
 | Containers/network/volume | `schoolpay_*` | `schoolpay_staging_*` |
 | Schedulers | enabled | disabled |
 | SMS/WhatsApp | normal | allowlist only |
+| Logging | production default | `LOG_LEVEL=INFO`; HTTP client/protocol loggers stay at `WARNING` |
 
 `docker-compose.staging.yml` has no `build:` sections. It pulls these three
 images using the same `IMAGE_TAG`:
@@ -106,6 +111,8 @@ Configure at least:
   (`openssl rand -hex 32`). Never reuse production secrets.
 - Paystack **test** keys (`sk_test_...`, `pk_test_...`) and test webhook
   secret.
+- Paystack test-mode bank resolution permits 3 live bank resolves per day;
+  test bank code `001` never counts toward that limit.
 - `FRONTEND_URL`, `PAYMENT_PAGE_URL` and `ALLOWED_ORIGINS` using the
   `staging-*` subdomains.
 - `GHCR_OWNER` set to the GitHub owner that publishes the images.
@@ -181,6 +188,9 @@ sudo nginx -t && sudo systemctl reload nginx
 Notes:
 
 - `staging-app` and `staging-admin` require basic auth.
+- Their `/api/` proxy locations explicitly use `auth_basic off;` because the
+  browser apps send Bearer authorization headers. Basic auth remains enabled
+  for their other locations (including the app/admin pages themselves).
 - `staging-pay` stays public so parent payment pages can be tested.
 - `staging-api` has **no** basic auth. The browser apps call it
   cross-origin and Paystack must reach
@@ -190,15 +200,16 @@ Notes:
 ## 5. Install staging deployment files and deploy images
 
 The VPS staging folder contains only deployment configuration, scripts and
-`.env` files—not application source. These three files are copied by hand to
+`.env` files—not application source. These four files are copied by hand to
 the VPS folder next to `.env.staging`:
 
 - `docker-compose.staging.yml`
 - `scripts/deploy-staging.sh` (place it in the folder as `deploy-staging.sh`)
 - `scripts/seed_staging.py` (place it in the folder as `seed_staging.py`)
+- `scripts/staging_users.py` (place it in the folder as `staging_users.py`)
 
-Keep `.env.staging` in that same folder. The Compose file mounts the seeder
-read-only into the backend container. The workflow does not copy any files to
+Keep `.env.staging` in that same folder. The Compose file mounts both seeder
+scripts read-only into the backend container. The workflow does not copy any files to
 the VPS, check out source there, or build on the VPS.
 
 ### Build images in GitHub Actions
@@ -239,7 +250,42 @@ IMAGE_TAG=sha-abc1234 docker compose \
   -f docker-compose.staging.yml --env-file .env.staging config
 ```
 
-## 6. Seed fake data
+## 6. Staging login accounts
+
+The account provisioner creates or updates these five staging users. All five
+passwords are set to the value supplied through the `STG_PW` process
+environment variable when the script runs; the password is not stored in a
+file or passed as a command-line argument.
+
+| Sign-in page | Email | Role | Scope |
+|---|---|---|---|
+| `https://staging-app.schoolpay.com.ng` | `staging.admin@schoolpay.com.ng` | `school_admin` | Demo school (`subdomain=demo`) |
+| `https://staging-app.schoolpay.com.ng` | `staging.bursar@schoolpay.com.ng` | `bursar` | Demo school (`subdomain=demo`) |
+| `https://staging-app.schoolpay.com.ng` | `staging.teacher@schoolpay.com.ng` | `teacher` | Demo school (`subdomain=demo`) |
+| `https://staging-admin.schoolpay.com.ng` | `staging.platform@schoolpay.com.ng` | `platform_admin` | Platform |
+| `https://staging-admin.schoolpay.com.ng` | `staging.support@schoolpay.com.ng` | `platform_support` | Platform |
+
+Run it from the VPS staging folder after confirming that `.env.staging` points
+to the separate staging project and contains `PROD_SUPABASE_REF`:
+
+```bash
+read -rsp 'Staging account password: ' STG_PW
+printf '\n'
+export STG_PW
+docker compose -f docker-compose.staging.yml --env-file .env.staging \
+  exec -e STG_PW backend python /seed/staging_users.py
+unset STG_PW
+```
+
+To additionally create/update the opt-in **Staging Test School** (`mode=live`)
+and `staging.testadmin@schoolpay.com.ng`, append `--with-test-school` to the
+Python command. Use staging-only Paystack test keys. The script refuses to run
+unless `ENVIRONMENT=staging` and the Supabase URL does not match
+`PROD_SUPABASE_REF`; it extends the demo school's expiry to at least 365 days
+from the run date and prints a result table. Copy both seeder scripts to the
+VPS folder; Compose mounts them read-only at `/seed/`.
+
+## 7. Seed fake data
 
 Run the command from the VPS folder. Compose's `env_file` supplies the staging
 environment directly to the backend; the script does not need a `.env.staging`
@@ -259,7 +305,7 @@ The script:
   `example.invalid`, and phone numbers are dummy values.
 - Never reads production data.
 
-## 7. Notification safety
+## 8. Notification safety
 
 All outbound SMS and WhatsApp sends pass through
 `backend/app/utils/notification_guard.py`:
@@ -272,7 +318,7 @@ All outbound SMS and WhatsApp sends pass through
   flows record it in `notification_logs.sms_status` or
   `notification_logs.whatsapp_status` without calling Termii or Meta.
 
-## 8. Reset staging
+## 9. Reset staging
 
 See `scripts/reset-staging-db-notes` for the full database procedure. In
 short:
@@ -280,7 +326,7 @@ short:
 1. Confirm the Supabase project ref is staging.
 2. Drop/recreate the `schoolpay` schema in the **staging** SQL editor.
 3. Re-apply the baseline and numbered migrations in order.
-4. Run the container-based seed command in section 6.
+4. Run the container-based seed command in section 7.
 
 To recreate containers without deleting the staging volume, run the image
 deploy helper with the selected SHA tag:
@@ -289,7 +335,7 @@ deploy helper with the selected SHA tag:
 ./deploy-staging.sh sha-abc1234
 ```
 
-## 9. Rollback
+## 10. Rollback
 
 - **Code:** redeploy the previous image tag:
   ```bash
@@ -301,7 +347,7 @@ deploy helper with the selected SHA tag:
 - **Production:** take a Supabase backup before applying the same migration
   to production, and only after staging has passed.
 
-## 10. Verification checklist
+## 11. Verification checklist
 
 ```bash
 # Compose syntax (use a valid example image tag)
