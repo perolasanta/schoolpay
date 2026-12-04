@@ -33,8 +33,15 @@ def _fail(code: int, message: str) -> HTTPException:
     return HTTPException(status_code=code, detail=message)
 
 
+async def _report_access(user: CurrentUser, write: bool = False) -> dict:
+    access = await require_module(MODULE_KEY, write=write)(user)
+    if not write and access.get("state") in {"trial_expired", "suspended"}:
+        raise _fail(status.HTTP_403_FORBIDDEN, "module_locked: Report-card previews are unavailable until the module is unlocked.")
+    return access
+
+
 async def get_settings(user: CurrentUser) -> dict:
-    await require_module(MODULE_KEY)(user)
+    await _report_access(user)
     rows = _select("report_settings", str(user.school_id))
     if rows:
         return rows[0]
@@ -117,7 +124,7 @@ async def _teacher_scope(
 
 
 async def get_remarks(user: CurrentUser, term_id: str, student_id: str) -> dict:
-    await require_module(MODULE_KEY)(user)
+    await _report_access(user)
     school_id = str(user.school_id)
     term = _term_session(school_id, term_id)
     enrollment = _enrollment_for_student(school_id, student_id, str(term["session_id"]))
@@ -166,7 +173,7 @@ async def put_remark(user: CurrentUser, term_id: str, student_id: str, data: dic
 async def get_results(
     user: CurrentUser, term_id: str, class_id: str, arm: Optional[str]
 ) -> dict:
-    await require_module(MODULE_KEY)(user)
+    await _report_access(user)
     school_id = str(user.school_id)
     term = _term_session(school_id, term_id)
     scope = await _teacher_scope(user, class_id, arm, str(term["session_id"]))
@@ -211,7 +218,7 @@ async def get_pdf_cards(
     arm: Optional[str] = None, student_id: Optional[str] = None,
 ) -> tuple[list[dict], bool]:
     """Return template-ready cards and whether they must be watermarked."""
-    access = await require_module(MODULE_KEY)(user)
+    access = await _report_access(user)
     if student_id and not class_id:
         school_id = str(user.school_id)
         term = _term_session(school_id, term_id)

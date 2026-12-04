@@ -28,6 +28,14 @@ def round_half_up(value: Any, decimals: int = 1) -> Decimal:
     return number.quantize(places, rounding=ROUND_HALF_UP)
 
 
+def display_number(value: Any, decimals: int = 1, trim_zeroes: bool = False) -> str:
+    rounded = round_half_up(value, decimals)
+    text = format(rounded, "f")
+    if trim_zeroes:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def _positions(values: dict[str, Decimal]) -> dict[str, int]:
     """Competition ranking: ties share a position; the next position skips."""
     ordered = sorted(values.items(), key=lambda item: (-item[1], item[0]))
@@ -114,8 +122,8 @@ def compute_arm_results(data: dict[str, Any]) -> dict[str, Any]:
                 "subject_id": subject_id,
                 "name": subject.get("name"),
                 "components": component_results,
-                "total": str(round_half_up(subject_total, decimals)),
-                "percent": str(round_half_up(percent, decimals)) if percent is not None else None,
+                "total": display_number(subject_total, decimals, trim_zeroes=True),
+                "percent": display_number(percent, decimals) if percent is not None else None,
                 "grade": grade_band["grade"] if grade_band else None,
                 "descriptor": grade_band.get("descriptor") if grade_band else None,
                 "position": None,
@@ -149,9 +157,9 @@ def compute_arm_results(data: dict[str, Any]) -> dict[str, Any]:
             "full_name": student.get("full_name"),
             "admission_number": student.get("admission_number"),
             "subjects": subject_results,
-            "total": str(round_half_up(overall_total, decimals)),
+            "total": display_number(overall_total, decimals, trim_zeroes=True),
             "average_percent": (
-                str(round_half_up(average_percent, decimals)) if average_percent is not None else None
+                display_number(average_percent, decimals) if average_percent is not None else None
             ),
             "position": None,
             "number_in_class": len(students),
@@ -191,11 +199,11 @@ def compute_arm_results(data: dict[str, Any]) -> dict[str, Any]:
         subject_summaries.append({
             "subject_id": subject_id,
             "name": subject.get("name"),
-            "class_average": str(round_half_up(
+            "class_average": display_number(
                 sum(percents.values()) / Decimal(len(percents)), decimals
-            )) if percents else None,
-            "highest": str(round_half_up(max(totals.values()), decimals)) if totals else None,
-            "lowest": str(round_half_up(min(totals.values()), decimals)) if totals else None,
+            ) if percents else None,
+            "highest": display_number(max(totals.values()), decimals) if totals else None,
+            "lowest": display_number(min(totals.values()), decimals) if totals else None,
             "positions": subject_positions.get(subject_id, {}),
         })
 
