@@ -46,6 +46,9 @@ export default function Settings() {
   const [bankSuccess, setBankSuccess] = useState('')
   const [bankKeyMode, setBankKeyMode] = useState(null)
   const [lookupLimitReached, setLookupLimitReached] = useState(false)
+  const [resolvingAccount, setResolvingAccount] = useState(false)
+  const [resolvedAccountName, setResolvedAccountName] = useState('')
+  const [resolveAccountError, setResolveAccountError] = useState('')
   const resolveRequestRef = useRef(0)
   const resolveAbortRef = useRef(null)
 
