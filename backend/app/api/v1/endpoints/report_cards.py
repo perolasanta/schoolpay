@@ -7,20 +7,45 @@
 # Every service call re-checks the report_cards module guard and takes
 # school_id from the JWT user object.
 
+import time
+from collections import defaultdict, deque
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 
 from app.core.security import CurrentUser, require_roles
 from app.schemas.common import APIResponse
 from app.schemas import report_cards as schemas
 from app.services import report_academic_service as service
+from app.services import grade_scale_service as scales
+from app.services import report_results_service as results
+from app.utils.report_pdf import render_report_pdf
 
 router = APIRouter(prefix="/report-cards", tags=["Report Cards"])
 
 ADMIN = Depends(require_roles("school_admin"))
 SCORE_USER = Depends(require_roles("school_admin", "teacher"))
+
+# Simple in-memory per-user PDF rate limit: 10 previews per minute.
+_PDF_ATTEMPTS: dict[str, deque[float]] = defaultdict(deque)
+_PDF_WINDOW_SECONDS = 60
+_PDF_MAX_PER_WINDOW = 10
+_MAX_CLASS_PDF_STUDENTS = 200
+
+
+def _check_pdf_rate(user: CurrentUser) -> None:
+    key = str(user.user_id)
+    now = time.monotonic()
+    bucket = _PDF_ATTEMPTS[key]
+    while bucket and now - bucket[0] > _PDF_WINDOW_SECONDS:
+        bucket.popleft()
+    if len(bucket) >= _PDF_MAX_PER_WINDOW:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many report PDF previews. Try again shortly.",
+        )
+    bucket.append(now)
 
 
 def _data(body: BaseModel) -> dict:
@@ -216,3 +241,108 @@ async def bulk_scores(body: schemas.ScoreBulkUpsertRequest, user: CurrentUser = 
     result = await service.bulk_upsert_scores(user, data)
     message = "Scores saved" if not result["errors"] else "Some scores were not saved"
     return APIResponse(data=result, message=message)
+
+
+# ── Grade scales ────────────────────────────────────────────
+
+@router.get("/grade-scales", response_model=APIResponse[list[dict[str, Any]]])
+async def list_grade_scales(user: CurrentUser = ADMIN):
+    return APIResponse(data=await scales.list_scales(user))
+
+
+@router.post("/grade-scales", response_model=APIResponse[dict[str, Any]], status_code=201)
+async def create_grade_scale(body: schemas.GradeScaleCreate, user: CurrentUser = ADMIN):
+    return APIResponse(data=await scales.create_scale(user, _data(body)), message="Grade scale created")
+
+
+@router.patch("/grade-scales/{scale_id}", response_model=APIResponse[dict[str, Any]])
+async def update_grade_scale(
+    scale_id: str, body: schemas.GradeScaleUpdate, user: CurrentUser = ADMIN
+):
+    return APIResponse(data=await scales.update_scale(user, scale_id, _data(body)))
+
+
+@router.post("/grade-scales/{scale_id}/set-default", response_model=APIResponse[dict[str, Any]])
+async def set_default_grade_scale(scale_id: str, user: CurrentUser = ADMIN):
+    return APIResponse(data=await scales.set_default(user, scale_id), message="Default scale updated")
+
+
+@router.post("/grade-scales/{scale_id}/delete", response_model=APIResponse[dict[str, Any]])
+async def delete_grade_scale(scale_id: str, user: CurrentUser = ADMIN):
+    return APIResponse(data=await scales.delete_scale(user, scale_id))
+
+
+@router.post("/grade-scales/use-nigerian-default", response_model=APIResponse[dict[str, Any]])
+async def use_nigerian_default_scale(user: CurrentUser = ADMIN):
+    return APIResponse(
+        data=await scales.use_nigerian_default(user),
+        message="Nigerian default scale is now active.",
+    )
+
+
+# ── Report settings ─────────────────────────────────────────
+
+@router.get("/settings", response_model=APIResponse[dict[str, Any]])
+async def get_report_settings(user: CurrentUser = ADMIN):
+    return APIResponse(data=await results.get_settings(user))
+
+
+@router.put("/settings", response_model=APIResponse[dict[str, Any]])
+async def put_report_settings(body: schemas.ReportSettingsUpdate, user: CurrentUser = ADMIN):
+    return APIResponse(data=await results.upsert_settings(user, _data(body)))
+
+
+# ── Remarks ─────────────────────────────────────────────────
+
+@router.get("/remarks", response_model=APIResponse[dict[str, Any]])
+async def get_remarks(
+    term_id: str, student_id: str, user: CurrentUser = SCORE_USER
+):
+    return APIResponse(data=await results.get_remarks(user, term_id, student_id))
+
+
+@router.put("/remarks", response_model=APIResponse[dict[str, Any]])
+async def put_remarks(
+    term_id: str, student_id: str, body: schemas.RemarkUpdate,
+    user: CurrentUser = SCORE_USER,
+):
+    return APIResponse(data=await results.put_remark(user, term_id, student_id, _data(body)))
+
+
+# ── Results and preview PDFs ────────────────────────────────
+
+@router.get("/results", response_model=APIResponse[dict[str, Any]])
+async def get_results(
+    term_id: str, class_id: str, arm: Optional[str] = None,
+    user: CurrentUser = SCORE_USER,
+):
+    return APIResponse(data=await results.get_results(user, term_id, class_id, arm))
+
+
+def _pdf_response(pdf: bytes) -> Response:
+    return Response(content=pdf, media_type="application/pdf")
+
+
+@router.get("/pdf/student")
+async def student_pdf(
+    term_id: str, student_id: str, user: CurrentUser = SCORE_USER,
+):
+    _check_pdf_rate(user)
+    cards, watermark = await results.get_pdf_cards(
+        user, term_id, student_id=student_id
+    )
+    return _pdf_response(render_report_pdf(cards, watermark=watermark))
+
+
+@router.get("/pdf/class")
+async def class_pdf(
+    term_id: str, class_id: str, arm: Optional[str] = None,
+    user: CurrentUser = SCORE_USER,
+):
+    _check_pdf_rate(user)
+    cards, watermark = await results.get_pdf_cards(
+        user, term_id, class_id=class_id, arm=arm
+    )
+    cap = int(cards[0].get("number_in_class", len(cards))) if cards else 0
+    cards = cards[:min(len(cards), cap, _MAX_CLASS_PDF_STUDENTS)]
+    return _pdf_response(render_report_pdf(cards, watermark=watermark))

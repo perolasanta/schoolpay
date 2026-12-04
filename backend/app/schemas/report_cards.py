@@ -92,6 +92,42 @@ class ScoreBulkUpsertResult(BaseModel):
     errors: list[ScoreError] = Field(default_factory=list)
 
 
+class BandCreate(BaseModel):
+    min_percent: Decimal
+    max_percent: Decimal
+    grade: str = Field(min_length=1, max_length=5)
+    descriptor: Optional[str] = None
+    sort_order: int = 0
+
+
+class GradeScaleCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    is_default: bool = False
+    bands: list[BandCreate]
+
+
+class GradeScaleUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    is_default: Optional[bool] = None
+    bands: Optional[list[BandCreate]] = None
+
+
+class ReportSettingsUpdate(BaseModel):
+    template_key: Optional[str] = None
+    school_motto: Optional[str] = None
+    headteacher_name: Optional[str] = None
+    show_position: Optional[bool] = None
+    show_class_average: Optional[bool] = None
+    decimals: Optional[int] = Field(default=None, ge=0, le=2)
+    next_term_begins: Optional[str] = None
+    accent_color: Optional[str] = None
+
+
+class RemarkUpdate(BaseModel):
+    class_teacher_remark: Optional[str] = None
+    principal_remark: Optional[str] = None
+
+
 class ScoreGridResponse(BaseModel):
     class_id: str
     arm: Optional[str]
