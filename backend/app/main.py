@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from contextlib import asynccontextmanager
 import logging
+import os
 import time
 
 from app.core.config import settings
@@ -35,18 +36,28 @@ from sentry_sdk.integrations.asgi import SentryAsgiMiddleware
 
 init_sentry()
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO if settings.is_production else logging.DEBUG,
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-)
-logger = logging.getLogger(__name__)
+def configure_logging() -> None:
+    """Configure app logging without allowing HTTP wire-level header logs."""
+    default_level = logging.INFO if settings.is_production else logging.DEBUG
+    requested_level = os.environ.get("LOG_LEVEL", "").strip().upper()
+    level = getattr(logging, requested_level, default_level)
+    if not isinstance(level, int):
+        level = default_level
 
-# PRIORITY-0: Never leak auth headers/tokens from low-level HTTP debug logs.
-# In production we force these noisy client loggers down to WARNING.
-if settings.is_production and not settings.HTTP_CLIENT_DEBUG_LOGS:
-    for noisy_logger in ("httpx", "httpcore", "hpack"):
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    )
+    logging.getLogger().setLevel(level)
+
+    # Authorization headers may contain Supabase or Paystack credentials.
+    # Keep these client/protocol loggers quiet even when LOG_LEVEL=DEBUG.
+    for noisy_logger in ("httpx", "httpcore", "hpack", "h2"):
         logging.getLogger(noisy_logger).setLevel(logging.WARNING)
+
+
+configure_logging()
+logger = logging.getLogger(__name__)
 
 
 # ── Startup / Shutdown ───────────────────────────────────────

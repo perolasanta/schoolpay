@@ -20,6 +20,7 @@ services:
       - .env.staging
     environment:
       ENVIRONMENT: staging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SCHEDULERS_ENABLED: "false"
     volumes:
       - staging_backend_data:/app/data
