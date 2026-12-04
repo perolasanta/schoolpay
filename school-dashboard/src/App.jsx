@@ -30,6 +30,10 @@ import ResetPassword   from './pages/ResetPassword'
 import Modules         from './pages/Modules'
 import ReportCardsSetup from './pages/ReportCardsSetup'
 import ScoreEntry       from './pages/ScoreEntry'
+import ReportSettings   from './pages/ReportSettings'
+import GradeScale       from './pages/GradeScale'
+import ReportRemarks    from './pages/ReportRemarks'
+import ClassResults     from './pages/ClassResults'
 
 // Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
@@ -108,6 +112,10 @@ export default function App() {
           <Route path="/modules"         element={<RoleGuard routeId="modules"><Modules /></RoleGuard>} />
           <Route path="/report-cards/setup" element={<RoleGuard routeId="report-cards-setup"><ReportCardsSetup /></RoleGuard>} />
           <Route path="/report-cards/scores" element={<RoleGuard routeId="score-entry"><ScoreEntry /></RoleGuard>} />
+          <Route path="/report-cards/settings" element={<RoleGuard routeId="report-card-settings"><ReportSettings /></RoleGuard>} />
+          <Route path="/report-cards/grades" element={<RoleGuard routeId="grade-scale"><GradeScale /></RoleGuard>} />
+          <Route path="/report-cards/remarks" element={<RoleGuard routeId="report-remarks"><ReportRemarks /></RoleGuard>} />
+          <Route path="/report-cards/results" element={<RoleGuard routeId="class-results"><ClassResults /></RoleGuard>} />
 
           {/* Default — each role goes to their correct home */}
           <Route path="/"  element={<HomeRedirect />} />

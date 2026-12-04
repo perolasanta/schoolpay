@@ -38,6 +38,10 @@ const ALL_NAV = [
   { id: 'modules', to: '/modules', icon: FileText, label: 'Report Cards', moduleBadge: true },
   { id: 'report-cards-setup', to: '/report-cards/setup', icon: Settings, label: 'Report Cards Setup', adminOnly: true },
   { id: 'score-entry', to: '/report-cards/scores', icon: FileText, label: 'Score Entry' },
+  { id: 'class-results', to: '/report-cards/results', icon: BarChart2, label: 'Class Results' },
+  { id: 'report-remarks', to: '/report-cards/remarks', icon: FileText, label: 'Report Remarks' },
+  { id: 'report-card-settings', to: '/report-cards/settings', icon: Settings, label: 'Report Settings', adminOnly: true },
+  { id: 'grade-scale', to: '/report-cards/grades', icon: Settings, label: 'Grade Scale', adminOnly: true },
 
 ]
 

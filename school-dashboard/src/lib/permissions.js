@@ -19,7 +19,8 @@ export const SCHOOL_PERMISSIONS = {
       'dashboard', 'students', 'invoices', 'subscriptions', 'payments', 'debtors',
       'approvals', 'users', 'setup', 'fee-structure', 'promote',
       'daily-collection', 'reports', 'settings', 'modules',
-      'report-cards-setup', 'score-entry',
+      'report-cards-setup', 'score-entry', 'report-card-settings', 'grade-scale',
+      'report-remarks', 'class-results',
     ],
     can: {
       view_dashboard:        true,
@@ -102,7 +103,7 @@ export const SCHOOL_PERMISSIONS = {
     description: 'Score entry only for assigned subjects and classes.',
     color: '#4ade80',
     // Teachers land directly on the score grid.
-    nav: ['score-entry'],
+    nav: ['score-entry', 'report-remarks', 'class-results'],
     can: {
       view_dashboard:        false,
       view_students:         true,
