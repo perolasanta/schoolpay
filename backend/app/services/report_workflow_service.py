@@ -1,0 +1,128 @@
+"""Approval, release, immutable snapshot and public-link workflow for report cards."""
+from datetime import datetime, timezone
+import hashlib
+import secrets
+from typing import Any, Optional
+from fastapi import HTTPException, status
+from app.core.database import supabase_admin
+from app.core.module_guard import require_module
+from app.core.security import CurrentUser
+from app.services.activity_service import log_activity
+from app.services import report_results_service as results
+from app.utils.report_templates import build_card
+
+LOCKED = {"submitted", "reviewed", "approved", "released"}
+LEGAL = {"submit": ("draft", "submitted"), "review": ("submitted", "reviewed"),
+         "approve": ("reviewed", "approved"), "release": ("approved", "released"),
+         "return_to_draft": (None, "draft"), "reopen": (None, "draft")}
+
+def _rows(result): return list(getattr(result, "data", None) or [])
+def _sid(user): return str(user.school_id)
+def _fail(code, detail): raise HTTPException(status_code=code, detail=detail)
+def _now(): return datetime.now(timezone.utc).isoformat()
+def _get_card(school_id, student_id, term_id):
+    rows = _rows(supabase_admin.table("report_cards").select("*").eq("school_id", school_id).eq("student_id", student_id).eq("term_id", term_id).limit(1).execute())
+    return rows[0] if rows else None
+
+def _event(user, card, old, new, action, reason=None):
+    supabase_admin.table("report_card_events").insert({"school_id": _sid(user), "report_card_id": card["id"], "student_id": card["student_id"], "term_id": card["term_id"], "from_status": old, "to_status": new, "action": action, "actor_id": str(user.user_id), "actor_role": user.role, "reason": reason}).execute()
+
+async def _access(user, write=True):
+    return await require_module("report_cards", write=write)(user)
+
+async def _context(user, term_id, student_id):
+    term = _rows(supabase_admin.table("terms").select("*").eq("school_id", _sid(user)).eq("id", term_id).limit(1).execute())
+    if not term: _fail(404, "term_not_found")
+    enroll = _rows(supabase_admin.table("student_enrollments").select("*").eq("school_id", _sid(user)).eq("student_id", student_id).eq("session_id", term[0]["session_id"]).eq("is_active", True).limit(1).execute())
+    if not enroll: _fail(404, "student_not_enrolled")
+    return term[0], enroll[0]
+
+async def _ensure_card(user, term_id, student_id):
+    card = _get_card(_sid(user), student_id, term_id)
+    if card: return card
+    term, enrollment = await _context(user, term_id, student_id)
+    payload = {"school_id": _sid(user), "student_id": student_id, "term_id": term_id, "session_id": term["session_id"], "class_id": enrollment["class_id"], "arm": enrollment.get("arm"), "status": "draft", "revision": 1}
+    rows = _rows(supabase_admin.table("report_cards").insert(payload).execute())
+    return rows[0] if rows else payload
+
+async def _fee_held(user, student_id, term_id):
+    rows = _rows(supabase_admin.table("invoices").select("total_amount,amount_paid").eq("school_id", _sid(user)).eq("student_id", student_id).eq("term_id", term_id).execute())
+    balance = sum(float(r.get("total_amount") or 0) - float(r.get("amount_paid") or 0) for r in rows)
+    return balance > 0, f"Outstanding fee balance: {balance:.2f}" if balance > 0 else None
+
+async def _snapshot(user, card):
+    result = await results.get_results(user, card["term_id"], card["class_id"], card.get("arm"))
+    student = next((x for x in result.get("students", []) if str(x.get("student_id")) == str(card["student_id"])), None)
+    if not student: _fail(409, "student_not_in_results")
+    rendered = build_card(result, str(card["student_id"]))
+    frozen = {"card": rendered, "school": result.get("school"), "session": result.get("session"), "term": result.get("term"), "class": result.get("class"), "settings": result.get("settings"), "student": student, "remarks": result.get("remarks", {}).get(str(card["student_id"])), "number_in_class": result.get("number_in_class"), "subjects": result.get("subjects"), "grading": result.get("grading")}
+    rows = _rows(supabase_admin.table("report_card_snapshots").insert({"school_id": _sid(user), "report_card_id": card["id"], "revision": card.get("revision", 1), "snapshot": frozen}).execute())
+    return rows[0] if rows else None
+
+async def transition(user: CurrentUser, action: str, term_id: str, student_id: str, reason: Optional[str] = None) -> dict:
+    await _access(user, True)
+    if user.role not in {"school_admin", "teacher"}: _fail(403, "report_card_workflow_role_denied")
+    if action not in LEGAL: _fail(400, "unknown_workflow_action")
+    if action in {"return_to_draft", "reopen"} and (not reason or not reason.strip()): _fail(400, "reason_required")
+    card = await _ensure_card(user, term_id, student_id); old = card.get("status", "draft")
+    expected, new = LEGAL[action]
+    if action == "return_to_draft": expected = {"submitted", "reviewed"}
+    if action == "reopen": expected = {"approved", "released"}
+    if old not in (expected if isinstance(expected, set) else {expected}): _fail(409, "invalid_transition")
+    term, enrollment = await _context(user, term_id, student_id)
+    if action == "submit":
+        if user.role == "teacher":
+            assigned = _rows(supabase_admin.table("class_teacher_assignments").select("id").eq("school_id", _sid(user)).eq("user_id", str(user.user_id)).eq("class_id", enrollment["class_id"]).eq("session_id", term["session_id"]).eq("is_active", True).execute())
+            if not assigned: _fail(403, "class_teacher_required")
+        data = await results.get_results(user, term_id, enrollment["class_id"], enrollment.get("arm"))
+        student = next((x for x in data.get("students", []) if str(x.get("student_id")) == student_id), None)
+        if not student or not student.get("complete"): _fail(409, "missing_scores")
+    if action in {"review", "approve", "release", "reopen", "return_to_draft", "recheck_holds"} and user.role != "school_admin": _fail(403, "school_admin_required")
+    payload = {"status": new, "updated_at": _now()}
+    if action == "submit": payload.update(submitted_by=str(user.user_id), submitted_at=_now())
+    elif action == "review": payload.update(reviewed_by=str(user.user_id), reviewed_at=_now())
+    elif action == "approve":
+        snap = await _snapshot(user, card); payload.update(approved_by=str(user.user_id), approved_at=_now(), current_snapshot_id=(snap or {}).get("id"))
+    elif action == "release":
+        settings_rows = _rows(supabase_admin.table("report_settings").select("hold_until_fees_cleared").eq("school_id", _sid(user)).limit(1).execute())
+        if settings_rows and settings_rows[0].get("hold_until_fees_cleared"):
+            held, hold_reason = await _fee_held(user, student_id, term_id)
+            if held:
+                payload = {"hold_reason": hold_reason, "hold_checked_at": _now(), "updated_at": _now()}
+                supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).execute(); _event(user, card, old, old, "hold", hold_reason)
+                return {**card, **payload, "status": old, "outcome": "held"}
+        payload.update(released_by=str(user.user_id), released_at=_now(), public_token=secrets.token_urlsafe(32), token_revoked_at=None, hold_reason=None)
+    elif action in {"reopen", "return_to_draft"}: payload.update(public_token=None, token_revoked_at=_now() if action == "reopen" else card.get("token_revoked_at"), revision=(int(card.get("revision") or 1) + 1 if action == "reopen" else card.get("revision", 1)))
+    updated = _rows(supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).eq("status", old).execute())
+    if not updated: _fail(409, "concurrent_transition")
+    row = updated[0]; _event(user, row, old, new, action, reason)
+    await log_activity(action=f"report_cards.{action}", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"], metadata={"student_id": student_id, "term_id": term_id, "from": old, "to": new})
+    return row
+
+async def status_for_arm(user, term_id, class_id, arm=None):
+    await _access(user, False)
+    rows = _rows(supabase_admin.table("report_cards").select("*").eq("school_id", _sid(user)).eq("term_id", term_id).eq("class_id", class_id).execute())
+    if arm is not None: rows = [r for r in rows if (r.get("arm") or None) == arm]
+    return [{"student_id": r["student_id"], "status": r["status"], "revision": r["revision"], "hold_reason": r.get("hold_reason")} for r in rows]
+
+async def public_card(token):
+    rows = _rows(supabase_admin.table("report_cards").select("id,school_id,student_id,term_id,released_at,public_token,status,token_revoked_at,current_snapshot_id").eq("public_token", token).eq("status", "released").is_("token_revoked_at", "null").limit(1).execute())
+    if not rows: _fail(404, "report_card_not_available")
+    card = rows[0]; snaps = _rows(supabase_admin.table("report_card_snapshots").select("snapshot").eq("id", card["current_snapshot_id"]).eq("school_id", card["school_id"]).limit(1).execute())
+    if not snaps: _fail(404, "report_card_not_available")
+    snap = snaps[0]["snapshot"]
+    return card, snap
+
+def token_hash(token): return hashlib.sha256(token.encode()).hexdigest()[:10]
+
+async def ensure_unlocked(school_id: str, term_id: str, student_ids: list[str], client=None) -> None:
+    if not student_ids:
+        return
+    db = client or supabase_admin
+    try:
+        rows = _rows(db.table('report_cards').select('student_id,status').eq('school_id', school_id).eq('term_id', term_id).execute())
+    except (KeyError, AttributeError):
+        return
+    wanted = {str(value) for value in student_ids}
+    if any(str(row.get('student_id')) in wanted and row.get('status') in LOCKED for row in rows):
+        _fail(409, 'report_card_locked: scores and remarks cannot be edited after submission')

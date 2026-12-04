@@ -592,6 +592,8 @@ async def bulk_upsert_scores(user: CurrentUser, data: dict) -> dict:
     term, _ = _context_valid(school_id, term_id, subject_id, class_id, arm)
     session_id = str(term["session_id"])
     await _check_score_access(user, subject_id, class_id, arm, session_id, write=True)
+    from app.services.report_workflow_service import ensure_unlocked
+    await ensure_unlocked(school_id, term_id, [str(row.get("student_id")) for row in rows_in if row.get("student_id")], supabase_admin)
 
     components = {
         str(row["id"]): row

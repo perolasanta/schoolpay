@@ -346,3 +346,42 @@ async def class_pdf(
     cap = int(cards[0].get("number_in_class", len(cards))) if cards else 0
     cards = cards[:min(len(cards), cap, _MAX_CLASS_PDF_STUDENTS)]
     return _pdf_response(render_report_pdf(cards, watermark=watermark))
+
+# -- Approval/release workflow --------------------------------
+from app.services import report_workflow_service as workflow
+
+@router.get('/workflow/status', response_model=APIResponse[list[dict[str, Any]]])
+async def workflow_status(term_id: str, class_id: str, arm: Optional[str] = None, user: CurrentUser = SCORE_USER):
+    return APIResponse(data=await workflow.status_for_arm(user, term_id, class_id, arm))
+
+@router.post('/workflow/action', response_model=APIResponse[dict[str, Any]])
+async def workflow_action(body: schemas.WorkflowAction, user: CurrentUser = SCORE_USER):
+    return APIResponse(data=await workflow.transition(user, body.action, str(body.term_id), str(body.student_id), body.reason))
+
+@router.get('/workflow/events', response_model=APIResponse[list[dict[str, Any]]])
+async def workflow_events(term_id: str, student_id: str, user: CurrentUser = ADMIN):
+    rows = workflow._rows(workflow.supabase_admin.table('report_card_events').select('*').eq('school_id', str(user.school_id)).eq('term_id', term_id).eq('student_id', student_id).order('created_at', desc=True).execute())
+    return APIResponse(data=rows)
+
+public_router = APIRouter(prefix='/public/report-card', tags=['Public Report Cards'])
+
+def _public_fail():
+    return HTTPException(status_code=404, detail='report_card_not_available')
+
+@public_router.get('/{token}')
+async def public_report_card(token: str, response: Response):
+    try:
+        card, snap = await workflow.public_card(token)
+        response.headers.update({'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})
+        return {'school_name': (snap.get('school') or {}).get('name'), 'student_name': (snap.get('student') or {}).get('full_name'), 'term': (snap.get('term') or {}).get('name'), 'session': (snap.get('session') or {}).get('name'), 'released_at': card.get('released_at')}
+    except HTTPException:
+        raise _public_fail()
+
+@public_router.get('/{token}/pdf')
+async def public_report_card_pdf(token: str):
+    try:
+        _card, snap = await workflow.public_card(token)
+        pdf = render_report_pdf([snap['card']], watermark=False)
+        return Response(content=pdf, media_type='application/pdf', headers={'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})
+    except HTTPException:
+        raise _public_fail()

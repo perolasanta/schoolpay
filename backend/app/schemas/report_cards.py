@@ -121,6 +121,7 @@ class ReportSettingsUpdate(BaseModel):
     decimals: Optional[int] = Field(default=None, ge=0, le=2)
     next_term_begins: Optional[str] = None
     accent_color: Optional[str] = None
+    hold_until_fees_cleared: Optional[bool] = None
 
 
 class RemarkUpdate(BaseModel):
@@ -137,3 +138,10 @@ class ScoreGridResponse(BaseModel):
     students: list[dict[str, Any]]
     components: list[dict[str, Any]]
     scores: dict[str, dict[str, Any]]
+
+
+class WorkflowAction(BaseModel):
+    action: str
+    term_id: UUID
+    student_id: UUID
+    reason: Optional[str] = None

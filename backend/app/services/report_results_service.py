@@ -48,7 +48,7 @@ async def get_settings(user: CurrentUser) -> dict:
     return {
         "template_key": "classic", "school_motto": None, "headteacher_name": None,
         "show_position": True, "show_class_average": True, "decimals": 1,
-        "next_term_begins": None, "accent_color": "#D4A843",
+        "next_term_begins": None, "accent_color": "#D4A843", "hold_until_fees_cleared": False,
     }
 
 
@@ -141,6 +141,8 @@ async def get_remarks(user: CurrentUser, term_id: str, student_id: str) -> dict:
 async def put_remark(user: CurrentUser, term_id: str, student_id: str, data: dict) -> dict:
     await require_module(MODULE_KEY, write=True)(user)
     school_id = str(user.school_id)
+    from app.services.report_workflow_service import ensure_unlocked
+    await ensure_unlocked(school_id, term_id, [str(student_id)], supabase_admin)
     term = _term_session(school_id, term_id)
     enrollment = _enrollment_for_student(school_id, student_id, str(term["session_id"]))
     scope = await _teacher_scope(
