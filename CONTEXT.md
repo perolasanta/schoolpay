@@ -188,4 +188,6 @@ Migration `042_school_modules.sql` now has the matching `migrations/rollback/042
 
 Migration `046_report_cards_grants.sql` grants `service_role` schema usage and explicit read/write privileges on every table created by migrations 042–045. Its rollback is `migrations/rollback/046_report_cards_grants_rollback.sql`; migrations are not applied by this change.
 
+The school-dashboard `ClassResults.jsx` page drives the class-level workflow: a status summary bar (Draft, Submitted, Reviewed, Approved, Released, Held), one role-aware primary bulk action (teacher: Submit class; admin: Review class / Approve class / Release approved cards), a confirmation dialog stating affected and skipped counts, per-student outcome reporting after bulk actions, and per-student exception actions (Return to draft, Reopen, Copy link, Revoke link) plus a select-students mode. Bulk transitions isolate per-student failures — one failure never rolls back the others.
+
 The workflow regression suite is in `backend/tests/test_report_workflow.py`; it covers transition tables, roles, token properties, bulk failure isolation, migration invariants, locked states, and link-management authorization. Database trigger execution and true multi-statement transaction behavior require a live Postgres/Supabase environment and are represented by migration-level assertions in the local suite.
