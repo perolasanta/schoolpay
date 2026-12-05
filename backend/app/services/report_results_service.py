@@ -142,8 +142,6 @@ async def get_remarks(user: CurrentUser, term_id: str, student_id: str) -> dict:
 async def put_remark(user: CurrentUser, term_id: str, student_id: str, data: dict) -> dict:
     await require_module(MODULE_KEY, write=True)(user)
     school_id = str(user.school_id)
-    from app.services.report_workflow_service import ensure_unlocked
-    await ensure_unlocked(school_id, term_id, [str(student_id)], supabase_admin)
     term = _term_session(school_id, term_id)
     enrollment = _enrollment_for_student(school_id, student_id, str(term["session_id"]))
     scope = await _teacher_scope(
@@ -153,6 +151,34 @@ async def put_remark(user: CurrentUser, term_id: str, student_id: str, data: dic
         raise _fail(status.HTTP_403_FORBIDDEN, "class_teacher_only: Only the class teacher may write remarks.")
     if user.role == "teacher" and "principal_remark" in data:
         raise _fail(status.HTTP_403_FORBIDDEN, "principal_remark_admin_only")
+
+    # Remark locking: school_admin may edit BOTH remark fields while a card is
+    # Draft, Submitted or Reviewed (without returning it to Draft). Teachers
+    # (class teachers) may edit only while Draft. Approved and Released cards
+    # still require Reopen first. Scores remain locked from Submitted onward.
+    card_rows = _rows(
+        supabase_admin.table("report_cards")
+        .select("id,status")
+        .eq("school_id", school_id)
+        .eq("student_id", student_id)
+        .eq("term_id", term_id)
+        .limit(1)
+        .execute()
+    )
+    card = card_rows[0] if card_rows else None
+    card_status = card.get("status", "draft") if card else "draft"
+    if user.role == "school_admin":
+        if card_status in {"approved", "released"}:
+            raise _fail(
+                status.HTTP_409_CONFLICT,
+                "remark_edit_requires_reopen: Reopen the card before editing remarks.",
+            )
+    else:
+        if card_status != "draft":
+            raise _fail(
+                status.HTTP_409_CONFLICT,
+                "remarks_locked_after_submit: Remarks cannot be edited after submission.",
+            )
 
     payload = {"school_id": school_id, "student_id": student_id, "term_id": term_id}
     if "class_teacher_remark" in data:
@@ -170,6 +196,13 @@ async def put_remark(user: CurrentUser, term_id: str, student_id: str, data: dic
         entity_id=str(rows[0].get("id")) if rows else None,
         metadata={"student_id": student_id, "term_id": term_id},
     )
+    if card:
+        supabase_admin.table("report_card_events").insert({
+            "school_id": school_id, "report_card_id": card["id"], "student_id": student_id,
+            "term_id": term_id, "from_status": card_status, "to_status": card_status,
+            "action": "remark_edit", "actor_id": str(user.user_id), "actor_role": user.role,
+            "reason": "remark_edit",
+        }).execute()
     return rows[0] if rows else payload
 
 

@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from app.core import module_guard
 from app.core.security import CurrentUser
 from app.services import report_academic_service as service
+from app.services import report_results_service as results_service
 
 SCHOOL_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 SCHOOL_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
@@ -181,6 +182,9 @@ def seed_rows():
             {"id": TEACHER_2_ID, "school_id": SCHOOL_A, "role": "teacher", "full_name": "Ms Other"},
         ],
         "scores": [],
+        "student_remarks": [],
+        "report_cards": [],
+        "report_card_events": [],
         "activity_logs": [],
     }
 
@@ -206,6 +210,8 @@ def env(monkeypatch):
     monkeypatch.setattr(module_guard, "get_module_access", fake_access)
     monkeypatch.setattr(service, "supabase_admin", fake)
     monkeypatch.setattr(service, "log_activity", record)
+    monkeypatch.setattr(results_service, "supabase_admin", fake)
+    monkeypatch.setattr(results_service, "log_activity", record)
     return fake, holder, events
 
 
@@ -442,3 +448,81 @@ async def test_module_write_guard_still_applies_to_class_teacher(env):
     assert exc.value.status_code == 403
     assert "module_locked" in exc.value.detail
     assert fake.rows["scores"] == []
+
+
+def _remark_card(status):
+    return {
+        "id": "card-remark-a",
+        "school_id": SCHOOL_A,
+        "student_id": STU_A,
+        "term_id": TERM_A,
+        "status": status,
+    }
+
+
+@pytest.mark.asyncio
+async def test_admin_can_edit_remarks_when_submitted(env):
+    fake, _, events = env
+    fake.rows["report_cards"].append(_remark_card("submitted"))
+    row = await results_service.put_remark(make_user("school_admin"), TERM_A, STU_A, {"principal_remark": "Well done"})
+    assert row["principal_remark"] == "Well done"
+    assert any(e["action"] == "remark_edit" for e in fake.rows["report_card_events"])
+    assert any(e["action"] == "report_cards.remark_saved" for e in events)
+
+
+@pytest.mark.asyncio
+async def test_admin_can_edit_remarks_when_reviewed(env):
+    fake, _, events = env
+    fake.rows["report_cards"].append(_remark_card("reviewed"))
+    row = await results_service.put_remark(make_user("school_admin"), TERM_A, STU_A, {"class_teacher_remark": "Keep it up"})
+    assert row["class_teacher_remark"] == "Keep it up"
+    assert any(e["action"] == "remark_edit" for e in fake.rows["report_card_events"])
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_edit_remarks_when_approved(env):
+    fake, _, _ = env
+    fake.rows["report_cards"].append(_remark_card("approved"))
+    with pytest.raises(HTTPException) as exc:
+        await results_service.put_remark(make_user("school_admin"), TERM_A, STU_A, {"principal_remark": "x"})
+    assert exc.value.status_code == 409
+    assert "remark_edit_requires_reopen" in exc.value.detail
+    assert fake.rows["student_remarks"] == []
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_edit_remarks_when_released(env):
+    fake, _, _ = env
+    fake.rows["report_cards"].append(_remark_card("released"))
+    with pytest.raises(HTTPException) as exc:
+        await results_service.put_remark(make_user("school_admin"), TERM_A, STU_A, {"principal_remark": "x"})
+    assert exc.value.status_code == 409
+    assert fake.rows["student_remarks"] == []
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_edit_remarks_when_submitted(env):
+    fake, _, _ = env
+    fake.rows["report_cards"].append(_remark_card("submitted"))
+    with pytest.raises(HTTPException) as exc:
+        await results_service.put_remark(make_user("teacher", user_id=TEACHER_ID), TERM_A, STU_A, {"class_teacher_remark": "x"})
+    assert exc.value.status_code == 409
+    assert "remarks_locked_after_submit" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_teacher_can_edit_remarks_when_draft(env):
+    fake, _, events = env
+    fake.rows["report_cards"].append(_remark_card("draft"))
+    row = await results_service.put_remark(make_user("teacher", user_id=TEACHER_ID), TERM_A, STU_A, {"class_teacher_remark": "x"})
+    assert row["class_teacher_remark"] == "x"
+    assert any(e["action"] == "remark_edit" for e in fake.rows["report_card_events"])
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_edit_principal_remark(env):
+    fake, _, _ = env
+    fake.rows["report_cards"].append(_remark_card("draft"))
+    with pytest.raises(HTTPException) as exc:
+        await results_service.put_remark(make_user("teacher", user_id=TEACHER_ID), TERM_A, STU_A, {"principal_remark": "x"})
+    assert exc.value.status_code == 403
