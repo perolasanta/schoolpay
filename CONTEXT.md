@@ -145,6 +145,7 @@ School dashboard routes are defined in `school-dashboard/src/App.jsx`; public ro
 
 - Supabase schema is `schoolpay`; service-role credentials bypass row-level security and must stay in the backend.
 - School routes should scope reads/writes to the authenticated `school_id`; platform operations intentionally use privileged access.
+- Every new table must include an explicit `GRANT` to `service_role` in its migration or a later additive migration; do not rely on inherited/default privileges.
 - Paystack webhooks validate signatures; payment initialization and webhook processing use the idempotency helper.
 - Internal n8n endpoints use `INTERNAL_SECRET_KEY` and are distinct from the public Meta callback.
 - App lifespan starts overdue-reminder, subscription, and demo-reset schedulers. Scheduler coordination uses a database lock RPC; scheduler-related settings are in `config.py`.
@@ -184,5 +185,7 @@ The workflow service is `backend/app/services/report_workflow_service.py`. Authe
 When report settings enable fee holds, release checks the existing `invoices` rows for the same school, student, and term using `total_amount - amount_paid`; a positive balance holds the card, and no invoice means no hold. Holds are not automatic and do not change results. Public links are served without authentication at `/api/v1/public/report-card/{token}` and `/pdf`, expose only school/student/term/session/released-at summary data, render the stored snapshot, return generic 404s for invalid/revoked/unreleased links, and send `Cache-Control: no-store` and `X-Robots-Tag: noindex`. The school dashboard route is `/report/:token`.
 
 Migration `042_school_modules.sql` now has the matching `migrations/rollback/042_school_modules_rollback.sql`, which drops only `school_modules` and its timestamp trigger. Migration `045` remains the workflow migration and has its own rollback.
+
+Migration `046_report_cards_grants.sql` grants `service_role` schema usage and explicit read/write privileges on every table created by migrations 042–045. Its rollback is `migrations/rollback/046_report_cards_grants_rollback.sql`; migrations are not applied by this change.
 
 The workflow regression suite is in `backend/tests/test_report_workflow.py`; it covers transition tables, roles, token properties, bulk failure isolation, migration invariants, locked states, and link-management authorization. Database trigger execution and true multi-statement transaction behavior require a live Postgres/Supabase environment and are represented by migration-level assertions in the local suite.
