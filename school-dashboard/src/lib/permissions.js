@@ -16,11 +16,11 @@ export const SCHOOL_PERMISSIONS = {
     description: 'Full access. Manages staff, fees, and all settings.',
     color: '#e8c97a',
     nav: [
-      'dashboard', 'students', 'invoices', 'subscriptions', 'payments', 'debtors',
-      'approvals', 'users', 'setup', 'fee-structure', 'promote',
-      'daily-collection', 'reports', 'settings', 'modules',
-      'report-cards-setup', 'score-entry', 'report-card-settings', 'grade-scale',
-      'report-remarks', 'class-results',
+      'dashboard', 'students', 'payments', 'approvals',
+      'invoices', 'debtors', 'daily-collection', 'reports',
+      'score-entry', 'report-remarks', 'class-results',
+      'report-cards-setup', 'grade-scale', 'report-card-settings', 'modules',
+      'fee-structure', 'setup', 'subscriptions', 'promote', 'users', 'settings',
     ],
     can: {
       view_dashboard:        true,
@@ -47,8 +47,8 @@ export const SCHOOL_PERMISSIONS = {
     description: 'Records and approves payments. Cannot manage staff or fee structures.',
     color: '#60a5fa',
     nav: [
-      'dashboard', 'students', 'invoices', 'payments', 'debtors',
-      'approvals', 'daily-collection', 'reports', 'modules',
+      'dashboard', 'students', 'payments', 'approvals',
+      'invoices', 'debtors', 'daily-collection', 'reports', 'modules',
     ],
     can: {
       view_dashboard:        true,
@@ -75,8 +75,8 @@ export const SCHOOL_PERMISSIONS = {
     description: 'Demo role. Same as bursar but no destructive actions.',
     color: '#a78bfa',
     nav: [
-      'dashboard', 'students', 'invoices', 'payments', 'debtors',
-      'approvals', 'daily-collection', 'reports', 'modules',
+      'dashboard', 'students', 'payments', 'approvals',
+      'invoices', 'debtors', 'daily-collection', 'reports', 'modules',
     ],
     can: {
       view_dashboard:        true,

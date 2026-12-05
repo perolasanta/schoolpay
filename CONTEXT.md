@@ -133,6 +133,12 @@ All backend routes below are under `/api/v1` unless stated otherwise. Route defi
 
 School dashboard routes are defined in `school-dashboard/src/App.jsx`; public routes include login recovery, `/pay/:token`, terms, and privacy. The super-admin routes are defined in `super-admin/src/App.jsx`.
 
+The school-dashboard sidebar (`src/components/layout/AppLayout.jsx`, order driven by `src/lib/permissions.js`) is rendered as collapsible groups, most-used first and configuration last, with no page or route removed and no `can:` permission changed:
+- `school_admin`: Daily (Dashboard, Students, Record Payment, Approvals), Fees (Invoices, Debtors, Daily Collection, Reports), Report Cards (Score Entry, Report Remarks, Class Results), Setup (Report Cards Setup, Grade Scale, Report Settings, Modules, Fee Structure, Academic Setup, Subscriptions, Promote Class, Manage Staff, Settings).
+- `teacher`: Report Cards (Score Entry, Report Remarks, Class Results).
+- `bursar` / `demo_viewer`: Daily (Dashboard, Students, Record Payment, Approvals), Fees (Invoices, Debtors, Daily Collection, Reports), then Modules.
+- `accountant`: Daily (Dashboard), Fees (Invoices, Debtors, Daily Collection, Reports), then Modules.
+
 ## Backend modules
 
 - `backend/app/api/v1/endpoints/`: API route handlers by domain (auth, students, academic, fees, payments, pay page, uploads, reports, SMS, school settings, platform administration, internal integrations, and webhooks).

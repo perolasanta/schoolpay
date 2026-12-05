@@ -8,6 +8,7 @@ import {
   LayoutDashboard, Users, FileText, CreditCard,
   AlertCircle, Clock, LogOut, Menu, UserCog,
   ShieldCheck, Settings, Banknote, ArrowRight, BarChart2, TrendingUp, Lock,
+  ChevronDown, ChevronRight,
 } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { allowedNav, roleInfo } from '../../lib/permissions'
@@ -16,40 +17,71 @@ import api from '../../lib/api'
 
 
 // All possible nav items — filtered by allowedNav(role)
-const ALL_NAV = [
-  { id: 'dashboard',  to: '/dashboard',  icon: LayoutDashboard, label: 'Dashboard' },
-  
+const ITEM_REGISTRY = {
+  dashboard:  { to: '/dashboard',  icon: LayoutDashboard, label: 'Dashboard' },
+  students:   { to: '/students',   icon: Users,           label: 'Students' },
+  invoices:   { to: '/invoices',   icon: FileText,        label: 'Invoices' },
+  payments:   { to: '/payments',   icon: CreditCard,      label: 'Record Payment' },
+  debtors:    { to: '/debtors',    icon: AlertCircle,     label: 'Debtors' },
+  approvals:  { to: '/approvals',  icon: Clock,           label: 'Approvals', badge: true },
+  reports:    { to: '/reports',    icon: BarChart2,       label: 'Reports' },
+  'daily-collection': { to: '/daily-collection', icon: TrendingUp, label: 'Daily Collection' },
+  subscriptions: { to: '/subscriptions', icon: CreditCard, label: 'Subscription' },
+  users:      { to: '/users',      icon: UserCog,         label: 'Manage Staff', adminOnly: true },
+  settings:   { to: '/settings',   icon: Settings,        label: 'Settings', adminOnly: true },
+  setup:      { to: '/setup',      icon: Settings,        label: 'Academic Setup' },
+  'fee-structure': { to: '/fee-structure', icon: Banknote, label: 'Fee Structure' },
+  promote:    { to: '/promote',    icon: ArrowRight,      label: 'Promote Class' },
+  modules:    { to: '/modules',    icon: FileText,        label: 'Modules', moduleBadge: true },
+  'report-cards-setup': { to: '/report-cards/setup', icon: Settings, label: 'Report Cards Setup', adminOnly: true },
+  'score-entry': { to: '/report-cards/scores', icon: FileText, label: 'Score Entry' },
+  'class-results': { to: '/report-cards/results', icon: BarChart2, label: 'Class Results' },
+  'report-remarks': { to: '/report-cards/remarks', icon: FileText, label: 'Report Remarks' },
+  'report-card-settings': { to: '/report-cards/settings', icon: Settings, label: 'Report Settings', adminOnly: true },
+  'grade-scale': { to: '/report-cards/grades', icon: Settings, label: 'Grade Scale', adminOnly: true },
+}
 
-  { id: 'students',   to: '/students',   icon: Users,           label: 'Students' },
-  { id: 'invoices',   to: '/invoices',   icon: FileText,        label: 'Invoices' },
-  { id: 'payments',   to: '/payments',   icon: CreditCard,      label: 'Record Payment' },
-  { id: 'debtors',    to: '/debtors',    icon: AlertCircle,     label: 'Debtors' },
-  { id: 'approvals',  to: '/approvals',  icon: Clock,           label: 'Approvals',
-    badge: true },
-  { id: 'reports', to: '/reports', icon: BarChart2, label: 'Reports' },
-  { id: 'daily-collection', to: '/daily-collection', icon: TrendingUp, label: 'Daily Collection' },
-  { id: 'subscriptions', to: '/subscriptions', icon: CreditCard, label: 'Subscription' },
-  { id: 'users',      to: '/users',      icon: UserCog,         label: 'Manage Staff',
-    adminOnly: true },
-  { id: 'settings',     to: '/settings',     icon: Settings,  label: 'Settings', adminOnly: true },
-  { id: 'setup',         to: '/setup',         icon: Settings,  label: 'Academic Setup' },
-  { id: 'fee-structure', to: '/fee-structure',  icon: Banknote,  label: 'Fee Structure' },
-  { id: 'promote', to: '/promote', icon: ArrowRight, label: 'Promote Class' },
-  { id: 'modules', to: '/modules', icon: FileText, label: 'Report Cards', moduleBadge: true },
-  { id: 'report-cards-setup', to: '/report-cards/setup', icon: Settings, label: 'Report Cards Setup', adminOnly: true },
-  { id: 'score-entry', to: '/report-cards/scores', icon: FileText, label: 'Score Entry' },
-  { id: 'class-results', to: '/report-cards/results', icon: BarChart2, label: 'Class Results' },
-  { id: 'report-remarks', to: '/report-cards/remarks', icon: FileText, label: 'Report Remarks' },
-  { id: 'report-card-settings', to: '/report-cards/settings', icon: Settings, label: 'Report Settings', adminOnly: true },
-  { id: 'grade-scale', to: '/report-cards/grades', icon: Settings, label: 'Grade Scale', adminOnly: true },
+// Collapsible sidebar groups, most-used first, configuration last.
+// Each role lists the groups (and item order) it should see. Items are
+// further filtered by allowedNav(role) and adminOnly, so no page or route
+// is removed and permissions are unchanged.
+const ROLE_GROUPS = {
+  school_admin: [
+    { header: 'Daily', ids: ['dashboard', 'students', 'payments', 'approvals'] },
+    { header: 'Fees', ids: ['invoices', 'debtors', 'daily-collection', 'reports'] },
+    { header: 'Report Cards', ids: ['score-entry', 'report-remarks', 'class-results'] },
+    {
+      header: 'Setup',
+      ids: [
+        'report-cards-setup', 'grade-scale', 'report-card-settings', 'modules',
+        'fee-structure', 'setup', 'subscriptions', 'promote', 'users', 'settings',
+      ],
+    },
+  ],
+  teacher: [
+    { header: 'Report Cards', ids: ['score-entry', 'report-remarks', 'class-results'] },
+  ],
+  bursar: [
+    { header: 'Daily', ids: ['dashboard', 'students', 'payments', 'approvals'] },
+    { header: 'Fees', ids: ['invoices', 'debtors', 'daily-collection', 'reports'] },
+  ],
+  accountant: [
+    { header: 'Daily', ids: ['dashboard'] },
+    { header: 'Fees', ids: ['invoices', 'debtors', 'daily-collection', 'reports'] },
+  ],
+  demo_viewer: [
+    { header: 'Daily', ids: ['dashboard'] },
+    { header: 'Fees', ids: ['invoices', 'debtors', 'daily-collection', 'reports'] },
+  ],
+}
 
-]
 
 export default function AppLayout({ children }) {
   const { user, logout, school } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [open, setOpen] = useState(false)
+  const [openGroups, setOpenGroups] = useState(new Set())
   const [pendingCount, setPendingCount] = useState(0)
   const [reportCardState, setReportCardState] = useState(null)
   const menuButtonRef = useRef(null)
@@ -178,11 +210,15 @@ useEffect(() => {
   }, [open])
 
   const allowed = allowedNav(user?.role)
-  const visibleNav = ALL_NAV.filter(item => {
-    if (!allowed.includes(item.id)) return false
-    if (item.adminOnly && user?.role !== 'school_admin') return false
-    return true
-  })
+  const allowedSet = new Set(allowed)
+  const roleGroups = ROLE_GROUPS[user?.role] || []
+  const renderedIds = new Set()
+  const groups = roleGroups.map(({ header, ids }) => ({
+    header,
+    items: ids.filter(id => allowedSet.has(id)),
+  })).filter(g => g.items.length > 0)
+  groups.forEach(g => g.items.forEach(id => renderedIds.add(id)))
+  const leftover = allowed.filter(id => !renderedIds.has(id))
   const info = roleInfo(user?.role)
 
   return (
@@ -256,66 +292,136 @@ useEffect(() => {
 
         {/* Navigation */}
         <nav style={{ flex: 1, padding: '12px 10px', overflowY: 'auto' }}>
-          {visibleNav.map(({ to, icon: Icon, label, badge, moduleBadge }) => (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={closeDrawer}
-              style={({ isActive }) => ({
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-sm)',
-                marginBottom: 2,
-                color: isActive ? 'var(--gold-400)' : 'var(--text-secondary)',
-                background: isActive ? 'rgba(212,168,67,0.08)' : 'transparent',
-                fontWeight: isActive ? 500 : 400,
-                fontSize: 14,
-                transition: 'all 0.15s',
-                textDecoration: 'none',
-                borderLeft: isActive ? '2px solid var(--gold-500)' : '2px solid transparent',
-              })}
-            >
-              <Icon size={16} style={{ flexShrink: 0 }} />
-              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {label}
-              </span>
-
-              {moduleBadge && reportCardState && reportCardState !== 'active' && (
-                <span
-                  aria-label={reportCardState === 'locked' ? 'Locked' : 'Free trial'}
-                  style={{
-                    marginLeft: 'auto', flexShrink: 0,
-                    display: 'inline-flex', alignItems: 'center', gap: 3,
-                    background: 'rgba(245,158,11,0.12)', color: '#fbbf24',
-                    border: '1px solid rgba(245,158,11,0.25)',
-                    borderRadius: 10, padding: '1px 6px',
-                    fontSize: 10, fontWeight: 700, lineHeight: '14px',
-                  }}
-                >
-                  {reportCardState === 'locked' ? <Lock size={10} /> : 'TRIAL'}
-                </span>
+          {groups.map(({ header, items }) => (
+            <section key={header} style={{ marginBottom: 6 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = new Set(openGroups)
+                  if (next.has(header)) next.delete(header)
+                  else next.add(header)
+                  setOpenGroups(next)
+                }}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                  padding: '8px 10px', background: 'none', border: 'none', color: 'var(--text-muted)',
+                  fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em',
+                  cursor: 'pointer', borderRadius: 'var(--radius-sm)', textAlign: 'left',
+                }}
+              >
+                {openGroups.has(header) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                {header}
+              </button>
+              {openGroups.has(header) && (
+                <div style={{ paddingLeft: 6 }}>
+                  {items.map(id => {
+                    const item = ITEM_REGISTRY[id]
+                    const to = item.to
+                    const Icon = item.icon
+                    const label = item.label
+                    return (
+                      <NavLink
+                        key={to}
+                        to={to}
+                        onClick={closeDrawer}
+                        style={({ isActive }) => ({
+                          display: 'flex', alignItems: 'center', gap: 10,
+                          padding: '9px 10px', borderRadius: 'var(--radius-sm)', marginBottom: 2,
+                          color: isActive ? 'var(--gold-400)' : 'var(--text-secondary)',
+                          background: isActive ? 'rgba(212,168,67,0.08)' : 'transparent',
+                          fontWeight: isActive ? 500 : 400, fontSize: 13,
+                          transition: 'all 0.15s', textDecoration: 'none',
+                          borderLeft: isActive ? '2px solid var(--gold-500)' : '2px solid transparent',
+                        })}
+                      >
+                        <Icon size={15} style={{ flexShrink: 0 }} />
+                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {label}
+                        </span>
+                        {id === 'modules' && reportCardState && reportCardState !== 'active' && (
+                          <span
+                            aria-label={reportCardState === 'locked' ? 'Locked' : 'Free trial'}
+                            style={{
+                              marginLeft: 'auto', flexShrink: 0,
+                              display: 'inline-flex', alignItems: 'center', gap: 3,
+                              background: 'rgba(245,158,11,0.12)', color: '#fbbf24',
+                              border: '1px solid rgba(245,158,11,0.25)',
+                              borderRadius: 10, padding: '1px 6px', fontSize: 10,
+                              fontWeight: 700, lineHeight: '14px',
+                            }}
+                          >
+                            {reportCardState === 'locked' ? <Lock size={10} /> : 'TRIAL'}
+                          </span>
+                        )}
+                        {item.badge && pendingCount > 0 && (
+                          <span style={{
+                            marginLeft: 'auto', background: 'var(--danger)', color: 'white',
+                            fontSize: 10, fontWeight: 700, borderRadius: 10,
+                            padding: pendingCount > 9 ? '1px 5px' : '1px 6px', minWidth: 16,
+                            textAlign: 'center', lineHeight: '14px',
+                            display: 'inline-block', animation: 'pulse 2s infinite',
+                          }}>{pendingCount > 99 ? '99+' : pendingCount}</span>
+                        )}
+                      </NavLink>
+                    )
+                  })}
+                </div>
               )}
-
-		{badge && pendingCount > 0 && (
-		  <span style={{
-		    marginLeft: 'auto',
-		    background: 'var(--danger)',
-		    color: 'white',
-		    fontSize: 10, fontWeight: 700,
-		    borderRadius: 10,
-		    padding: pendingCount > 9 ? '1px 5px' : '1px 6px',
-		    minWidth: 16,
-		    textAlign: 'center',
-		    lineHeight: '14px',
-		    display: 'inline-block',
-		    animation: 'pulse 2s infinite',
-		  }}>{pendingCount > 99 ? '99+' : pendingCount}</span>
-		)}            </NavLink>
+            </section>
           ))}
+          {leftover.map(id => {
+            const item = ITEM_REGISTRY[id]
+            if (item.adminOnly && user?.role !== 'school_admin') return null
+            const to = item.to
+            const Icon = item.icon
+            const label = item.label
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={closeDrawer}
+                style={({ isActive }) => ({
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '9px 10px', borderRadius: 'var(--radius-sm)', marginBottom: 2,
+                  color: isActive ? 'var(--gold-400)' : 'var(--text-secondary)',
+                  background: isActive ? 'rgba(212,168,67,0.08)' : 'transparent',
+                  fontWeight: isActive ? 500 : 400, fontSize: 13,
+                  transition: 'all 0.15s', textDecoration: 'none',
+                  borderLeft: isActive ? '2px solid var(--gold-500)' : '2px solid transparent',
+                })}
+              >
+                <Icon size={15} style={{ flexShrink: 0 }} />
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {label}
+                </span>
+                {id === 'modules' && reportCardState && reportCardState !== 'active' && (
+                  <span
+                    aria-label={reportCardState === 'locked' ? 'Locked' : 'Free trial'}
+                    style={{
+                      marginLeft: 'auto', flexShrink: 0,
+                      display: 'inline-flex', alignItems: 'center', gap: 3,
+                      background: 'rgba(245,158,11,0.12)', color: '#fbbf24',
+                      border: '1px solid rgba(245,158,11,0.25)',
+                      borderRadius: 10, padding: '1px 6px', fontSize: 10,
+                      fontWeight: 700, lineHeight: '14px',
+                    }}
+                  >
+                    {reportCardState === 'locked' ? <Lock size={10} /> : 'TRIAL'}
+                  </span>
+                )}
+                {item.badge && pendingCount > 0 && (
+                  <span style={{
+                    marginLeft: 'auto', background: 'var(--danger)', color: 'white',
+                    fontSize: 10, fontWeight: 700, borderRadius: 10,
+                    padding: pendingCount > 9 ? '1px 5px' : '1px 6px', minWidth: 16,
+                    textAlign: 'center', lineHeight: '14px',
+                    display: 'inline-block', animation: 'pulse 2s infinite',
+                  }}>{pendingCount > 99 ? '99+' : pendingCount}</span>
+                )}
+              </NavLink>
+            )
+          })}
         </nav>
-
         {/* User + Logout */}
         <div style={{ padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
           <div style={{ marginBottom: 12 }}>
