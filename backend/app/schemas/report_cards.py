@@ -145,3 +145,9 @@ class WorkflowAction(BaseModel):
     term_id: UUID
     student_id: UUID
     reason: Optional[str] = None
+
+
+class WorkflowBulkAction(BaseModel):
+    action: str
+    term_id: UUID
+    student_ids: list[UUID] = Field(default_factory=list)

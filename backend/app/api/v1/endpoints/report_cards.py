@@ -11,7 +11,7 @@ import time
 from collections import defaultdict, deque
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 
 from app.core.security import CurrentUser, require_roles
@@ -349,6 +349,7 @@ async def class_pdf(
 
 # -- Approval/release workflow --------------------------------
 from app.services import report_workflow_service as workflow
+_PUBLIC_ATTEMPTS: dict[str, deque[float]] = defaultdict(deque)
 
 @router.get('/workflow/status', response_model=APIResponse[list[dict[str, Any]]])
 async def workflow_status(term_id: str, class_id: str, arm: Optional[str] = None, user: CurrentUser = SCORE_USER):
@@ -357,6 +358,22 @@ async def workflow_status(term_id: str, class_id: str, arm: Optional[str] = None
 @router.post('/workflow/action', response_model=APIResponse[dict[str, Any]])
 async def workflow_action(body: schemas.WorkflowAction, user: CurrentUser = SCORE_USER):
     return APIResponse(data=await workflow.transition(user, body.action, str(body.term_id), str(body.student_id), body.reason))
+
+@router.post('/workflow/bulk', response_model=APIResponse[list[dict[str, Any]]])
+async def workflow_bulk(body: schemas.WorkflowBulkAction, user: CurrentUser = SCORE_USER):
+    return APIResponse(data=await workflow.bulk_transition(user, body.action, str(body.term_id), [str(value) for value in body.student_ids]))
+
+@router.post('/workflow/recheck-holds', response_model=APIResponse[list[dict[str, Any]]])
+async def workflow_recheck_holds(term_id: str, class_id: str, arm: Optional[str] = None, user: CurrentUser = ADMIN):
+    return APIResponse(data=await workflow.recheck_holds(user, term_id, class_id, arm))
+
+@router.post('/workflow/revoke-link', response_model=APIResponse[dict[str, Any]])
+async def workflow_revoke_link(term_id: str, student_id: str, user: CurrentUser = ADMIN):
+    return APIResponse(data=await workflow.revoke_link(user, term_id, student_id))
+
+@router.post('/workflow/regenerate-link', response_model=APIResponse[dict[str, Any]])
+async def workflow_regenerate_link(term_id: str, student_id: str, user: CurrentUser = ADMIN):
+    return APIResponse(data=await workflow.regenerate_link(user, term_id, student_id))
 
 @router.get('/workflow/events', response_model=APIResponse[list[dict[str, Any]]])
 async def workflow_events(term_id: str, student_id: str, user: CurrentUser = ADMIN):
@@ -368,9 +385,17 @@ public_router = APIRouter(prefix='/public/report-card', tags=['Public Report Car
 def _public_fail():
     return HTTPException(status_code=404, detail='report_card_not_available')
 
+def _check_public_rate(request: Request) -> None:
+    key = request.client.host if request.client else 'unknown'
+    now = time.monotonic(); bucket = _PUBLIC_ATTEMPTS[key]
+    while bucket and now - bucket[0] > 60: bucket.popleft()
+    if len(bucket) >= 60: raise HTTPException(status_code=429, detail='Too many public report-card requests.')
+    bucket.append(now)
+
 @public_router.get('/{token}')
-async def public_report_card(token: str, response: Response):
+async def public_report_card(token: str, request: Request, response: Response):
     try:
+        _check_public_rate(request)
         card, snap = await workflow.public_card(token)
         response.headers.update({'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})
         return {'school_name': (snap.get('school') or {}).get('name'), 'student_name': (snap.get('student') or {}).get('full_name'), 'term': (snap.get('term') or {}).get('name'), 'session': (snap.get('session') or {}).get('name'), 'released_at': card.get('released_at')}
@@ -378,8 +403,9 @@ async def public_report_card(token: str, response: Response):
         raise _public_fail()
 
 @public_router.get('/{token}/pdf')
-async def public_report_card_pdf(token: str):
+async def public_report_card_pdf(token: str, request: Request):
     try:
+        _check_public_rate(request)
         _card, snap = await workflow.public_card(token)
         pdf = render_report_pdf([snap['card']], watermark=False)
         return Response(content=pdf, media_type='application/pdf', headers={'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})

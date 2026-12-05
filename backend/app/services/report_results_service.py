@@ -62,6 +62,7 @@ async def upsert_settings(user: CurrentUser, data: dict) -> dict:
     for key in (
         "template_key", "school_motto", "headteacher_name", "show_position",
         "show_class_average", "decimals", "next_term_begins", "accent_color",
+        "hold_until_fees_cleared",
     ):
         if key in data:
             payload[key] = data[key]
@@ -221,8 +222,8 @@ async def get_pdf_cards(
 ) -> tuple[list[dict], bool]:
     """Return template-ready cards and whether they must be watermarked."""
     access = await _report_access(user)
+    school_id = str(user.school_id)
     if student_id and not class_id:
-        school_id = str(user.school_id)
         term = _term_session(school_id, term_id)
         enrollment = _enrollment_for_student(school_id, student_id, str(term["session_id"]))
         class_id = str(enrollment["class_id"])
@@ -239,8 +240,25 @@ async def get_pdf_cards(
             raise _fail(status.HTTP_404_NOT_FOUND, "student_not_in_results")
 
     cards = []
+    frozen_rows = _rows(
+        supabase_admin.table("report_cards").select("student_id,status,current_snapshot_id")
+        .eq("school_id", school_id).eq("term_id", term_id).eq("class_id", class_id).execute()
+    )
+    frozen_by_student = {
+        str(row["student_id"]): row for row in frozen_rows
+        if row.get("status") in {"approved", "released"} and row.get("current_snapshot_id")
+    }
     for student in students:
-        card = build_card(result, student["student_id"])
+        frozen = frozen_by_student.get(str(student["student_id"]))
+        if frozen:
+            snapshots = _rows(
+                supabase_admin.table("report_card_snapshots").select("snapshot")
+                .eq("school_id", school_id).eq("id", frozen["current_snapshot_id"]).limit(1).execute()
+            )
+            card = (snapshots[0].get("snapshot", {}).get("card") if snapshots else None)
+            card = card or build_card(result, student["student_id"])
+        else:
+            card = build_card(result, student["student_id"])
         logo = (result.get("school") or {}).get("logo_url")
         card["logo_url"] = logo
         cards.append(card)

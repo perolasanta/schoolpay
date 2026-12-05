@@ -71,6 +71,10 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
     if old not in (expected if isinstance(expected, set) else {expected}): _fail(409, "invalid_transition")
     term, enrollment = await _context(user, term_id, student_id)
     if action == "submit":
+        settings_rows = _rows(supabase_admin.table("report_settings").select("id").eq("school_id", _sid(user)).limit(1).execute())
+        if not settings_rows: _fail(409, "report_settings_required")
+        scales = _rows(supabase_admin.table("grade_scales").select("id").eq("school_id", _sid(user)).eq("is_default", True).limit(1).execute())
+        if not scales: _fail(409, "default_grade_scale_required")
         if user.role == "teacher":
             assigned = _rows(supabase_admin.table("class_teacher_assignments").select("id").eq("school_id", _sid(user)).eq("user_id", str(user.user_id)).eq("class_id", enrollment["class_id"]).eq("session_id", term["session_id"]).eq("is_active", True).execute())
             if not assigned: _fail(403, "class_teacher_required")
@@ -114,6 +118,56 @@ async def public_card(token):
     return card, snap
 
 def token_hash(token): return hashlib.sha256(token.encode()).hexdigest()[:10]
+
+
+async def revoke_link(user: CurrentUser, term_id: str, student_id: str) -> dict:
+    await _access(user, True)
+    if user.role != "school_admin": _fail(403, "school_admin_required")
+    card = _get_card(_sid(user), student_id, term_id)
+    if not card or card.get("status") != "released": _fail(409, "released_card_required")
+    payload = {"public_token": None, "token_revoked_at": _now(), "updated_at": _now()}
+    rows = _rows(supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).eq("status", "released").execute())
+    if not rows: _fail(409, "concurrent_transition")
+    row = rows[0]; _event(user, row, "released", "released", "revoke_link")
+    await log_activity(action="report_cards.revoke_link", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"])
+    return row
+
+
+async def regenerate_link(user: CurrentUser, term_id: str, student_id: str) -> dict:
+    await _access(user, True)
+    if user.role != "school_admin": _fail(403, "school_admin_required")
+    card = _get_card(_sid(user), student_id, term_id)
+    if not card or card.get("status") != "released": _fail(409, "released_card_required")
+    payload = {"public_token": secrets.token_urlsafe(32), "token_revoked_at": None, "updated_at": _now()}
+    rows = _rows(supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).eq("status", "released").execute())
+    if not rows: _fail(409, "concurrent_transition")
+    row = rows[0]; _event(user, row, "released", "released", "regenerate_link")
+    await log_activity(action="report_cards.regenerate_link", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"])
+    return row
+
+
+async def recheck_holds(user: CurrentUser, term_id: str, class_id: str, arm: Optional[str] = None) -> list[dict]:
+    await _access(user, True)
+    if user.role != "school_admin": _fail(403, "school_admin_required")
+    rows = _rows(supabase_admin.table("report_cards").select("student_id,arm,hold_reason").eq("school_id", _sid(user)).eq("term_id", term_id).eq("class_id", class_id).eq("status", "approved").execute())
+    outcomes = []
+    for row in rows:
+        if arm is not None and (row.get("arm") or None) != arm: continue
+        if not row.get("hold_reason"): continue
+        try: outcomes.append({"student_id": row["student_id"], "outcome": (await transition(user, "release", term_id, row["student_id"])).get("status")})
+        except HTTPException as exc: outcomes.append({"student_id": row["student_id"], "outcome": "held", "reason": exc.detail})
+    return outcomes
+
+
+async def bulk_transition(user: CurrentUser, action: str, term_id: str, student_ids: list[str]) -> list[dict]:
+    outcomes = []
+    for student_id in student_ids:
+        try:
+            row = await transition(user, action, term_id, student_id)
+            outcomes.append({"student_id": student_id, "outcome": row.get("outcome", "done"), "reason": row.get("hold_reason")})
+        except HTTPException as exc:
+            outcomes.append({"student_id": student_id, "outcome": "held" if "hold" in str(exc.detail) else "error", "reason": exc.detail})
+    return outcomes
 
 async def ensure_unlocked(school_id: str, term_id: str, student_ids: list[str], client=None) -> None:
     if not student_ids:
