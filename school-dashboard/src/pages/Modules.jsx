@@ -76,6 +76,10 @@ export default function Modules() {
     try {
       const res = await api.post(`/modules/${key}/start-trial`)
       setModules(prev => prev.map(m => m.module_key === key ? { ...m, ...res.data?.data } : m))
+      // Re-fetch from the server so the trial state is confirmed and the page
+      // truly refreshes after the call instead of relying only on the
+      // optimistic update.
+      await load()
       toast.success('Your 30-day free trial has started.')
     } catch (err) {
       toast.error(err.response?.data?.detail?.message || err.response?.data?.detail || 'Could not start the trial.')

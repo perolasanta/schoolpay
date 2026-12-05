@@ -229,6 +229,37 @@ async def test_report_card_domain_keys_are_rejected(wire, key):
 
 
 @pytest.mark.asyncio
+async def test_school_start_trial_with_no_row_creates_trial(wire):
+    client, logged = wire
+    # No school_modules row exists for SCHOOL_A.
+    assert client.rows["school_modules"] == []
+    response = await modules.start_module_trial(
+        "report_cards", Response(), school_user(SCHOOL_A)
+    )
+    assert response.data["state"] == "trial"
+    assert response.data["can_write"] is True
+    assert response.data["watermark"] is True
+    assert response.data["trial_ends_at"] is not None
+    assert len(client.rows["school_modules"]) == 1
+    assert client.rows["school_modules"][0]["status"] == "trial"
+    assert client.rows["school_modules"][0]["school_id"] == SCHOOL_A
+    assert logged and logged[0]["action"] == "module.trial_started"
+    assert logged[0]["school_id"] == SCHOOL_A
+
+
+@pytest.mark.asyncio
+async def test_start_trial_endpoint_rejects_unknown_module_key(wire):
+    client, logged = wire
+    with pytest.raises(HTTPException) as exc:
+        await modules.start_module_trial(
+            "not_a_module", Response(), school_user(SCHOOL_A)
+        )
+    assert exc.value.status_code == 400
+    assert "module_unknown" in exc.value.detail
+    assert len(client.rows["school_modules"]) == 0
+
+
+@pytest.mark.asyncio
 async def test_require_module_uses_jwt_school_id(monkeypatch):
     seen = []
 
