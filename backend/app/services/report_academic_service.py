@@ -135,6 +135,48 @@ def _teacher_is_assigned(
     return any(_arm_matches(row.get("arm"), arm) or not row.get("arm") for row in assignments)
 
 
+def _subject_has_any_teacher(
+    school_id: str,
+    subject_id: str,
+    class_id: str,
+    session_id: str,
+    arm: Optional[str],
+) -> bool:
+    """True when at least one subject-teacher assignment covers this subject
+    for the class/arm/session (a NULL arm covers every arm)."""
+    rows = _rows(
+        supabase_admin.table("subject_teacher_assignments")
+        .select("id")
+        .eq("school_id", school_id)
+        .eq("subject_id", subject_id)
+        .eq("class_id", class_id)
+        .eq("session_id", session_id)
+        .eq("is_active", True)
+        .execute()
+    )
+    return any(_arm_matches(row.get("arm"), arm) or not row.get("arm") for row in rows)
+
+
+def _teacher_is_class_teacher_of_arm(
+    school_id: str,
+    teacher_id: str,
+    class_id: str,
+    session_id: str,
+    arm: Optional[str],
+) -> bool:
+    rows = _rows(
+        supabase_admin.table("class_teacher_assignments")
+        .select("id")
+        .eq("school_id", school_id)
+        .eq("user_id", teacher_id)
+        .eq("class_id", class_id)
+        .eq("session_id", session_id)
+        .eq("is_active", True)
+        .execute()
+    )
+    return any(_arm_matches(row.get("arm"), arm) or not row.get("arm") for row in rows)
+
+
 async def _check_score_access(
     user: CurrentUser,
     subject_id: str,
@@ -146,10 +188,24 @@ async def _check_score_access(
     await _check_module(user, write=write)
     if user.role == "school_admin":
         return
-    if user.role == "teacher" and _teacher_is_assigned(
-        _school_id(user), str(user.user_id), str(subject_id), str(class_id), arm, str(session_id)
-    ):
-        return
+    if user.role == "teacher":
+        teacher_id = str(user.user_id)
+        school_id = _school_id(user)
+        # A subject-teacher assignment, when present, is the scorer.
+        if _teacher_is_assigned(
+            school_id, teacher_id, str(subject_id), str(class_id), arm, str(session_id)
+        ):
+            return
+        # No subject teacher assigned for this subject/class/arm/session:
+        # the class teacher of the arm is the default scorer. If a subject
+        # teacher IS assigned (to someone else), the class teacher is locked out.
+        if _subject_has_any_teacher(school_id, str(subject_id), str(class_id), str(session_id), arm):
+            raise _fail(
+                status.HTTP_403_FORBIDDEN,
+                "teacher_not_assigned: This subject already has an assigned subject teacher.",
+            )
+        if _teacher_is_class_teacher_of_arm(school_id, teacher_id, str(class_id), str(session_id), arm):
+            return
     raise _fail(
         status.HTTP_403_FORBIDDEN,
         "teacher_not_assigned: You are not assigned to this subject/class/arm/session.",

@@ -158,6 +158,23 @@ export default function ReportCardsSetup() {
   const sessionLabel = (id) => data.sessions.find(s => s.id === id)?.name || id?.slice(0, 8)
   const teacherLabel = (id) => data.teachers.find(t => t.id === id)?.full_name || id?.slice(0, 8)
 
+  // Who scores this subject for the class/arm: the assigned subject teacher,
+  // otherwise the class teacher is the default scorer.
+  const scorerLabel = (row) => {
+    const assigned = data.subjectTeachers.find(a =>
+      a.subject_id === row.subject_id && a.class_id === row.class_id &&
+      (a.arm === row.arm || !a.arm || !row.arm)
+    )
+    if (assigned) return teacherLabel(assigned.user_id)
+    const classTeacher = data.classTeachers.find(c =>
+      c.class_id === row.class_id &&
+      (c.arm === row.arm || !c.arm || !row.arm)
+    )
+    return classTeacher
+      ? `Class teacher (default) — ${teacherLabel(classTeacher.user_id)}`
+      : 'Class teacher (default)'
+  }
+
   const sessionOptions = <><option value="">Select session…</option>{data.sessions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</>
   const classOptions = <><option value="">Select class…</option>{data.classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</>
   const subjectOptions = <><option value="">Select subject…</option>{data.subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</>
@@ -213,11 +230,12 @@ export default function ReportCardsSetup() {
           </SectionCard>
 
           <SectionCard title="Class ⇄ subjects" hint="Map subjects to a class or a specific arm (blank arm = whole class).">
-            <div className="table-wrap"><table style={{ minWidth: 380 }}>
-              <thead><tr><th style={thStyle}>Class</th><th style={thStyle}>Arm</th><th style={thStyle}>Subject</th><th style={thStyle} /></tr></thead>
+            <div className="table-wrap"><table style={{ minWidth: 520 }}>
+              <thead><tr><th style={thStyle}>Class</th><th style={thStyle}>Arm</th><th style={thStyle}>Subject</th><th style={thStyle}>Scorer</th><th style={thStyle} /></tr></thead>
               <tbody>{data.classSubjects.map(row => (
                 <tr key={row.id}>
                   <td style={tdStyle}>{classLabel(row.class_id)}</td><td style={tdStyle}>{row.arm || '—'}</td><td style={tdStyle}>{subjectLabel(row.subject_id)}</td>
+                  <td style={tdStyle}>{scorerLabel(row)}</td>
                   <td style={tdStyle}><Button size="sm" variant="ghost" onClick={() => edit('classSubject', row)}>Edit</Button><Button size="sm" variant="danger" onClick={() => deactivate('classSubject', row.id)}>Deactivate</Button></td>
                 </tr>
               ))}</tbody>

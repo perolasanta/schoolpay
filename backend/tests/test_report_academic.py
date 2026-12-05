@@ -12,12 +12,14 @@ SCHOOL_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 SCHOOL_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 ADMIN_ID = "11111111-1111-1111-1111-111111111111"
 TEACHER_ID = "22222222-2222-2222-2222-222222222222"
+TEACHER_2_ID = "22222222-2222-2222-2222-222222222223"
 STU_A = "33333333-3333-3333-3333-333333333333"
 STU_B = "44444444-4444-4444-4444-444444444444"
 CLASS_A = "55555555-5555-5555-5555-555555555555"
 CLASS_B = "66666666-6666-6666-6666-666666666666"
 SUBJ_A = "77777777-7777-7777-7777-777777777777"
 SUBJ_B = "88888888-8888-8888-8888-888888888888"
+SUBJ_C = "99999999-9999-9999-9999-999999999998"
 SESSION_A = "99999999-9999-9999-9999-999999999999"
 SESSION_B = "aaaa1111-1111-1111-1111-111111111111"
 TERM_A = "bbbb1111-1111-1111-1111-111111111111"
@@ -149,15 +151,20 @@ def seed_rows():
         "subjects": [
             {"id": SUBJ_A, "school_id": SCHOOL_A, "name": "Maths", "is_active": True},
             {"id": SUBJ_B, "school_id": SCHOOL_B, "name": "Maths", "is_active": True},
+            {"id": SUBJ_C, "school_id": SCHOOL_A, "name": "English", "is_active": True},
         ],
         "class_subjects": [
             {"id": str(uuid4()), "school_id": SCHOOL_A, "class_id": CLASS_A, "arm": "A", "subject_id": SUBJ_A, "is_active": True},
+            {"id": str(uuid4()), "school_id": SCHOOL_A, "class_id": CLASS_A, "arm": "A", "subject_id": SUBJ_C, "is_active": True},
             {"id": str(uuid4()), "school_id": SCHOOL_B, "class_id": CLASS_B, "arm": "A", "subject_id": SUBJ_B, "is_active": True},
         ],
         "subject_teacher_assignments": [
             {"id": str(uuid4()), "school_id": SCHOOL_A, "user_id": TEACHER_ID, "subject_id": SUBJ_A, "class_id": CLASS_A, "arm": "A", "session_id": SESSION_A, "is_active": True},
         ],
-        "class_teacher_assignments": [],
+        "class_teacher_assignments": [
+            {"id": str(uuid4()), "school_id": SCHOOL_A, "user_id": TEACHER_ID, "class_id": CLASS_A, "arm": "A", "session_id": SESSION_A, "is_active": True},
+            {"id": str(uuid4()), "school_id": SCHOOL_A, "user_id": TEACHER_2_ID, "class_id": CLASS_A, "arm": "B", "session_id": SESSION_A, "is_active": True},
+        ],
         "assessment_components": [
             {"id": COMP_A, "school_id": SCHOOL_A, "name": "CA1", "max_score": "20", "sort_order": 1, "is_active": True},
         ],
@@ -171,6 +178,7 @@ def seed_rows():
         ],
         "users": [
             {"id": TEACHER_ID, "school_id": SCHOOL_A, "role": "teacher", "full_name": "Mr Teacher"},
+            {"id": TEACHER_2_ID, "school_id": SCHOOL_A, "role": "teacher", "full_name": "Ms Other"},
         ],
         "scores": [],
         "activity_logs": [],
@@ -360,3 +368,77 @@ async def test_assignment_change_writes_activity_summary(env):
     })
     assert events[0]["action"] == "report_cards.assignment_created"
     assert events[0]["metadata"]["assignment_type"] == "class_teacher"
+
+
+def _score_payload(subject_id=SUBJ_C, student_id=STU_A, component_id=COMP_A, score="12", arm="A"):
+    return {
+        "class_id": CLASS_A,
+        "arm": arm,
+        "subject_id": subject_id,
+        "term_id": TERM_A,
+        "rows": [{"student_id": student_id, "component_id": component_id, "score": score}],
+    }
+
+
+@pytest.mark.asyncio
+async def test_class_teacher_can_write_unassigned_subject(env):
+    fake, _, _ = env
+    # TEACHER_ID is the class teacher of CLASS A arm A and SUBJ_C has no subject teacher.
+    result = await service.bulk_upsert_scores(make_user("teacher", user_id=TEACHER_ID), _score_payload())
+    assert result == {"saved": 1, "errors": []}
+    assert len(fake.rows["scores"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_other_teacher_denied_unassigned_subject(env):
+    fake, _, _ = env
+    # TEACHER_2_ID is not the class teacher of CLASS A arm A and SUBJ_C has no subject teacher.
+    with pytest.raises(HTTPException) as exc:
+        await service.bulk_upsert_scores(make_user("teacher", user_id=TEACHER_2_ID), _score_payload())
+    assert exc.value.status_code == 403
+    assert fake.rows["scores"] == []
+
+
+@pytest.mark.asyncio
+async def test_class_teacher_of_another_arm_gets_nothing(env):
+    fake, _, _ = env
+    # TEACHER_ID is class teacher of arm A only; arm B is unassigned to them.
+    with pytest.raises(HTTPException) as exc:
+        await service.bulk_upsert_scores(
+            make_user("teacher", user_id=TEACHER_ID),
+            _score_payload(subject_id=SUBJ_C, arm="B"),
+        )
+    assert exc.value.status_code == 403
+    assert fake.rows["scores"] == []
+
+
+@pytest.mark.asyncio
+async def test_assigned_subject_writable_by_subject_teacher_and_admin(env):
+    fake, _, _ = env
+    body = _score_payload(subject_id=SUBJ_A)
+    # SUBJ_A has an assigned subject teacher (TEACHER_ID).
+    result = await service.bulk_upsert_scores(make_user("teacher", user_id=TEACHER_ID), body)
+    assert result == {"saved": 1, "errors": []}
+    result = await service.bulk_upsert_scores(make_user("school_admin"), body)
+    assert result == {"saved": 1, "errors": []}
+
+
+@pytest.mark.asyncio
+async def test_assigned_subject_not_writable_by_class_teacher(env):
+    fake, _, _ = env
+    # SUBJ_A has an assigned subject teacher, so the class teacher (TEACHER_2_ID) is locked out.
+    with pytest.raises(HTTPException) as exc:
+        await service.bulk_upsert_scores(make_user("teacher", user_id=TEACHER_2_ID), _score_payload(subject_id=SUBJ_A))
+    assert exc.value.status_code == 403
+    assert fake.rows["scores"] == []
+
+
+@pytest.mark.asyncio
+async def test_module_write_guard_still_applies_to_class_teacher(env):
+    fake, holder, _ = env
+    holder["state"] = "locked"
+    with pytest.raises(HTTPException) as exc:
+        await service.bulk_upsert_scores(make_user("teacher", user_id=TEACHER_ID), _score_payload())
+    assert exc.value.status_code == 403
+    assert "module_locked" in exc.value.detail
+    assert fake.rows["scores"] == []
