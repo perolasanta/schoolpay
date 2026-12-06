@@ -128,6 +128,7 @@ export default function ClassResults() {
       affected: ids.length,
       skipped: next.skipped_count || 0,
       skippedList: Array.isArray(next.skipped) ? next.skipped : [],
+      notes: Array.isArray(next.notes) ? next.notes : [],
       targetIds: ids,
     })
     setOutcomes(null)
@@ -248,10 +249,20 @@ export default function ClassResults() {
         {confirm.skipped > 0 && ` <strong>${confirm.skipped}</strong> will be skipped.`}
       </div>
       {confirm.skippedList?.length > 0 && (
-        <div>
+        <div style={{ marginBottom: 12 }}>
           <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: '0 0 6px' }}>Skipped:</p>
           <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)' }}>
             {confirm.skippedList.map(x => (
+              <li key={x.student_id} style={{ marginBottom: 3 }}>{x.full_name} — {x.reason}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {confirm.notes?.length > 0 && (
+        <div>
+          <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: '0 0 6px' }}>Note:</p>
+          <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            {confirm.notes.map(x => (
               <li key={x.student_id} style={{ marginBottom: 3 }}>{x.full_name} — {x.reason}</li>
             ))}
           </ul>

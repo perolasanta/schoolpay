@@ -45,10 +45,18 @@ async def _ensure_card(user, term_id, student_id):
     rows = _rows(supabase_admin.table("report_cards").insert(payload).execute())
     return rows[0] if rows else payload
 
+def _fee_status(user, student_id, term_id):
+    """Fee status using the same balance logic as the Debtors page."""
+    from app.services.invoice_service import outstanding_balance_for
+    return outstanding_balance_for(_sid(user), student_id, term_id, supabase_admin)
+
+
 async def _fee_held(user, student_id, term_id):
-    rows = _rows(supabase_admin.table("invoices").select("total_amount,amount_paid").eq("school_id", _sid(user)).eq("student_id", student_id).eq("term_id", term_id).execute())
-    balance = sum(float(r.get("total_amount") or 0) - float(r.get("amount_paid") or 0) for r in rows)
-    return balance > 0, f"Your outstanding fee balance is ₦{balance:.2f}. This report card will stay Approved until the balance is cleared." if balance > 0 else None
+    status = _fee_status(user, student_id, term_id)
+    balance = status["balance"]
+    if balance > 0:
+        return True, f"Your outstanding fee balance is ₦{balance:,.2f}. This report card will stay Approved until the balance is cleared."
+    return False, None
 
 async def _snapshot(user, card):
     result = await results.get_results(user, card["term_id"], card["class_id"], card.get("arm"))
@@ -89,13 +97,16 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
         snap = await _snapshot(user, card); payload.update(approved_by=str(user.user_id), approved_at=_now(), current_snapshot_id=(snap or {}).get("id"))
     elif action == "release":
         settings_rows = _rows(supabase_admin.table("report_settings").select("hold_until_fees_cleared").eq("school_id", _sid(user)).limit(1).execute())
+        fee_notice = None
         if settings_rows and settings_rows[0].get("hold_until_fees_cleared"):
             held, hold_reason = await _fee_held(user, student_id, term_id)
             if held:
                 payload = {"hold_reason": hold_reason, "hold_checked_at": _now(), "updated_at": _now()}
                 supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).execute(); _event(user, card, old, old, "hold", hold_reason)
                 return {**card, **payload, "status": old, "outcome": "held"}
-        payload.update(released_by=str(user.user_id), released_at=_now(), public_token=secrets.token_urlsafe(32), token_revoked_at=None, hold_reason=None)
+            if not _fee_status(user, student_id, term_id)["has_invoice"]:
+                fee_notice = "No invoice for this term, fee status unknown"
+        payload.update(released_by=str(user.user_id), released_at=_now(), public_token=secrets.token_urlsafe(32), token_revoked_at=None, hold_reason=None, fee_status_notice=fee_notice)
     elif action in {"reopen", "return_to_draft"}: payload.update(public_token=None, token_revoked_at=_now() if action == "reopen" else card.get("token_revoked_at"), revision=(int(card.get("revision") or 1) + 1 if action == "reopen" else card.get("revision", 1)))
     updated = _rows(supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).eq("status", old).execute())
     if not updated: _fail(409, "concurrent_transition: This report card has already moved to another stage. Refresh the page.")
@@ -166,10 +177,17 @@ def _next_action(rows, is_admin, is_class_teacher, writable, hold_enabled):
                 continue
             ids = {str(r["student_id"]) for r in eligible}
             skipped = skipped_for(ids, stage, reason)
+            notes = []
+            if action == "release":
+                notes = [{
+                    "student_id": r["student_id"], "full_name": r.get("full_name"),
+                    "reason": "No invoice for this term, fee status unknown",
+                } for r in eligible if r.get("no_invoice")]
             return {
                 "action": action, "label": label,
                 "student_ids": [r["student_id"] for r in eligible],
                 "count": len(eligible), "skipped_count": len(skipped), "skipped": skipped,
+                "notes": notes,
                 "message": f"{len(eligible)} {suffix}",
             }
         return None
@@ -227,12 +245,17 @@ async def status_for_arm(user, term_id, class_id, arm=None):
                 elif status in {"approved", "released"}: actions = ["reopen"]
             elif is_class_teacher and status == "draft" and student.get("complete"):
                 actions = ["submit"]
+        no_invoice = bool(
+            hold_enabled and status == "approved" and not hold_reason
+            and not _fee_status(user, student_id, term_id)["has_invoice"]
+        )
         rows.append({
             "student_id": student_id,
             "full_name": student.get("full_name"),
             "status": status,
             "revision": card.get("revision", 1) if card else 1,
             "hold_reason": hold_reason,
+            "no_invoice": no_invoice,
             "complete": bool(student.get("complete")),
             "missing": student.get("missing", []),
             "allowed_actions": actions,
@@ -318,7 +341,11 @@ async def bulk_transition(user: CurrentUser, action: str, term_id: str, student_
     for student_id in student_ids:
         try:
             row = await transition(user, action, term_id, student_id)
-            outcomes.append({"student_id": student_id, "outcome": row.get("outcome", "done"), "reason": row.get("hold_reason")})
+            outcomes.append({
+                "student_id": student_id,
+                "outcome": row.get("outcome", "done"),
+                "reason": row.get("reason") or row.get("hold_reason") or row.get("fee_status_notice"),
+            })
         except HTTPException as exc:
             outcomes.append({"student_id": student_id, "outcome": "held" if "hold" in str(exc.detail) else "error", "reason": exc.detail})
     return outcomes
