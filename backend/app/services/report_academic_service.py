@@ -334,26 +334,52 @@ def _assignment_table(kind: str) -> str:
     raise _fail(status.HTTP_400_BAD_REQUEST, "Unknown assignment type.")
 
 
-async def list_my_assignments(user: CurrentUser) -> dict:
-    """Teacher-facing view: only the caller's own active assignments."""
+def _covers_arm(row_arm: Optional[str], wanted_arm: Optional[str]) -> bool:
+    """A NULL arm covers every arm; a NULL wanted arm means whole class."""
+    return (row_arm or None) is None or (wanted_arm or None) is None or str(row_arm) == str(wanted_arm)
+
+
+async def list_my_assignments(user: CurrentUser, term_id: Optional[str] = None) -> dict:
+    """All (class, arm, subject) combinations the caller may score for a term.
+
+    A subject teacher may score their assigned subjects. A class teacher also
+    scores every active class_subject of their arm that has NO subject-teacher
+    assignment. A school_admin may score every active class_subject. Each item
+    carries ``scorer`` = ``assigned`` | ``class_teacher_default`` | ``admin``.
+    """
     await _check_module(user)
     if user.role not in ("teacher", "school_admin"):
         raise _fail(status.HTTP_403_FORBIDDEN, "Only teachers and admins have assignments.")
-    school_id = _school_id(user)
-    subject = _select(
-        "subject_teacher_assignments", school_id, user_id=str(user.user_id), is_active=True
-    )
-    classes = _select(
-        "class_teacher_assignments", school_id, user_id=str(user.user_id), is_active=True
-    )
 
-    # Add display names so teachers can pick their assignments without
-    # needing the admin-only configuration endpoints.
-    subject_names = {str(row["id"]): row.get("name") for row in _select("subjects", school_id)}
+    school_id = _school_id(user)
+
+    # Resolve the term's session so only relevant assignments are listed.
+    session_id: Optional[str] = None
+    if term_id:
+        terms = _select("terms", school_id, id=str(term_id))
+        if not terms:
+            raise _fail(status.HTTP_404_NOT_FOUND, "term_not_found: Term does not belong to this school.")
+        session_id = str(terms[0]["session_id"])
+
+    def in_session(row: dict) -> bool:
+        return session_id is None or str(row.get("session_id")) == session_id
+
+    subject_rows = _select("subjects", school_id)
+    subject_names = {str(row["id"]): row.get("name") for row in subject_rows}
+    active_subject_ids = {str(row["id"]) for row in subject_rows if row.get("is_active", True)}
     class_names = {str(row["id"]): row.get("name") for row in _select("classes", school_id)}
     session_names = {
         str(row["id"]): row.get("name") for row in _select("academic_sessions", school_id)
     }
+
+    my_subject = _select(
+        "subject_teacher_assignments", school_id, user_id=str(user.user_id), is_active=True
+    )
+    my_class = _select(
+        "class_teacher_assignments", school_id, user_id=str(user.user_id), is_active=True
+    )
+    class_subjects = _select("class_subjects", school_id, is_active=True)
+    all_subject_teachers = _select("subject_teacher_assignments", school_id, is_active=True)
 
     def enrich(rows: list[dict]) -> list[dict]:
         return [
@@ -366,7 +392,74 @@ async def list_my_assignments(user: CurrentUser) -> dict:
             for row in rows
         ]
 
-    return {"subject_teacher": enrich(subject), "class_teacher": enrich(classes)}
+    def item(cs: dict, session: str, scorer: str) -> dict:
+        subject_id = str(cs["subject_id"])
+        return {
+            "class_id": str(cs["class_id"]),
+            "class_name": class_names.get(str(cs["class_id"])),
+            "arm": cs.get("arm") or None,
+            "subject_id": subject_id,
+            "subject_name": subject_names.get(subject_id),
+            "session_id": session,
+            "session_name": session_names.get(session),
+            "scorer": scorer,
+        }
+
+    scorable: list[dict] = []
+    seen: set[tuple[str, Optional[str], str]] = set()
+
+    def add(cs: dict, session: str, scorer: str) -> None:
+        key = (str(cs["class_id"]), cs.get("arm") or None, str(cs["subject_id"]))
+        if key in seen:
+            return
+        seen.add(key)
+        scorable.append(item(cs, session, scorer))
+
+    # (a) The user's own subject-teacher assignments (an assigned scorer).
+    for sta in my_subject:
+        if not in_session(sta):
+            continue
+        if str(sta.get("subject_id")) not in active_subject_ids:
+            continue
+        add({"class_id": sta["class_id"], "arm": sta.get("arm"), "subject_id": sta["subject_id"]},
+            str(sta["session_id"]), "assigned")
+
+    if user.role == "school_admin":
+        # Admin may score every active class_subject for the term's session.
+        for cs in class_subjects:
+            if str(cs.get("subject_id")) not in active_subject_ids:
+                continue
+            add(cs, session_id or "", "admin")
+    else:
+        # (b) Class teacher of an arm scores active class_subjects of that
+        # class/arm which have no subject-teacher assignment.
+        for ct in my_class:
+            if not in_session(ct):
+                continue
+            session = str(ct["session_id"])
+            for cs in class_subjects:
+                if str(cs.get("class_id")) != str(ct["class_id"]):
+                    continue
+                if not _covers_arm(ct.get("arm"), cs.get("arm")):
+                    continue
+                if str(cs.get("subject_id")) not in active_subject_ids:
+                    continue
+                covered = any(
+                    str(sta.get("subject_id")) == str(cs["subject_id"])
+                    and str(sta.get("class_id")) == str(cs["class_id"])
+                    and str(sta.get("session_id")) == session
+                    and _covers_arm(sta.get("arm"), cs.get("arm"))
+                    for sta in all_subject_teachers
+                )
+                if covered:
+                    continue
+                add(cs, session, "class_teacher_default")
+
+    return {
+        "subject_teacher": enrich(my_subject),
+        "class_teacher": enrich(my_class),
+        "scorable": scorable,
+    }
 
 
 async def create_assignment(user: CurrentUser, kind: str, data: dict) -> dict:

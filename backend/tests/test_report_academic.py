@@ -526,3 +526,76 @@ async def test_teacher_cannot_edit_principal_remark(env):
     with pytest.raises(HTTPException) as exc:
         await results_service.put_remark(make_user("teacher", user_id=TEACHER_ID), TERM_A, STU_A, {"principal_remark": "x"})
     assert exc.value.status_code == 403
+
+
+def _scorers(result, subject_id):
+    return [item["scorer"] for item in result["scorable"] if item["subject_id"] == subject_id]
+
+
+@pytest.mark.asyncio
+async def test_class_teacher_sees_unassigned_subject(env):
+    fake, _, _ = env
+    result = await service.list_my_assignments(make_user("teacher", user_id=TEACHER_ID), TERM_A)
+    # SUBJ_A is an assigned subject; SUBJ_C is unassigned but mapped to the
+    # class teacher's arm, so it must appear with the default scorer.
+    assert _scorers(result, SUBJ_A) == ["assigned"]
+    assert _scorers(result, SUBJ_C) == ["class_teacher_default"]
+    subj_c = next(i for i in result["scorable"] if i["subject_id"] == SUBJ_C)
+    assert subj_c["class_id"] == CLASS_A and subj_c["arm"] == "A"
+    assert subj_c["subject_name"] == "English"
+    assert subj_c["session_id"] == SESSION_A
+
+
+@pytest.mark.asyncio
+async def test_class_teacher_does_not_see_subject_assigned_to_another_teacher(env):
+    fake, _, _ = env
+    # TEACHER_2 becomes class teacher of arm A, where SUBJ_A is assigned to TEACHER_ID.
+    fake.rows["class_teacher_assignments"].append({
+        "id": str(uuid4()), "school_id": SCHOOL_A, "user_id": TEACHER_2_ID,
+        "class_id": CLASS_A, "arm": "A", "session_id": SESSION_A, "is_active": True,
+    })
+    result = await service.list_my_assignments(make_user("teacher", user_id=TEACHER_2_ID), TERM_A)
+    assert _scorers(result, SUBJ_A) == []
+    assert _scorers(result, SUBJ_C) == ["class_teacher_default"]
+
+
+@pytest.mark.asyncio
+async def test_class_teacher_does_not_see_subject_of_another_arm(env):
+    fake, _, _ = env
+    # TEACHER_2 is class teacher of arm B; class subjects are mapped to arm A.
+    result = await service.list_my_assignments(make_user("teacher", user_id=TEACHER_2_ID), TERM_A)
+    assert result["scorable"] == []
+
+
+@pytest.mark.asyncio
+async def test_admin_sees_all_active_class_subjects(env):
+    fake, _, _ = env
+    result = await service.list_my_assignments(make_user("school_admin"), TERM_A)
+    assert _scorers(result, SUBJ_A) == ["admin"]
+    assert _scorers(result, SUBJ_C) == ["admin"]
+    # SUBJ_B belongs to another school.
+    assert _scorers(result, SUBJ_B) == []
+    assert len(result["scorable"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_inactive_subject_is_not_listed(env):
+    fake, _, _ = env
+    for subject in fake.rows["subjects"]:
+        if subject["id"] == SUBJ_C:
+            subject["is_active"] = False
+    for user in (make_user("school_admin"), make_user("teacher", user_id=TEACHER_ID)):
+        result = await service.list_my_assignments(user, TERM_A)
+        assert _scorers(result, SUBJ_C) == []
+
+
+@pytest.mark.asyncio
+async def test_subject_not_mapped_in_class_subjects_is_not_listed(env):
+    fake, _, _ = env
+    unassigned = "f1111111-1111-1111-1111-111111111111"
+    fake.rows["subjects"].append({
+        "id": unassigned, "school_id": SCHOOL_A, "name": "Unmapped", "is_active": True,
+    })
+    for user in (make_user("school_admin"), make_user("teacher", user_id=TEACHER_ID)):
+        result = await service.list_my_assignments(user, TERM_A)
+        assert _scorers(result, unassigned) == []

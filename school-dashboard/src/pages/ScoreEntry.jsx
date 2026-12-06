@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Lock, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
-import { useAuth } from '../lib/auth'
 import { PageHeader, Button, Select, Skeleton } from '../components/ui'
 
 const sel = {
@@ -43,14 +42,9 @@ function ModuleBanner({ module }) {
 }
 
 export default function ScoreEntry() {
-  const { user } = useAuth()
-  const isAdmin = user?.role === 'school_admin'
   const [terms, setTerms] = useState([])
   const [sessions, setSessions] = useState([])
-  const [classes, setClasses] = useState([])
-  const [subjects, setSubjects] = useState([])
-  const [assignments, setAssignments] = useState([])
-  const [armsByClass, setArmsByClass] = useState({})
+  const [scorable, setScorable] = useState([])
   const [module, setModule] = useState(null)
   const [termId, setTermId] = useState('')
   const [classId, setClassId] = useState('')
@@ -68,63 +62,58 @@ export default function ScoreEntry() {
     Promise.all([
       api.get('/academic/terms'),
       api.get('/academic/sessions'),
-      api.get('/academic/classes'),
-      api.get('/report-cards/scores/my-assignments'),
       api.get('/modules'),
-    ]).then(([t, s, c, a, m]) => {
+    ]).then(([t, s, m]) => {
       setTerms(t.data?.data || [])
       setSessions(s.data?.data || [])
-      setClasses(c.data?.data || [])
-      setAssignments(a.data?.data?.subject_teacher || [])
       setModule((m.data?.data || []).find(x => x.module_key === 'report_cards') || null)
     }).catch(() => setLoadError('Could not load score setup.'))
+  }, [])
 
-    if (isAdmin) {
-      api.get('/report-cards/subjects').then(res => setSubjects(res.data?.data || [])).catch(() => {})
-    }
-  }, [isAdmin])
-
-  const selectedTerm = terms.find(t => t.id === termId)
-  const sessionId = selectedTerm?.session_id
-
+  // The server returns exactly the (class, arm, subject) combinations this
+  // user may score for the selected term - including unassigned subjects the
+  // class teacher covers by default, and every combination for an admin.
   useEffect(() => {
-    if (!sessionId) { setArmsByClass({}); return }
-    api.get(`/students/class-summary?session_id=${sessionId}`)
-      .then(res => {
-        const map = {}
-        for (const row of res.data?.data || []) {
-          map[row.class_id] = (row.arms || []).map(a => a.arm).filter(Boolean)
-        }
-        setArmsByClass(map)
-      })
-      .catch(() => {})
-  }, [sessionId])
+    if (!termId) { setScorable([]); return }
+    let active = true
+    api.get(`/report-cards/scores/my-assignments?term_id=${encodeURIComponent(termId)}`)
+      .then(res => { if (active) setScorable(res.data?.data?.scorable || []) })
+      .catch(() => { if (active) setLoadError('Could not load the subjects you can score.') })
+    return () => { active = false }
+  }, [termId])
 
   const classOptions = useMemo(() => {
-    if (isAdmin) return classes
-    const ids = [...new Set(assignments.map(a => a.class_id))]
-    return classes.filter(c => ids.includes(c.id))
-  }, [isAdmin, classes, assignments])
+    const map = new Map()
+    for (const item of scorable) {
+      if (!map.has(item.class_id)) {
+        map.set(item.class_id, { id: item.class_id, name: item.class_name || item.class_id })
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [scorable])
 
   const armOptions = useMemo(() => {
-    if (isAdmin) return armsByClass[classId] || []
-    return [...new Set(assignments.filter(a => a.class_id === classId).map(a => a.arm).filter(Boolean))]
-  }, [isAdmin, armsByClass, assignments, classId])
-
-  const assignmentSubjects = useMemo(() => {
-    const map = new Map()
-    for (const a of assignments) {
-      if (a.subject_id && a.subject_name) map.set(a.subject_id, { id: a.subject_id, name: a.subject_name })
-    }
-    return [...map.values()]
-  }, [assignments])
+    const arms = new Set()
+    for (const item of scorable) if (item.class_id === classId) arms.add(item.arm || '')
+    return [...arms]
+  }, [scorable, classId])
 
   const subjectOptions = useMemo(() => {
-    if (isAdmin) return subjects
-    return assignmentSubjects.filter(s => assignments.some(
-      a => a.class_id === classId && a.subject_id === s.id && (a.arm || null) === (arm || null)
-    ))
-  }, [isAdmin, subjects, assignmentSubjects, assignments, classId, arm])
+    const map = new Map()
+    for (const item of scorable) {
+      if (item.class_id !== classId) continue
+      if ((item.arm || '') !== (arm || '')) continue
+      if (!item.subject_id) continue
+      if (!map.has(item.subject_id)) {
+        map.set(item.subject_id, {
+          id: item.subject_id,
+          name: item.subject_name || item.subject_id,
+          scorer: item.scorer,
+        })
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [scorable, classId, arm])
 
   const canWrite = module?.state === 'trial' || module?.state === 'active'
   const ready = Boolean(termId && classId && subjectId)
@@ -244,14 +233,18 @@ export default function ScoreEntry() {
           <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Arm</label>
           <select style={sel} value={arm} onChange={e => { setArm(e.target.value); setSubjectId('') }}>
             <option value="">Whole class</option>
-            {armOptions.map(a => <option key={a} value={a}>{a}</option>)}
+            {armOptions.filter(a => a).map(a => <option key={a} value={a}>{a}</option>)}
           </select>
         </div>
         <div>
           <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Subject</label>
           <Select value={subjectId} onChange={e => setSubjectId(e.target.value)}>
             <option value="">Select subject…</option>
-            {subjectOptions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {subjectOptions.map(s => (
+              <option key={s.id} value={s.id}>
+                {s.name}{s.scorer === 'class_teacher_default' ? ' (class teacher)' : ''}
+              </option>
+            ))}
           </Select>
         </div>
       </div>

@@ -217,8 +217,8 @@ async def deactivate_component(component_id: str, user: CurrentUser = ADMIN):
 # ── Scores ──────────────────────────────────────────────────
 
 @router.get("/scores/my-assignments", response_model=APIResponse[dict[str, Any]])
-async def my_assignments(user: CurrentUser = SCORE_USER):
-    return APIResponse(data=await service.list_my_assignments(user))
+async def my_assignments(term_id: Optional[str] = None, user: CurrentUser = SCORE_USER):
+    return APIResponse(data=await service.list_my_assignments(user, term_id))
 
 
 @router.get("/scores/grid", response_model=APIResponse[schemas.ScoreGridResponse])
