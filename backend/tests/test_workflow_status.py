@@ -46,11 +46,11 @@ class FakeDB:
     def table(self, name): return FakeQuery(self, name)
 
 
-def setup(monkeypatch, cards, complete, class_teacher=True, can_write=True, hold=False):
+def setup(monkeypatch, cards, complete, class_teacher=True, can_write=True, hold=False, show_position=True):
     db = FakeDB({
         "terms": [{"id": TERM, "school_id": SCHOOL, "session_id": SESSION}],
         "report_cards": cards,
-        "report_settings": [{"school_id": SCHOOL, "hold_until_fees_cleared": hold}],
+        "report_settings": [{"school_id": SCHOOL, "hold_until_fees_cleared": hold, "show_position": show_position}],
         "class_teacher_assignments": ([{
             "school_id": SCHOOL, "user_id": str(TEACHER.user_id), "class_id": CLASS,
             "session_id": SESSION, "arm": "A", "is_active": True,
@@ -105,20 +105,29 @@ async def test_admin_gets_review_next_action_and_no_class_teacher_requirement(mo
 @pytest.mark.parametrize("status,action", [("reviewed", "approve"), ("approved", "release")])
 async def test_admin_next_action_follows_state(monkeypatch, status, action):
     setup(monkeypatch, [card("s1", "draft"), card("s2", status)],
-          {"s1": True, "s2": True})
+          {"s1": True, "s2": True}, show_position=False)
     result = await workflow.status_for_arm(ADMIN, TERM, CLASS, "A")
     assert result["next_action"]["action"] == action
     assert result["next_action"]["student_ids"] == ["s2"]
 
 
 @pytest.mark.asyncio
-async def test_class_teacher_next_action_skips_incomplete(monkeypatch):
+async def test_class_teacher_submit_blocked_when_positions_on_and_incomplete(monkeypatch):
     setup(monkeypatch, [card("s1", "draft"), card("s2", "draft")],
           {"s1": True, "s2": False})
     result = await workflow.status_for_arm(TEACHER, TERM, CLASS, "A")
-    by_id = {row["student_id"]: row for row in result["students"]}
-    assert by_id["s1"]["allowed_actions"] == ["submit"]
-    assert by_id["s2"]["allowed_actions"] == []
+    assert result["positions_on"] is True
+    assert result["next_action"] is None
+    assert "Missing scores: Student s2" in result["blocked_message"]
+    assert "Maths — CA1" in result["blocked_message"]
+
+
+@pytest.mark.asyncio
+async def test_positions_off_skips_incomplete_students(monkeypatch):
+    setup(monkeypatch, [card("s1", "draft"), card("s2", "draft")],
+          {"s1": True, "s2": False}, show_position=False)
+    result = await workflow.status_for_arm(TEACHER, TERM, CLASS, "A")
+    assert result["positions_on"] is False
     assert result["next_action"]["action"] == "submit"
     assert result["next_action"]["student_ids"] == ["s1"]
     assert result["next_action"]["skipped_count"] == 1

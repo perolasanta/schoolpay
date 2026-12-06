@@ -289,6 +289,11 @@ export default function ClassResults() {
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 0 }}>
         Give a short reason for this change. It will be recorded in the report card history.
       </p>
+      {(reasonDialog.action === 'return_to_draft' || reasonDialog.action === 'reopen') && statusInfo?.positions_on && (
+        <p style={{ fontSize: 13, color: '#fbbf24', marginBottom: 12 }}>
+          Other students' positions in this class were calculated with the old scores. After correcting, approve the class again.
+        </p>
+      )}
       <textarea
         autoFocus
         value={reasonText}
@@ -382,6 +387,11 @@ export default function ClassResults() {
                 )}
               </div>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>{statusInfo.message || 'Choose a term and class to see the workflow.'}</p>
+              <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                {statusInfo.positions_on
+                  ? 'Positions are on for this school: the whole class moves together, and every student must be complete before you can submit or approve.'
+                  : 'Positions are off for this school: students move independently, and incomplete students are skipped and listed.'}
+              </p>
               {next && (
                 <div style={{ marginTop: 14 }}>
                   <Button

@@ -54,6 +54,7 @@ def compute_arm_results(data: dict[str, Any]) -> dict[str, Any]:
     excluded from overall positions, but their entered scores still show.
     """
     decimals = int(data.get("decimals") or 0)
+    show_position = bool(data.get("show_position", True))
     bands = list(data.get("bands") or [])
     students = list(data.get("students") or [])
     subjects = list(data.get("subjects") or [])
@@ -206,6 +207,16 @@ def compute_arm_results(data: dict[str, Any]) -> dict[str, Any]:
             "lowest": display_number(min(totals.values()), decimals) if totals else None,
             "positions": subject_positions.get(subject_id, {}),
         })
+
+    if not show_position:
+        # A school that hides positions must not store them in any snapshot.
+        overall_positions = {}
+        for row in student_rows:
+            row["position"] = None
+            for subject_result in row["subjects"]:
+                subject_result["position"] = None
+        for subject in subject_summaries:
+            subject["positions"] = {}
 
     return {
         "students": student_rows,

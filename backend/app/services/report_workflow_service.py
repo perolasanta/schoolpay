@@ -89,6 +89,22 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
         data = await results.get_results(user, term_id, enrollment["class_id"], enrollment.get("arm"))
         student = next((x for x in data.get("students", []) if str(x.get("student_id")) == student_id), None)
         if not student or not student.get("complete"): _fail(409, "missing_scores: Some students are incomplete and cannot be submitted until all their scores are entered.")
+        if _positions_on(_sid(user)):
+            incomplete = [s for s in data.get("students", []) if not s.get("complete")]
+            if incomplete:
+                _fail(409, "arm_incomplete: Submit class needs every student in the arm to be complete. Missing scores: "
+                      + _missing_text(incomplete) + ". Enter the missing scores before submitting.")
+    if action == "approve" and user.role == "school_admin" and _positions_on(_sid(user)):
+        data = await results.get_results(user, term_id, enrollment["class_id"], enrollment.get("arm"))
+        roster = {str(s["student_id"]): s for s in data.get("students", [])}
+        cards = _rows(supabase_admin.table("report_cards").select("student_id,status")
+                      .eq("school_id", _sid(user)).eq("term_id", term_id)
+                      .eq("class_id", enrollment["class_id"]).execute())
+        status_by = {str(c["student_id"]): c.get("status", "draft") for c in cards}
+        in_progress = [roster[sid] for sid in roster if status_by.get(sid, "draft") == "draft"]
+        if in_progress:
+            names = ", ".join(str(s.get("full_name") or s["student_id"]) for s in in_progress)
+            _fail(409, "arm_in_progress: Approve class needs every student to be submitted first. Still in progress: " + names + ".")
     if action in {"review", "approve", "release", "reopen", "return_to_draft", "recheck_holds"} and user.role != "school_admin": _fail(403, "school_admin_required: Only a school administrator can perform this action.")
     payload = {"status": new, "updated_at": _now()}
     if action == "submit": payload.update(submitted_by=str(user.user_id), submitted_at=_now())
@@ -118,6 +134,21 @@ FLOW = [
     ("draft", "Draft"), ("submitted", "Submitted"), ("reviewed", "Reviewed"),
     ("approved", "Approved"), ("released", "Released"),
 ]
+
+
+def _positions_on(school_id):
+    rows = _rows(supabase_admin.table("report_settings")
+                 .select("show_position").eq("school_id", school_id).limit(1).execute())
+    return bool(rows[0].get("show_position", True)) if rows else True
+
+
+def _missing_text(students):
+    return "; ".join(
+        f"{s.get('full_name') or s['student_id']}: " + ", ".join(
+            f"{m.get('subject')} — {m.get('component')}" for m in (s.get("missing") or [])
+        )
+        for s in students
+    )
 
 
 def _staff_scope(user, term_id, class_id, arm):
@@ -273,7 +304,22 @@ async def status_for_arm(user, term_id, class_id, arm=None):
     current_stage = next(
         (stage for stage, _ in reversed(FLOW) if counts.get(stage, 0) > 0), "draft"
     )
+    positions_on = _positions_on(school_id)
     next_action = _next_action(rows, is_admin, is_class_teacher, writable, hold_enabled)
+    blocked = None
+    if writable and positions_on and next_action:
+        if next_action["action"] == "submit" and any(not r["complete"] for r in rows):
+            incomplete = [r for r in rows if not r["complete"]]
+            blocked = ("Submit class needs every student in the arm to be complete. Missing scores: "
+                       + _missing_text(incomplete) + ".")
+        elif next_action["action"] in ("approve", "release"):
+            in_progress = [r for r in rows if r["status"] == "draft"]
+            if in_progress:
+                blocked = ("This action is blocked until every student has been submitted. "
+                           "Still in progress: "
+                           + ", ".join(str(r.get("full_name") or r["student_id"]) for r in in_progress) + ".")
+    if blocked:
+        next_action = None
     return {
         "students": rows,
         "counts": counts,
@@ -281,9 +327,11 @@ async def status_for_arm(user, term_id, class_id, arm=None):
                  for stage, label in FLOW],
         "current_stage": current_stage,
         "next_action": next_action,
+        "positions_on": positions_on,
+        "blocked_message": blocked,
         "hold_until_fees_cleared": hold_enabled,
         "message": (next_action["message"] if next_action
-                    else "There is no further step for this class right now."),
+                    else blocked or "There is no further step for this class right now."),
     }
 
 async def public_card(token):
