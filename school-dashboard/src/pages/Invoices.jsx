@@ -266,7 +266,7 @@ export default function Invoices() {
 
       {/* Generate modal */}
       {showGenModal && (
-        <Modal title="Generate Term Invoices" onClose={() => setShowGenModal(false)}>
+        <Modal title="Generate Term Invoices" onClose={() => setShowGenModal(false)} footer={(<><Button variant="secondary" onClick={() => setShowGenModal(false)}>Cancel</Button><Button onClick={handleGenerate} loading={generating}>Generate Invoices</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div style={{
               background: 'var(--navy-800)', borderRadius: 'var(--radius-md)',
@@ -279,12 +279,6 @@ export default function Invoices() {
             </div>
             <div style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 'var(--radius-md)', padding: 14, fontSize: 13, color: 'var(--warning)', lineHeight: 1.6 }}>
               ⚠️ This will generate invoices for all active enrolled students who don't already have one for this term. Existing invoices are never overwritten.
-            </div>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="secondary" onClick={() => setShowGenModal(false)}>Cancel</Button>
-              <Button onClick={handleGenerate} loading={generating}>
-                Generate Invoices
-              </Button>
             </div>
           </div>
         </Modal>

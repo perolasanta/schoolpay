@@ -263,7 +263,7 @@ export default function Dashboard() {
       />
 
       {demoModalOpen && (
-        <Modal title="Demo SMS Phone" onClose={() => setDemoModalOpen(false)} width={520}>
+        <Modal title="Demo SMS Phone" onClose={() => setDemoModalOpen(false)} width={520} footer={(<><Button variant="ghost" onClick={() => setDemoModalOpen(false)}>Cancel</Button><Button onClick={saveDemoPhone} loading={demoSaving}>Save Phone</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               This number will receive all demo SMS notifications instead of guardian phone numbers.
@@ -275,10 +275,6 @@ export default function Dashboard() {
               onChange={e => setDemoPhone(e.target.value)}
               error={demoError}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button variant="ghost" onClick={() => setDemoModalOpen(false)}>Cancel</Button>
-              <Button onClick={saveDemoPhone} loading={demoSaving}>Save Phone</Button>
-            </div>
           </div>
         </Modal>
       )}

@@ -263,7 +263,7 @@ if (editStructure) {
 
       {/* ── Modal ── */}
       {showModal && (
-        <Modal title={editStructure ? 'Edit Fee Structure' : 'New Fee Structure'} onClose={() => setShowModal(false)} width={580}>
+        <Modal title={editStructure ? 'Edit Fee Structure' : 'New Fee Structure'} onClose={() => setShowModal(false)} width={580} footer={(<><Button variant="ghost" onClick={() => setShowModal(false)}>Cancel</Button><Button variant="primary" loading={saving} onClick={save}>{editStructure ? 'Save Changes' : 'Create Structure'}</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="responsive-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
@@ -338,12 +338,6 @@ if (editStructure) {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="ghost" onClick={() => setShowModal(false)}>Cancel</Button>
-              <Button variant="primary" loading={saving} onClick={save}>
-                {editStructure ? 'Save Changes' : 'Create Structure'}
-              </Button>
-            </div>
           </div>
         </Modal>
       )}

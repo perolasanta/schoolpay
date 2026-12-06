@@ -167,7 +167,7 @@ export default function Subscriptions() {
       )}
 
       {showPay && (
-        <Modal title="Pay Subscription" onClose={() => setShowPay(false)} width={520}>
+        <Modal title="Pay Subscription" onClose={() => setShowPay(false)} width={520} footer={(<><Button variant="ghost" onClick={() => setShowPay(false)}>Close</Button><Button variant="primary" onClick={downloadInvoice}><Download size={14} /> Download Invoice</Button></>)}>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
             Use the bank details below to pay your SchoolPay subscription. You can also download the invoice.
           </div>
@@ -243,12 +243,6 @@ export default function Subscriptions() {
                 Please accept to enable payment actions.
               </div>
             )}
-          </div>
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <Button variant="ghost" onClick={() => setShowPay(false)}>Close</Button>
-            <Button variant="primary" onClick={downloadInvoice}>
-              <Download size={14} /> Download Invoice
-            </Button>
           </div>
         </Modal>
       )}

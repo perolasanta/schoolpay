@@ -423,7 +423,7 @@ export default function Schools() {
 
       {/* ── ONBOARD SCHOOL MODAL ─────────────────────────── */}
       {showOnboard && (
-        <Modal title="Onboard New School" onClose={() => { setShowOnboard(false); setForm(EMPTY_FORM) }} width={620}>
+        <Modal title="Onboard New School" onClose={() => { setShowOnboard(false); setForm(EMPTY_FORM) }} width={620} footer={(<><Button variant="ghost" onClick={() => { setShowOnboard(false); setForm(EMPTY_FORM) }}>Cancel</Button><Button variant="primary" loading={submitting} onClick={handleSubmit}><Plus size={14} /> Onboard School</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
 
             {/* School Info */}
@@ -629,13 +629,6 @@ export default function Schools() {
               </div>
             )}
 
-            {/* Actions */}
-            <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
-              <Button variant="ghost" onClick={() => { setShowOnboard(false); setForm(EMPTY_FORM) }}>Cancel</Button>
-              <Button variant="primary" loading={submitting} onClick={handleSubmit}>
-                <Plus size={14} /> Onboard School
-              </Button>
-            </div>
           </div>
         </Modal>
       )}

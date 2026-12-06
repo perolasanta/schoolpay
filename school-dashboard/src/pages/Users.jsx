@@ -247,8 +247,8 @@ function InviteModal({ onClose }) {
   }
 
   return (
-    <Modal title="Invite Staff Member" onClose={onClose} width={520}>
-      <form onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <Modal title="Invite Staff Member" onClose={onClose} width={520} footer={(<><Button variant="secondary" type="button" onClick={onClose}>Cancel</Button><Button type="submit" form="invite-member-form" loading={loading}><UserPlus size={14} /> Create Account</Button></>)}>
+      <form id="invite-member-form" onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
           <Input
@@ -330,12 +330,6 @@ function InviteModal({ onClose }) {
           They can change their password after first login.
         </div>
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={loading}>
-            <UserPlus size={14} /> Create Account
-          </Button>
-        </div>
       </form>
     </Modal>
   )

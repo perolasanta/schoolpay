@@ -259,7 +259,7 @@ export default function Students() {
       ──────────────────────────────────────────────────────── */}
 
       {showAdd && (
-        <Modal title="Add New Student" onClose={() => setShowAdd(false)} width={600}>
+        <Modal title="Add New Student" onClose={() => setShowAdd(false)} width={600} footer={(<><Button variant="ghost" onClick={() => setShowAdd(false)}>Cancel</Button>{can(user, 'add_student') && (<Button variant="primary" loading={addSaving} onClick={handleAddStudent}><UserPlus size={14} /> Add Student</Button>)}</>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold-400)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Student Details</div>
 
@@ -364,21 +364,14 @@ export default function Students() {
                 onChange={e => setAddForm(f => ({ ...f, scholarship_percent: parseInt(e.target.value) || 0 }))} />
             </div>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
-              <Button variant="ghost" onClick={() => setShowAdd(false)}>Cancel</Button>
-              {can(user, 'add_student') && (
-                <Button variant="primary" loading={addSaving} onClick={handleAddStudent}>
-                  <UserPlus size={14} /> Add Student
-                </Button>
-              )}
-            </div>
           </div>
         </Modal>
       )}
 
       {showImport && (
         <Modal title="Bulk Import Students"
-          onClose={() => { setShowImport(false); setImportFile(null); setImportResult(null) }} width={520}>
+          onClose={() => { setShowImport(false); setImportFile(null); setImportResult(null) }} width={520}
+          footer={(<><Button variant="ghost" onClick={() => { setShowImport(false); setImportFile(null); setImportResult(null) }}>Close</Button>{can(user, 'generate_invoices') && (<Button variant="primary" loading={importing} onClick={handleImport} disabled={!importFile}><Upload size={14} /> Import Students</Button>)}</>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ background: 'rgba(212,168,67,0.06)', border: '1px solid rgba(212,168,67,0.15)', borderRadius: 'var(--radius-sm)', padding: '14px 16px' }}>
               <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Step 1 — Download the template</div>
@@ -424,14 +417,6 @@ export default function Students() {
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="ghost" onClick={() => { setShowImport(false); setImportFile(null); setImportResult(null) }}>Close</Button>
-              {can(user, 'generate_invoices') && (
-                <Button variant="primary" loading={importing} onClick={handleImport} disabled={!importFile}>
-                  <Upload size={14} /> Import Students
-                </Button>
-              )}
-            </div>
           </div>
         </Modal>
       )}

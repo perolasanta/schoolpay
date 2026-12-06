@@ -52,6 +52,8 @@ export default function ClassResults() {
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState(new Set())
   const [confirm, setConfirm] = useState(null)
+  const [reasonDialog, setReasonDialog] = useState(null)
+  const [reasonText, setReasonText] = useState('')
   const [outcomes, setOutcomes] = useState(null)
   const [openMenuId, setOpenMenuId] = useState(null)
   const [acting, setActing] = useState(false)
@@ -150,18 +152,7 @@ export default function ClassResults() {
   }
 
   // ── Per-student exception actions (server allowed_actions) ──
-  const promptReason = () => new Promise(resolve => {
-    const reason = window.prompt('Reason is required')
-    resolve(reason && reason.trim() ? reason : null)
-  })
-
-  const act = async (action, studentId, reasonRequired = false) => {
-    setOpenMenuId(null)
-    let reason = null
-    if (reasonRequired) {
-      reason = await promptReason()
-      if (!reason) return
-    }
+  const runAction = async (action, studentId, reason = null) => {
     try {
       await api.post('/report-cards/workflow/action', { action, term_id: termId, student_id: studentId, reason })
       toast.success(`${STATUS_LABEL[action] || 'Action'} complete`)
@@ -169,6 +160,23 @@ export default function ClassResults() {
     } catch (e) {
       toast.error(friendlyError(e))
     }
+  }
+
+  const act = (action, studentId, reasonRequired = false) => {
+    setOpenMenuId(null)
+    if (reasonRequired) {
+      setReasonText('')
+      setReasonDialog({ action, studentId })
+      return
+    }
+    return runAction(action, studentId)
+  }
+
+  const submitReason = () => {
+    if (!reasonDialog || !reasonText.trim()) return
+    const { action, studentId } = reasonDialog
+    setReasonDialog(null)
+    return runAction(action, studentId, reasonText.trim())
   }
 
   const copyLink = (token) => {
@@ -220,27 +228,67 @@ export default function ClassResults() {
   }
 
   const confirmDialog = confirm && (
-    <Modal title={`Confirm: ${confirm.label}`} onClose={() => setConfirm(null)} width={520}>
+    <Modal
+      title={`Confirm: ${confirm.label}`}
+      onClose={() => setConfirm(null)}
+      width={520}
+      dismissible={false}
+      footer={(
+        <>
+          <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+          <Button onClick={runConfirm} loading={acting} disabled={acting} style={{ background: 'var(--gold-500)', color: 'var(--navy-950)', fontWeight: 600 }}>
+            Confirm {confirm.label}
+          </Button>
+        </>
+      )}
+    >
       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
         This will <strong>{confirm.label.toLowerCase()}</strong> <strong>{confirm.affected}</strong> student{confirm.affected === 1 ? '' : 's'}.
         {confirm.skipped > 0 && ` <strong>${confirm.skipped}</strong> will be skipped.`}
       </div>
       {confirm.skippedList?.length > 0 && (
-        <div style={{ marginBottom: 14 }}>
+        <div>
           <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: '0 0 6px' }}>Skipped:</p>
-          <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)', maxHeight: 160, overflowY: 'auto' }}>
+          <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)' }}>
             {confirm.skippedList.map(x => (
               <li key={x.student_id} style={{ marginBottom: 3 }}>{x.full_name} — {x.reason}</li>
             ))}
           </ul>
         </div>
       )}
-      <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
-        <Button onClick={runConfirm} loading={acting} disabled={acting} style={{ background: 'var(--gold-500)', color: 'var(--navy-950)', fontWeight: 600 }}>
-          Confirm {confirm.label}
-        </Button>
-      </div>
+    </Modal>
+  )
+
+  const reasonModal = reasonDialog && (
+    <Modal
+      title={`Reason for ${STATUS_LABEL[reasonDialog.action] || reasonDialog.action}`}
+      onClose={() => setReasonDialog(null)}
+      width={480}
+      dismissible={false}
+      footer={(
+        <>
+          <Button variant="ghost" onClick={() => setReasonDialog(null)}>Cancel</Button>
+          <Button onClick={submitReason} disabled={!reasonText.trim()} style={{ background: 'var(--gold-500)', color: 'var(--navy-950)', fontWeight: 600 }}>
+            Continue
+          </Button>
+        </>
+      )}
+    >
+      <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 0 }}>
+        Give a short reason for this change. It will be recorded in the report card history.
+      </p>
+      <textarea
+        autoFocus
+        value={reasonText}
+        onChange={e => setReasonText(e.target.value)}
+        rows={4}
+        placeholder="Type a reason…"
+        style={{
+          width: '100%', boxSizing: 'border-box', padding: 10,
+          background: 'var(--navy-800)', border: '1px solid rgba(255,255,255,0.1)',
+          borderRadius: 'var(--radius-sm)', color: 'var(--text-primary)', fontSize: 13,
+        }}
+      />
     </Modal>
   )
 
@@ -274,6 +322,7 @@ export default function ClassResults() {
   return (
     <div style={{ minWidth: 0 }}>
       {confirm && confirmDialog}
+      {reasonDialog && reasonModal}
       <PageHeader
         title="Class Results"
         subtitle="Review positions, completeness and report-card workflow for the selected term, class and arm."

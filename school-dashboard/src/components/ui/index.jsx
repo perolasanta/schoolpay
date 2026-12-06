@@ -173,12 +173,16 @@ export function CardGridSkeleton({ cards = 4 }) {
 }
 
 // ── Modal ─────────────────────────────────────────────────────
-export function Modal({ title, children, onClose, width = 480 }) {
+// Overlay is fixed to the viewport. Only the body scrolls; the header and
+// an optional footer (action buttons) stay visible. Set dismissible={false}
+// for destructive confirmations so Escape/overlay cannot dismiss them.
+export function Modal({ title, children, footer, onClose, width = 480, dismissible = true }) {
   useEffect(() => {
+    if (!dismissible) return undefined
     const handleKey = (e) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [onClose])
+  }, [onClose, dismissible])
 
   useEffect(() => {
     const body = document.body
@@ -206,13 +210,13 @@ export function Modal({ title, children, onClose, width = 480 }) {
   return (
     <div
       className="responsive-modal-backdrop"
-      onClick={onClose}
+      onClick={dismissible ? onClose : undefined}
       style={{
         position: 'fixed', inset: 0, zIndex: 50,
         background: 'rgba(8,14,26,0.85)',
         backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-        padding: '72px 16px 24px',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: 16, overflow: 'hidden',
       }}
     >
       <div
@@ -225,8 +229,8 @@ export function Modal({ title, children, onClose, width = 480 }) {
           width: '100%', maxWidth: width,
           boxShadow: 'var(--shadow-lg)',
           display: 'flex', flexDirection: 'column',
-          maxHeight: 'calc(100vh - 96px)',
-          overflow: 'hidden',
+          maxHeight: '90vh', maxHeight: '90dvh',
+          overflow: 'hidden', minHeight: 0,
         }}
       >
         <div className="responsive-modal-header" style={{
@@ -235,12 +239,23 @@ export function Modal({ title, children, onClose, width = 480 }) {
           borderBottom: '1px solid var(--border)',
           flexShrink: 0,
         }}>
-          <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 18 }}>{title}</h3>
-          <button className="responsive-modal-close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 4 }}>
-            <X size={18} />
-          </button>
+          <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 18, margin: 0 }}>{title}</h3>
+          {dismissible && (
+            <button className="responsive-modal-close" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 4 }}>
+              <X size={18} />
+            </button>
+          )}
         </div>
-        <div className="responsive-modal-body" style={{ padding: 24, overflowY: 'auto', flex: 1 }}>{children}</div>
+        <div className="responsive-modal-body" style={{ padding: 24, overflowY: 'auto', overflowX: 'hidden', flex: 1, minHeight: 0 }}>{children}</div>
+        {footer && (
+          <div className="responsive-modal-footer" style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+            gap: 8, flexWrap: 'wrap', padding: '16px 24px',
+            borderTop: '1px solid var(--border)', flexShrink: 0,
+          }}>
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )

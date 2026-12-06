@@ -209,7 +209,7 @@ export default function Debtors() {
 
       {/* SMS Blast modal */}
       {showBlastModal && (
-        <Modal title="Send SMS Blast to Debtors" onClose={() => setShowBlastModal(false)} width={520}>
+        <Modal title="Send SMS Blast to Debtors" onClose={() => setShowBlastModal(false)} width={520} footer={(<><Button variant="secondary" onClick={() => setShowBlastModal(false)}>Cancel</Button><Button onClick={handleBlast} loading={blasting}><Send size={14} /> Send {debtors.length} Messages</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div style={{ background: 'var(--navy-800)', borderRadius: 'var(--radius-md)', padding: 14, border: '1px solid var(--border)' }}>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Will send to</div>
@@ -242,12 +242,6 @@ export default function Debtors() {
               ⚠️ This will send SMS + WhatsApp to {debtors.length} guardian phone numbers. Cannot be undone.
             </div>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="secondary" onClick={() => setShowBlastModal(false)}>Cancel</Button>
-              <Button onClick={handleBlast} loading={blasting}>
-                <Send size={14} /> Send {debtors.length} Messages
-              </Button>
-            </div>
           </div>
         </Modal>
       )}
