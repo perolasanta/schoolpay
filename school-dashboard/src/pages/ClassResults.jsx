@@ -14,8 +14,8 @@ import { useAuth } from '../lib/auth'
 import { PageHeader, Button, Select, Spinner, Modal } from '../components/ui'
 
 const STATUS_LABEL = {
-  draft: 'Draft', submitted: 'Submitted', reviewed: 'Reviewed',
-  approved: 'Approved', released: 'Released', held: 'Held',
+  draft: 'In progress', submitted: 'Submitted', reviewed: 'Under review',
+  approved: 'Approved', released: 'Released', held: 'Held for unpaid fees',
 }
 const STATUS_COLOR = {
   draft: '#94a3b8', submitted: '#fbbf24', reviewed: '#60a5fa',
@@ -57,6 +57,7 @@ export default function ClassResults() {
   const [outcomes, setOutcomes] = useState(null)
   const [openMenuId, setOpenMenuId] = useState(null)
   const [acting, setActing] = useState(false)
+  const [howOpen, setHowOpen] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -201,10 +202,10 @@ export default function ClassResults() {
     const actions = w.allowed_actions || []
     const items = []
     if (actions.includes('return_to_draft')) {
-      items.push({ label: 'Return to draft', onClick: () => act('return_to_draft', studentId, true) })
+      items.push({ label: 'Send back to teacher', onClick: () => act('return_to_draft', studentId, true) })
     }
     if (actions.includes('reopen')) {
-      items.push({ label: 'Reopen', onClick: () => act('reopen', studentId, true) })
+      items.push({ label: w.status === 'released' ? 'Undo release' : 'Undo approval', onClick: () => act('reopen', studentId, true) })
     }
     if (w.status === 'released' && w.public_token) {
       items.push({ label: 'Copy link', onClick: () => copyLink(w.public_token) })
@@ -287,7 +288,12 @@ export default function ClassResults() {
       )}
     >
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 0 }}>
-        Give a short reason for this change. It will be recorded in the report card history.
+        {reasonDialog.action === 'reopen' && workflowByStudent[reasonDialog.studentId]?.status === 'released'
+          ? 'This card will stop being public. Its shared link will no longer work, and the card goes back to In progress.'
+          : 'This card goes back to In progress. Teachers can edit scores and remarks again. Any shared link will stop working.'}
+      </p>
+      <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        Give a short reason. It will be recorded in the report card history.
       </p>
       {(reasonDialog.action === 'return_to_draft' || reasonDialog.action === 'reopen') && statusInfo?.positions_on && (
         <p style={{ fontSize: 13, color: '#fbbf24', marginBottom: 12 }}>
@@ -363,11 +369,41 @@ export default function ClassResults() {
       {!data && <div style={{ color: 'var(--text-muted)' }}>Choose a term and class to load results.</div>}
       {data && (
         <>
+          <section className="card" style={{ minWidth: 0, marginBottom: 18 }}>
+            <button
+              type="button"
+              onClick={() => setHowOpen(o => !o)}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', fontSize: 15, fontWeight: 600, textAlign: 'left' }}
+            >
+              <ChevronDown size={14} style={{ transform: howOpen ? 'rotate(180deg)' : 'none' }} /> How this works
+            </button>
+            {howOpen && (
+              <div style={{ marginTop: 12, display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,260px),1fr))' }}>
+                <div>
+                  <strong style={{ fontSize: 13 }}>Teacher</strong>
+                  <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    <li>Enter scores and class-teacher remarks for your assigned subjects and arms.</li>
+                    <li>Submit a class when all scores are in; incomplete students are skipped and listed.</li>
+                    <li>Send a card back to In progress if the admin asks for a correction.</li>
+                  </ul>
+                </div>
+                <div>
+                  <strong style={{ fontSize: 13 }}>School administrator</strong>
+                  <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    <li>Approve class reviews and approves submitted cards in one step.</li>
+                    <li>Release approved cards to give parents a link; unpaid balances stay Approved.</li>
+                    <li>Undo approval or release to return a card to In progress.</li>
+                  </ul>
+                </div>
+              </div>
+            )}
+          </section>
+
           {statusInfo && (
             <section className="card" style={{ minWidth: 0, marginBottom: 18 }}>
               <h2 style={{ fontSize: 17, fontFamily: 'var(--font-display)', margin: '0 0 10px' }}>Report card flow</h2>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                {flow.map(f => {
+                {flow.filter(f => ['draft', 'submitted', 'approved', 'released'].includes(f.status)).map(f => {
                   const current = f.status === statusInfo.current_stage
                   return (
                     <span key={f.status} style={{

@@ -83,22 +83,23 @@ def card(sid, status, **kwargs):
 
 
 @pytest.mark.asyncio
-async def test_admin_gets_review_next_action_and_no_class_teacher_requirement(monkeypatch):
+async def test_admin_gets_release_next_action_and_no_class_teacher_requirement(monkeypatch):
     setup(monkeypatch,
           [card("s1", "draft"), card("s2", "submitted"), card("s3", "reviewed"),
            card("s4", "approved"), card("s5", "released")],
-          {sid: True for sid in ("s1", "s2", "s3", "s4", "s5")})
+          {sid: True for sid in ("s1", "s2", "s3", "s4", "s5")},
+          show_position=False)
     result = await workflow.status_for_arm(ADMIN, TERM, CLASS, "A")
     by_id = {row["student_id"]: row for row in result["students"]}
     assert by_id["s1"]["allowed_actions"] == []
-    assert by_id["s2"]["allowed_actions"] == ["review", "return_to_draft"]
+    assert by_id["s2"]["allowed_actions"] == ["approve_class", "return_to_draft"]
     assert by_id["s3"]["allowed_actions"] == ["approve", "return_to_draft"]
     assert by_id["s4"]["allowed_actions"] == ["reopen"]
     assert by_id["s5"]["allowed_actions"] == ["reopen"]
-    assert result["next_action"]["action"] == "review"
-    assert result["next_action"]["student_ids"] == ["s2"]
+    assert result["next_action"]["action"] == "release"
+    assert result["next_action"]["student_ids"] == ["s4"]
     assert result["next_action"]["skipped_count"] == 4
-    assert result["message"] == "1 students are submitted and waiting for admin review."
+    assert result["message"] == "1 students are approved and ready to be released."
 
 
 @pytest.mark.asyncio

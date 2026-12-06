@@ -13,7 +13,8 @@ from app.utils.report_templates import build_card
 
 LOCKED = {"submitted", "reviewed", "approved", "released"}
 LEGAL = {"submit": ("draft", "submitted"), "review": ("submitted", "reviewed"),
-         "approve": ("reviewed", "approved"), "release": ("approved", "released"),
+         "approve": ("reviewed", "approved"), "approve_class": ("submitted", "approved"),
+         "release": ("approved", "released"),
          "return_to_draft": (None, "draft"), "reopen": (None, "draft")}
 
 def _rows(result): return list(getattr(result, "data", None) or [])
@@ -94,7 +95,7 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
             if incomplete:
                 _fail(409, "arm_incomplete: Submit class needs every student in the arm to be complete. Missing scores: "
                       + _missing_text(incomplete) + ". Enter the missing scores before submitting.")
-    if action == "approve" and user.role == "school_admin" and _positions_on(_sid(user)):
+    if action in {"approve", "approve_class"} and user.role == "school_admin" and _positions_on(_sid(user)):
         data = await results.get_results(user, term_id, enrollment["class_id"], enrollment.get("arm"))
         roster = {str(s["student_id"]): s for s in data.get("students", [])}
         cards = _rows(supabase_admin.table("report_cards").select("student_id,status")
@@ -105,12 +106,21 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
         if in_progress:
             names = ", ".join(str(s.get("full_name") or s["student_id"]) for s in in_progress)
             _fail(409, "arm_in_progress: Approve class needs every student to be submitted first. Still in progress: " + names + ".")
-    if action in {"review", "approve", "release", "reopen", "return_to_draft", "recheck_holds"} and user.role != "school_admin": _fail(403, "school_admin_required: Only a school administrator can perform this action.")
+    if action in {"review", "approve", "approve_class", "release", "reopen", "return_to_draft", "recheck_holds"} and user.role != "school_admin": _fail(403, "school_admin_required: Only a school administrator can perform this action.")
     payload = {"status": new, "updated_at": _now()}
     if action == "submit": payload.update(submitted_by=str(user.user_id), submitted_at=_now())
     elif action == "review": payload.update(reviewed_by=str(user.user_id), reviewed_at=_now())
     elif action == "approve":
         snap = await _snapshot(user, card); payload.update(approved_by=str(user.user_id), approved_at=_now(), current_snapshot_id=(snap or {}).get("id"))
+    elif action == "approve_class":
+        # Review and approval are one administrator action. The snapshot is
+        # taken once, from the whole arm, at approval.
+        snap = await _snapshot(user, card)
+        payload.update(
+            reviewed_by=str(user.user_id), reviewed_at=_now(),
+            approved_by=str(user.user_id), approved_at=_now(),
+            current_snapshot_id=(snap or {}).get("id"),
+        )
     elif action == "release":
         settings_rows = _rows(supabase_admin.table("report_settings").select("hold_until_fees_cleared").eq("school_id", _sid(user)).limit(1).execute())
         fee_notice = None
@@ -126,8 +136,21 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
     elif action in {"reopen", "return_to_draft"}: payload.update(public_token=None, token_revoked_at=_now() if action == "reopen" else card.get("token_revoked_at"), revision=(int(card.get("revision") or 1) + 1 if action == "reopen" else card.get("revision", 1)))
     updated = _rows(supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).eq("status", old).execute())
     if not updated: _fail(409, "concurrent_transition: This report card has already moved to another stage. Refresh the page.")
-    row = updated[0]; _event(user, row, old, new, action, reason)
-    await log_activity(action=f"report_cards.{action}", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"], metadata={"student_id": student_id, "term_id": term_id, "from": old, "to": new})
+    row = updated[0]
+    if action == "approve_class":
+        _event(user, row, "submitted", "reviewed", "review", reason)
+        _event(user, row, "reviewed", "approved", "approve", reason)
+        for stage in ("review", "approve"):
+            await log_activity(
+                action=f"report_cards.{stage}", school_id=_sid(user),
+                user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"],
+                metadata={"student_id": student_id, "term_id": term_id,
+                          "from": "submitted" if stage == "review" else "reviewed",
+                          "to": "reviewed" if stage == "review" else "approved"},
+            )
+    else:
+        _event(user, row, old, new, action, reason)
+        await log_activity(action=f"report_cards.{action}", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"], metadata={"student_id": student_id, "term_id": term_id, "from": old, "to": new})
     return row
 
 FLOW = [
@@ -195,12 +218,12 @@ def _next_action(rows, is_admin, is_class_teacher, writable, hold_enabled):
 
     if is_admin:
         stages = [
-            ("review", "submitted", "Review class", "Not in Submitted.",
-             "students are submitted and waiting for admin review."),
-            ("approve", "reviewed", "Approve class", "Not in Reviewed.",
-             "students are reviewed and waiting for admin approval."),
             ("release", "approved", "Release approved cards", "Not in Approved.",
              "students are approved and ready to be released."),
+            ("approve_class", "submitted", "Approve class", "Not in Submitted.",
+             "students are submitted and waiting for admin approval."),
+            ("approve", "reviewed", "Approve class", "Not in Reviewed.",
+             "students are reviewed and waiting for admin approval."),
         ]
         for action, stage, label, reason, suffix in stages:
             eligible = [r for r in rows if r["status"] == stage and not r.get("hold_reason")]
@@ -271,7 +294,7 @@ async def status_for_arm(user, term_id, class_id, arm=None):
         actions = []
         if writable:
             if is_admin:
-                if status == "submitted": actions = ["review", "return_to_draft"]
+                if status == "submitted": actions = ["approve_class", "return_to_draft"]
                 elif status == "reviewed": actions = ["approve", "return_to_draft"]
                 elif status in {"approved", "released"}: actions = ["reopen"]
             elif is_class_teacher and status == "draft" and student.get("complete"):
@@ -312,7 +335,7 @@ async def status_for_arm(user, term_id, class_id, arm=None):
             incomplete = [r for r in rows if not r["complete"]]
             blocked = ("Submit class needs every student in the arm to be complete. Missing scores: "
                        + _missing_text(incomplete) + ".")
-        elif next_action["action"] in ("approve", "release"):
+        elif next_action["action"] in ("approve", "approve_class", "release"):
             in_progress = [r for r in rows if r["status"] == "draft"]
             if in_progress:
                 blocked = ("This action is blocked until every student has been submitted. "
