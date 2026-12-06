@@ -214,4 +214,4 @@ The school-dashboard `ClassResults.jsx` page drives the class-level workflow, an
 
 The workflow regression suite is in `backend/tests/test_report_workflow.py`; it covers transition tables, roles, token properties, bulk failure isolation, migration invariants, locked states, and link-management authorization. Database trigger execution and true multi-statement transaction behavior require a live Postgres/Supabase environment and are represented by migration-level assertions in the local suite.
 
-Verification (fresh run on branch feat/modules-trial-mode): full backend suite passes 224 tests (was 203 at the start of this pass, above the 203 minimum), and both `school-dashboard` and `super-admin` Vite production builds succeed.
+Verification (fresh run on branch feat/modules-trial-mode): full backend suite passes 249 tests (was 224 at the start of this pass, above that baseline), and both `school-dashboard` and `super-admin` Vite production builds succeed. Render tests were not run because no DOM testing library is installed; static source-level layout/regression checks run with `node --test tests/*.test.mjs` in `school-dashboard` (7 passing).
