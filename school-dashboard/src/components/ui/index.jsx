@@ -7,27 +7,36 @@ import { X } from 'lucide-react'
 import clsx from 'clsx'
 
 // ── Button ────────────────────────────────────────────────────
-export function Button({ children, variant = 'primary', size = 'md', loading, className, ...props }) {
-  const base = 'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-all duration-150 cursor-pointer border-0 outline-none'
-
-  const variants = {
-    primary: 'bg-gold text-navy font-semibold hover:brightness-110 active:scale-95',
-    secondary: 'bg-navy-800 text-slate-200 border border-white/10 hover:bg-navy-700 active:scale-95',
-    danger: 'bg-red-500/15 text-red-400 border border-red-500/20 hover:bg-red-500/25 active:scale-95',
-    ghost: 'text-slate-400 hover:text-white hover:bg-white/5 active:scale-95',
-    success: 'bg-green-500/15 text-green-400 border border-green-500/20 hover:bg-green-500/25 active:scale-95',
+// Styles are applied inline so every variant is visible even though the
+// utility-style class names are not defined in the global stylesheet.
+export function Button({ children, variant = 'primary', size = 'md', loading, className, style, ...props }) {
+  const variantStyles = {
+    primary: { background: 'var(--gold-500)', color: 'var(--navy-950)', fontWeight: 600 },
+    secondary: { background: 'var(--navy-800)', color: 'var(--slate-200)', border: '1px solid var(--border)' },
+    danger: { background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)' },
+    ghost: { background: 'transparent', color: 'var(--slate-400)' },
+    success: { background: 'rgba(34,197,94,0.15)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.25)' },
   }
-
-  const sizes = {
-    sm: 'px-3 py-1.5 text-xs',
-    md: 'px-4 py-2.5 text-sm',
-    lg: 'px-6 py-3 text-base',
+  const sizeStyles = {
+    sm: { padding: '6px 12px', fontSize: 12 },
+    md: { padding: '10px 16px', fontSize: 14 },
+    lg: { padding: '12px 24px', fontSize: 16 },
   }
-
+  const baseStyle = {
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+    fontFamily: 'var(--font-body)', fontWeight: 500, borderRadius: 'var(--radius-sm)',
+    cursor: 'pointer', border: '1px solid transparent', outline: 'none',
+    transition: 'filter 0.15s, transform 0.15s', whiteSpace: 'nowrap',
+    ...sizeStyles[size], ...(variantStyles[variant] || variantStyles.primary),
+    ...(loading ? { opacity: 0.6, pointerEvents: 'none' } : {}),
+    ...style,
+  }
   return (
     <button
-      className={clsx(base, variants[variant], sizes[size], loading && 'opacity-60 pointer-events-none', className)}
-      style={variant === 'primary' ? { background: 'var(--gold-500)', color: 'var(--navy-950)' } : {}}
+      className={clsx('ds-button', className)}
+      style={baseStyle}
+      onMouseEnter={e => { e.currentTarget.style.filter = 'brightness(1.12)' }}
+      onMouseLeave={e => { e.currentTarget.style.filter = '' }}
       disabled={loading || props.disabled}
       {...props}
     >

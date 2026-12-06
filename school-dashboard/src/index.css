@@ -72,6 +72,16 @@ html, body, #root {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The staging banner is a normal flow sibling above the app shell. The root
+   is a column so the shell takes the remaining viewport height instead of a
+   fixed 100vh that would push its bottom off screen. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
 h1, h2, h3 {
   font-family: var(--font-display);
   font-weight: 600;
@@ -171,8 +181,9 @@ tbody tr:last-child td { border-bottom: none; }
 .app-shell {
   width: 100%;
   min-width: 0;
-  height: 100vh !important;
-  height: 100dvh !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
 }
 .app-sidebar,
 .app-main-column,

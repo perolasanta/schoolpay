@@ -29,7 +29,10 @@ const selectStyle = {
   color: 'var(--text-primary)', width: '100%', fontSize: 13,
 }
 const thStyle = { textAlign: 'left', fontSize: 11, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '8px 10px' }
-const tdStyle = { padding: '8px 10px', fontSize: 13, borderTop: '1px solid var(--border)' }
+const tdStyle = {
+  padding: '8px 10px', fontSize: 13, borderTop: '1px solid var(--border)',
+  whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word', minWidth: 0,
+}
 
 function SectionCard({ title, hint, children }) {
   return (
@@ -187,7 +190,7 @@ export default function ReportCardsSetup() {
       {loading && <Spinner />}
 
       {!loading && (
-        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))' }}>
+        <div style={{ display: 'grid', gap: 16, width: '100%', minWidth: 0, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))' }}>
           <SectionCard title="Subjects" hint="Add a subject once; then map it to classes.">
             <div className="table-wrap"><table style={{ minWidth: 380 }}>
               <thead><tr><th style={thStyle}>Name</th><th style={thStyle}>Code</th><th style={thStyle}>Status</th><th style={thStyle} /></tr></thead>

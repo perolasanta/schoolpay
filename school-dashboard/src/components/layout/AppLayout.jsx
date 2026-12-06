@@ -222,7 +222,7 @@ useEffect(() => {
   const info = roleInfo(user?.role)
 
   return (
-    <div className="app-shell" style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+    <div className="app-shell" style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
 
       {/* Mobile overlay */}
       {open && (
@@ -250,6 +250,7 @@ useEffect(() => {
         display: 'flex',
         flexDirection: 'column',
         flexShrink: 0,
+        minHeight: 0,
         zIndex: 40,
       }}>
         {/* Logo */}
