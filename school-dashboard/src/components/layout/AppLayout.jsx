@@ -128,6 +128,22 @@ useEffect(() => {
     closeDrawer()
   }, [location.pathname, closeDrawer])
 
+  // Keep the group containing the current page open, and always keep
+  // Report Cards open for teachers (their whole navigation is that group).
+  useEffect(() => {
+    const current = (ROLE_GROUPS[user?.role] || []).find(
+      group => group.ids.some(id => ITEM_REGISTRY[id]?.to === location.pathname)
+    )
+    const always = user?.role === 'teacher' ? 'Report Cards' : null
+    if (!current && !always) return
+    setOpenGroups(prev => {
+      const next = new Set(prev)
+      if (current) next.add(current.header)
+      if (always) next.add(always)
+      return next
+    })
+  }, [location.pathname, user?.role])
+
   useEffect(() => {
     if (sidebarRef.current) {
       sidebarRef.current.inert = !open && window.matchMedia('(max-width: 1023px)').matches

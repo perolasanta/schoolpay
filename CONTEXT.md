@@ -139,6 +139,8 @@ The school-dashboard sidebar (`src/components/layout/AppLayout.jsx`, order drive
 - `bursar` / `demo_viewer`: Daily (Dashboard, Students, Record Payment, Approvals), Fees (Invoices, Debtors, Daily Collection, Reports), then Modules.
 - `accountant`: Daily (Dashboard), Fees (Invoices, Debtors, Daily Collection, Reports), then Modules.
 
+The group containing the current route auto-expands on navigation, and the Report Cards group is always expanded for teachers; nothing else in the sidebar changes.
+
 ## Backend modules
 
 - `backend/app/api/v1/endpoints/`: API route handlers by domain (auth, students, academic, fees, payments, pay page, uploads, reports, SMS, school settings, platform administration, internal integrations, and webhooks).

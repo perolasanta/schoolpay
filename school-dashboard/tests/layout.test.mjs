@@ -29,6 +29,13 @@ test('main area is the only scrolling region', () => {
   assert.match(css, /\.app-main-content\s*\{\s*min-height:\s*0/)
 })
 
+test('sidebar auto-expands the current group and Report Cards for teachers', () => {
+  const jsx = read('src/components/layout/AppLayout.jsx')
+  assert.ok(jsx.includes('ITEM_REGISTRY[id]?.to === location.pathname'))
+  assert.ok(jsx.includes("user?.role === 'teacher' ? 'Report Cards' : null"))
+  assert.ok(jsx.includes('setOpenGroups(prev =>'))
+})
+
 test('shared Modal keeps header and footer visible and scrolls only the body', () => {
   const ui = read('src/components/ui/index.jsx')
   assert.match(ui, /export function Modal\(\{[^}]*footer[^}]*dismissible/)
