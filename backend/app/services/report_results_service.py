@@ -129,9 +129,11 @@ async def get_remarks(user: CurrentUser, term_id: str, student_id: str) -> dict:
     school_id = str(user.school_id)
     term = _term_session(school_id, term_id)
     enrollment = _enrollment_for_student(school_id, student_id, str(term["session_id"]))
-    await _teacher_scope(
+    scope = await _teacher_scope(
         user, str(enrollment["class_id"]), enrollment.get("arm"), str(term["session_id"])
     )
+    if scope == "subject_teacher":
+        raise _fail(status.HTTP_403_FORBIDDEN, "class_teacher_only: Only the class teacher may open remarks.")
     rows = _select("student_remarks", school_id, student_id=student_id, term_id=term_id)
     return rows[0] if rows else {
         "student_id": student_id, "term_id": term_id,

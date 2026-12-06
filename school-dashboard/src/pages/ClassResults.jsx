@@ -41,7 +41,7 @@ export default function ClassResults() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'school_admin'
   const [terms, setTerms] = useState([])
-  const [classes, setClasses] = useState([])
+  const [arms, setArms] = useState([])
   const [termId, setTermId] = useState('')
   const [classId, setClassId] = useState('')
   const [arm, setArm] = useState('')
@@ -62,14 +62,19 @@ export default function ClassResults() {
   useEffect(() => {
     Promise.all([
       api.get('/academic/terms'),
-      api.get('/academic/classes'),
       api.get('/modules'),
-    ]).then(([t, c, m]) => {
+    ]).then(([t, m]) => {
       setTerms(t.data?.data || [])
-      setClasses(c.data?.data || [])
       setModule((m.data?.data || []).find(x => x.module_key === 'report_cards'))
     }).catch(() => toast.error('Could not load results setup.'))
   }, [])
+
+  useEffect(() => {
+    if (!termId) { setArms([]); setClassId(''); setArm(''); return }
+    api.get(`/report-cards/my-arms?term_id=${encodeURIComponent(termId)}`)
+      .then(r => { setArms(r.data?.data || []); setClassId(''); setArm('') })
+      .catch(e => toast.error(friendlyError(e)))
+  }, [termId])
 
   const load = async () => {
     if (!termId || !classId) return
@@ -358,11 +363,15 @@ export default function ClassResults() {
         </Select>
         <Select label="Class" value={classId} onChange={e => { setClassId(e.target.value); setArm(''); }}>
           <option value="">Select class…</option>
-          {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {[...new Map(arms.map(a => [a.class_id, { id: a.class_id, name: a.class_name || a.class_id }])).values()].map(c => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
         </Select>
         <Select label="Arm" value={arm} onChange={e => setArm(e.target.value)}>
           <option value="">Whole class</option>
-          <option value="A">A</option><option value="B">B</option><option value="C">C</option>
+          {[...new Set(arms.filter(a => a.class_id === classId).map(a => a.arm).filter(Boolean))].map(a => (
+            <option key={a} value={a}>{a}</option>
+          ))}
         </Select>
       </div>
 

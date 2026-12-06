@@ -334,6 +334,51 @@ def _assignment_table(kind: str) -> str:
     raise _fail(status.HTTP_400_BAD_REQUEST, "Unknown assignment type.")
 
 
+async def list_my_arms(user: CurrentUser, term_id: Optional[str] = None) -> list[dict]:
+    """Class/arm options the caller may open (with the scope that grants them).
+
+    Admins get every armed class for the term's session. Teachers get only
+    their class-teacher arms and their subject-teacher arms, so the Remarks
+    and Class Results pickers cannot offer a class/arm they cannot access.
+    """
+    await _check_module(user)
+    if user.role not in ("teacher", "school_admin"):
+        raise _fail(status.HTTP_403_FORBIDDEN, "Only teachers and admins have report-card arms.")
+    school_id = _school_id(user)
+    session_id: Optional[str] = None
+    if term_id:
+        terms = _select("terms", school_id, id=str(term_id))
+        if not terms:
+            raise _fail(status.HTTP_404_NOT_FOUND, "term_not_found: Term does not belong to this school.")
+        session_id = str(terms[0]["session_id"])
+
+    class_names = {str(row["id"]): row.get("name") for row in _select("classes", school_id)}
+    arms: dict[tuple[str, Optional[str]], str] = {}
+
+    if user.role == "school_admin":
+        for enrollment in _select("student_enrollments", school_id, is_active=True):
+            if session_id and str(enrollment.get("session_id")) != session_id:
+                continue
+            key = (str(enrollment["class_id"]), enrollment.get("arm") or None)
+            arms[key] = "admin"
+    else:
+        for table, scope in (
+            ("class_teacher_assignments", "class_teacher"),
+            ("subject_teacher_assignments", "subject_teacher"),
+        ):
+            for row in _select(table, school_id, user_id=str(user.user_id), is_active=True):
+                if session_id and str(row.get("session_id")) != session_id:
+                    continue
+                key = (str(row["class_id"]), row.get("arm") or None)
+                if key not in arms or scope == "class_teacher":
+                    arms[key] = scope
+
+    return [
+        {"class_id": class_id, "class_name": class_names.get(class_id), "arm": arm, "scope": scope}
+        for (class_id, arm), scope in sorted(arms.items())
+    ]
+
+
 def _covers_arm(row_arm: Optional[str], wanted_arm: Optional[str]) -> bool:
     """A NULL arm covers every arm; a NULL wanted arm means whole class."""
     return (row_arm or None) is None or (wanted_arm or None) is None or str(row_arm) == str(wanted_arm)

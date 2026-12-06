@@ -221,6 +221,11 @@ async def my_assignments(term_id: Optional[str] = None, user: CurrentUser = SCOR
     return APIResponse(data=await service.list_my_assignments(user, term_id))
 
 
+@router.get("/my-arms", response_model=APIResponse[list[dict[str, Any]]])
+async def my_arms(term_id: Optional[str] = None, user: CurrentUser = SCORE_USER):
+    return APIResponse(data=await service.list_my_arms(user, term_id))
+
+
 @router.get("/scores/grid", response_model=APIResponse[schemas.ScoreGridResponse])
 async def score_grid(
     class_id: str,
