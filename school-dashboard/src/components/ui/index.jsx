@@ -206,7 +206,6 @@ export function Modal({ title, children, footer, onClose, width = 480, dismissib
       if (scrollbarWidth > 0) main.style.setProperty('--drawer-scrollbar-compensation', `${scrollbarWidth}px`)
     }
     return () => {
-      document.removeEventListener('keydown', handleKey)
       body.style.overflow = previousBodyOverflow
       if (main) {
         main.style.overflowY = previousMainOverflow

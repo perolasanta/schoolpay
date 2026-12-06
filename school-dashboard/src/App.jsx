@@ -28,6 +28,7 @@ import ChangePassword  from './pages/ChangePassword'
 import ForgotPassword  from './pages/ForgotPassword'
 import ResetPassword   from './pages/ResetPassword'
 import Modules         from './pages/Modules'
+import ReportCardErrorBoundary from './components/ReportCardErrorBoundary'
 import ReportCardsSetup from './pages/ReportCardsSetup'
 import ScoreEntry       from './pages/ScoreEntry'
 import ReportSettings   from './pages/ReportSettings'
@@ -112,12 +113,12 @@ export default function App() {
           <Route path="/daily-collection"element={<RoleGuard routeId="daily-collection"><DailyCollection /></RoleGuard>} />
           <Route path="/reports"         element={<RoleGuard routeId="reports"><Reports /></RoleGuard>} />
           <Route path="/modules"         element={<RoleGuard routeId="modules"><Modules /></RoleGuard>} />
-          <Route path="/report-cards/setup" element={<RoleGuard routeId="report-cards-setup"><ReportCardsSetup /></RoleGuard>} />
-          <Route path="/report-cards/scores" element={<RoleGuard routeId="score-entry"><ScoreEntry /></RoleGuard>} />
-          <Route path="/report-cards/settings" element={<RoleGuard routeId="report-card-settings"><ReportSettings /></RoleGuard>} />
-          <Route path="/report-cards/grades" element={<RoleGuard routeId="grade-scale"><GradeScale /></RoleGuard>} />
-          <Route path="/report-cards/remarks" element={<RoleGuard routeId="report-remarks"><ReportRemarks /></RoleGuard>} />
-          <Route path="/report-cards/results" element={<RoleGuard routeId="class-results"><ClassResults /></RoleGuard>} />
+          <Route path="/report-cards/setup" element={<ReportCardErrorBoundary><RoleGuard routeId="report-cards-setup"><ReportCardsSetup /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/scores" element={<ReportCardErrorBoundary><RoleGuard routeId="score-entry"><ScoreEntry /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/settings" element={<ReportCardErrorBoundary><RoleGuard routeId="report-card-settings"><ReportSettings /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/grades" element={<ReportCardErrorBoundary><RoleGuard routeId="grade-scale"><GradeScale /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/remarks" element={<ReportCardErrorBoundary><RoleGuard routeId="report-remarks"><ReportRemarks /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/results" element={<ReportCardErrorBoundary><RoleGuard routeId="class-results"><ClassResults /></RoleGuard></ReportCardErrorBoundary>} />
 
           {/* Default — each role goes to their correct home */}
           <Route path="/"  element={<HomeRedirect />} />

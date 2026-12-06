@@ -94,6 +94,7 @@ export default function ClassResults() {
   useEffect(() => { load() }, [termId, classId, arm])
 
   const next = statusInfo?.next_action || null
+  const flow = (statusInfo && Array.isArray(statusInfo.flow)) ? statusInfo.flow : []
   const workflowByStudent = (statusInfo?.students || []).reduce((acc, row) => {
     acc[row.student_id] = row
     return acc
@@ -101,8 +102,8 @@ export default function ClassResults() {
 
   const students = (data && data.students) || []
   const incomplete = (data && data.incomplete) || []
-  const held = (statusInfo?.students || []).filter(s => s.hold_reason)
-  const released = (statusInfo?.students || []).filter(s => s.status === 'released')
+  const held = Array.isArray(statusInfo?.students) ? statusInfo.students.filter(s => s.hold_reason) : []
+  const released = Array.isArray(statusInfo?.students) ? statusInfo.students.filter(s => s.status === 'released') : []
 
   const toggleSelect = (studentId) => {
     setSelected(prev => {
@@ -119,14 +120,14 @@ export default function ClassResults() {
     if (!next) return
     const ids = selectMode && selected.size > 0
       ? next.student_ids.filter(id => selected.has(id))
-      : next.student_ids
+      : (next.student_ids || [])
     if (!ids.length) return
     setConfirm({
       action: next.action,
       label: next.label,
       affected: ids.length,
-      skipped: next.skipped_count,
-      skippedList: next.skipped,
+      skipped: next.skipped_count || 0,
+      skippedList: Array.isArray(next.skipped) ? next.skipped : [],
       targetIds: ids,
     })
     setOutcomes(null)
@@ -350,7 +351,7 @@ export default function ClassResults() {
             <section className="card" style={{ minWidth: 0, marginBottom: 18 }}>
               <h2 style={{ fontSize: 17, fontFamily: 'var(--font-display)', margin: '0 0 10px' }}>Report card flow</h2>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                {statusInfo.flow.map(f => {
+                {flow.map(f => {
                   const current = f.status === statusInfo.current_stage
                   return (
                     <span key={f.status} style={{
@@ -363,13 +364,13 @@ export default function ClassResults() {
                     </span>
                   )
                 })}
-                {statusInfo.counts.held > 0 && (
+                {(statusInfo.counts?.held || 0) > 0 && (
                   <span style={{ padding: '6px 10px', borderRadius: 20, fontSize: 12.5, fontWeight: 600, border: '1px solid rgba(239,68,68,0.25)', color: '#f87171' }}>
-                    Held: {statusInfo.counts.held}
+                    Held: {statusInfo.counts?.held || 0}
                   </span>
                 )}
               </div>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>{statusInfo.message}</p>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>{statusInfo.message || 'Choose a term and class to see the workflow.'}</p>
               {next && (
                 <div style={{ marginTop: 14 }}>
                   <Button
