@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
+import friendlyError from '../lib/friendlyError'
 import { useAuth } from '../lib/auth'
 import { Button, Input, Skeleton } from './ui'
 
@@ -28,12 +29,6 @@ const MODULE_LABELS = {
   lesson_notes: 'Lesson Notes',
 }
 
-const errorText = (err, fallback) => {
-  const detail = err?.response?.data?.detail
-  if (typeof detail === 'string') return detail
-  return detail?.message || fallback
-}
-
 function ModuleRow({ module, schoolId, canWrite, onChanged }) {
   const [showActivate, setShowActivate] = useState(false)
   const [reference, setReference] = useState('')
@@ -49,7 +44,7 @@ function ModuleRow({ module, schoolId, canWrite, onChanged }) {
       toast.success(label)
       await onChanged()
     } catch (err) {
-      toast.error(errorText(err, `Failed to ${path}`))
+      toast.error(friendlyError(err))
     } finally {
       setBusy(false)
     }

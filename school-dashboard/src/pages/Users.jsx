@@ -42,7 +42,7 @@ export default function Users() {
       toast.success(`User ${action}d`)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Action failed')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -52,7 +52,7 @@ export default function Users() {
       toast.success('Role updated')
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to update role')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -63,7 +63,7 @@ export default function Users() {
     toast.success(`${userName} removed`)
     load()
   } catch (err) {
-    toast.error(err.response?.data?.detail || 'Failed to remove user')
+    toast.error(friendlyError(err))
   }
 }
 
@@ -240,7 +240,7 @@ function InviteModal({ onClose }) {
       toast.success(`${form.full_name} invited as ${selectedRole.label}`)
       onClose()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to create user')
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }

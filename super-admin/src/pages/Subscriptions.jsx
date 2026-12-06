@@ -39,7 +39,7 @@ export default function Subscriptions() {
       setMarkModal(null)
       setMarkForm({ payment_reference: '', notes: '' })
       load()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setMarking(false) }
   }
 

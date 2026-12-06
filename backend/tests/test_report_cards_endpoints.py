@@ -41,9 +41,9 @@ def stub(monkeypatch):
         calls.append(("subjects", str(current.school_id)))
         return [{"id": SUBJ_A, "name": "Maths"}]
 
-    async def assignments(current):
+    async def assignments(current, term_id=None):
         calls.append(("my_assignments", str(current.user_id)))
-        return {"subject_teacher": [], "class_teacher": []}
+        return {"subject_teacher": [], "class_teacher": [], "scorable": []}
 
     async def bulk(current, data):
         calls.append(("bulk", str(current.school_id), data))

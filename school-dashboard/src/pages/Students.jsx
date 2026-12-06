@@ -200,7 +200,7 @@ export default function Students() {
       if (view === 'classes') refreshSummary()
       else loadStudents()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to add student')
+      toast.error(friendlyError(err))
     } finally { setAddSaving(false) }
   }
 
@@ -219,7 +219,7 @@ export default function Students() {
       toast.success(res.data.message)
       refreshSummary()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Import failed. Check your file and try again.')
+      toast.error(friendlyError(err))
     } finally { setImporting(false) }
   }
 

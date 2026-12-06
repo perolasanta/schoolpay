@@ -18,7 +18,7 @@ export default function Login() {
       await login(form.email, form.password)
       navigate('/dashboard')
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Invalid credentials')
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }

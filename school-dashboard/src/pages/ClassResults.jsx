@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
+import friendlyError from '../lib/friendlyError'
 import { useAuth } from '../lib/auth'
 import { PageHeader, Button, Select, Spinner, Modal } from '../components/ui'
 
@@ -91,7 +92,7 @@ export default function ClassResults() {
     } catch (e) {
       setData(null)
       setStatuses([])
-      toast.error(e.response?.data?.detail || 'Could not load class results.')
+      toast.error(friendlyError(e))
     } finally {
       setLoading(false)
     }
@@ -231,7 +232,7 @@ export default function ClassResults() {
       })
       setOutcomes(res.data?.data || [])
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Bulk action failed')
+      toast.error(friendlyError(e))
     } finally {
       setActing(false)
       setConfirm(null)
@@ -264,7 +265,7 @@ export default function ClassResults() {
       toast.success(`${STATUS_LABEL[action] || action} complete`)
       load()
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Action failed')
+      toast.error(friendlyError(e))
     }
   }
 
@@ -280,7 +281,7 @@ export default function ClassResults() {
       await api.post(`/report-cards/workflow/revoke-link?term_id=${termId}&student_id=${studentId}`)
       toast.success('Link revoked')
       load()
-    } catch (e) { toast.error(e.response?.data?.detail || 'Could not revoke link.') }
+    } catch (e) { toast.error(friendlyError(e)) }
   }
 
   const download = async (path) => {
@@ -293,7 +294,7 @@ export default function ClassResults() {
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Could not generate PDF preview.')
+      toast.error(friendlyError(e))
     }
   }
 

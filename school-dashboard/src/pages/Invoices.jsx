@@ -81,7 +81,7 @@ export default function Invoices() {
       setShowGenModal(false)
       loadInvoices()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Generation failed')
+      toast.error(friendlyError(err))
     } finally {
       setGenerating(false)
     }
@@ -188,7 +188,7 @@ export default function Invoices() {
     if (!detail && err.response?.data instanceof Blob) {
       try { detail = JSON.parse(await err.response.data.text()).detail } catch {}
     }
-    toast.error(detail || 'Could not download receipt. Please try again.')
+    toast.error(friendlyError(detail))
   }
 }
                   return (

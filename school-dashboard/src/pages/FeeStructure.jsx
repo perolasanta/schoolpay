@@ -150,7 +150,7 @@ if (editStructure) {
       loadStructures(form.term_id || selectedTerm)
 
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to save fee structure')
+      toast.error(friendlyError(err))
     } finally { setSaving(false) }
   }
 

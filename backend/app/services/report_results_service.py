@@ -55,9 +55,9 @@ async def get_settings(user: CurrentUser) -> dict:
 async def upsert_settings(user: CurrentUser, data: dict) -> dict:
     access = await require_module(MODULE_KEY, write=True)(user)
     if not access["can_write"]:
-        raise _fail(status.HTTP_403_FORBIDDEN, "module_read_only: Report cards are read-only.")
+        raise _fail(status.HTTP_403_FORBIDDEN, "module_read_only: Report cards are read-only for your school. Contact SchoolPay to unlock them.")
     if user.role != "school_admin":
-        raise _fail(status.HTTP_403_FORBIDDEN, "school_admin_required: Report settings are admin-only.")
+        raise _fail(status.HTTP_403_FORBIDDEN, "school_admin_required: Only a school administrator can change report settings.")
     payload = {"school_id": str(user.school_id)}
     for key in (
         "template_key", "school_motto", "headteacher_name", "show_position",
@@ -83,7 +83,7 @@ async def upsert_settings(user: CurrentUser, data: dict) -> dict:
 def _term_session(school_id: str, term_id: str) -> dict:
     terms = _select("terms", school_id, id=term_id)
     if not terms:
-        raise _fail(status.HTTP_404_NOT_FOUND, "term_not_found")
+        raise _fail(status.HTTP_404_NOT_FOUND, "term_not_found: The selected term was not found.")
     return terms[0]
 
 
@@ -93,7 +93,7 @@ def _enrollment_for_student(school_id: str, student_id: str, session_id: str) ->
         session_id=session_id, is_active=True,
     )
     if not rows:
-        raise _fail(status.HTTP_404_NOT_FOUND, "student_not_enrolled")
+        raise _fail(status.HTTP_404_NOT_FOUND, "student_not_enrolled: The student is not enrolled for this term.")
     return rows[0]
 
 
@@ -150,7 +150,7 @@ async def put_remark(user: CurrentUser, term_id: str, student_id: str, data: dic
     if scope == "subject_teacher":
         raise _fail(status.HTTP_403_FORBIDDEN, "class_teacher_only: Only the class teacher may write remarks.")
     if user.role == "teacher" and "principal_remark" in data:
-        raise _fail(status.HTTP_403_FORBIDDEN, "principal_remark_admin_only")
+        raise _fail(status.HTTP_403_FORBIDDEN, "principal_remark_admin_only: Only a school administrator can edit the principal remark.")
 
     # Remark locking: school_admin may edit BOTH remark fields while a card is
     # Draft, Submitted or Reviewed (without returning it to Draft). Teachers
@@ -171,13 +171,13 @@ async def put_remark(user: CurrentUser, term_id: str, student_id: str, data: dic
         if card_status in {"approved", "released"}:
             raise _fail(
                 status.HTTP_409_CONFLICT,
-                "remark_edit_requires_reopen: Reopen the card before editing remarks.",
+                "remark_edit_requires_reopen: This report card must be reopened before remarks can be edited. Ask the school admin to reopen it.",
             )
     else:
         if card_status != "draft":
             raise _fail(
                 status.HTTP_409_CONFLICT,
-                "remarks_locked_after_submit: Remarks cannot be edited after submission.",
+                "remark_locked_after_submit: This report card has been submitted, so remarks can no longer be edited. Ask the school admin to return it to draft.",
             )
 
     payload = {"school_id": school_id, "student_id": student_id, "term_id": term_id}
@@ -263,14 +263,14 @@ async def get_pdf_cards(
         arm = enrollment.get("arm")
 
     if not class_id:
-        raise _fail(status.HTTP_400_BAD_REQUEST, "class_id is required")
+        raise _fail(status.HTTP_400_BAD_REQUEST, "A class is required to load results.")
 
     result = await get_results(user, term_id, class_id, arm)
     students = result["students"]
     if student_id:
         students = [row for row in students if row["student_id"] == str(student_id)]
         if not students:
-            raise _fail(status.HTTP_404_NOT_FOUND, "student_not_in_results")
+            raise _fail(status.HTTP_404_NOT_FOUND, "student_not_in_results: The student has no results for this term.")
 
     cards = []
     frozen_rows = _rows(

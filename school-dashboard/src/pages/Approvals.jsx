@@ -105,7 +105,7 @@ export default function Approvals() {
       toast.success(action === 'approved' ? 'Payment approved — SMS sent to parent' : 'Payment rejected')
       setPending(p => p.filter(x => x.id !== paymentId))
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Action failed')
+      toast.error(friendlyError(err))
     } finally {
       setActionLoading(null)
     }

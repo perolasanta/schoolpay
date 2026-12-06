@@ -39,7 +39,7 @@ export default function Team() {
       toast.success(`Team member ${action}d`)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Action failed')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -49,7 +49,7 @@ export default function Team() {
       toast.success('Role updated')
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -60,7 +60,7 @@ export default function Team() {
       toast.success(`${name} removed`)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to remove member')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -217,7 +217,7 @@ function InviteTeamModal({ onClose }) {
       toast.success(`${form.full_name} added to platform team`)
       onClose()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to create user')
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }

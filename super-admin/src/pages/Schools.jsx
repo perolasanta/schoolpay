@@ -143,7 +143,7 @@ export default function Schools() {
       toast.success('School activated')
       load()
       if (detail?.id === schoolId) setDetail(d => ({ ...d, subscription_status: 'active' }))
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setActionLoading(null) }
   }
 
@@ -155,7 +155,7 @@ export default function Schools() {
       toast.success('School suspended')
       load()
       if (detail?.id === schoolId) setDetail(d => ({ ...d, subscription_status: 'suspended' }))
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setActionLoading(null) }
   }
 
@@ -170,7 +170,7 @@ export default function Schools() {
       } : prev)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to update online payments')
+      toast.error(friendlyError(err))
     } finally {
       setOnlineLoading(null)
     }
@@ -192,7 +192,7 @@ export default function Schools() {
       toast.success('Bank account marked as verified')
       if (detail) await openDetail(detail)
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to verify bank account')
+      toast.error(friendlyError(err))
     } finally {
       setVerifyLoading(null)
     }
@@ -207,7 +207,7 @@ export default function Schools() {
       await load()
       if (detail?.id === schoolId) await openDetail(detail)
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to reset demo school')
+      toast.error(friendlyError(err))
     } finally {
       setDemoResetLoading(null)
     }
@@ -221,7 +221,7 @@ export default function Schools() {
       toast.success('Demo school seeded')
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to seed demo school')
+      toast.error(friendlyError(err))
     } finally {
       setDemoSeedLoading(false)
     }
@@ -260,7 +260,7 @@ export default function Schools() {
       }
       setLastResolvedKey(key)
     } catch (err) {
-      setResolveAccountError(err.response?.data?.detail || 'Could not verify account. Please try again.')
+      setResolveAccountError(friendlyError(err))
       setLastResolvedKey(key)
     } finally {
       setResolvingAccount(false)
@@ -296,7 +296,7 @@ export default function Schools() {
       setForm(EMPTY_FORM)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Onboarding failed. Please try again.')
+      toast.error(friendlyError(err))
     } finally {
       setSubmitting(false)
     }

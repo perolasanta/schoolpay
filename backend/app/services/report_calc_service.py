@@ -244,7 +244,7 @@ def load_arm_data(
     terms = _select("terms", school_id, id=term_id)
     if not terms:
         from fastapi import HTTPException, status
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="term_not_found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="term_not_found: The selected term was not found.")
     term = terms[0]
     session_id = str(session_id or term["session_id"])
 

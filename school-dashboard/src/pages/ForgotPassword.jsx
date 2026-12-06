@@ -17,7 +17,7 @@ export default function ForgotPassword() {
       await api.post('/auth/forgot-password', { email })
       toast.success('If the email exists, reset instructions were sent.')
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Unable to send reset email')
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }

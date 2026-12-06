@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Lock, CheckCircle2, Clock3, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
+import friendlyError from '../lib/friendlyError'
 import { useAuth } from '../lib/auth'
 import { PageHeader, Button, Skeleton } from '../components/ui'
 
@@ -82,7 +83,7 @@ export default function Modules() {
       await load()
       toast.success('Your 30-day free trial has started.')
     } catch (err) {
-      toast.error(err.response?.data?.detail?.message || err.response?.data?.detail || 'Could not start the trial.')
+      toast.error(friendlyError(err))
     } finally {
       setStarting('')
     }

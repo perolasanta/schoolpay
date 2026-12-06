@@ -37,7 +37,8 @@ async def test_wrong_roles_are_rejected_before_database_writes(monkeypatch, role
     with pytest.raises(HTTPException) as exc:
         await workflow.transition(user, "submit", "term-a", "student-a")
     assert exc.value.status_code == 403
-    assert exc.value.detail == "report_card_workflow_role_denied"
+    assert exc.value.detail.startswith("report_card_workflow_role_denied:")
+    assert "do not have permission" in exc.value.detail
 
 
 @pytest.mark.asyncio
@@ -51,7 +52,8 @@ async def test_return_and_reopen_require_reason(monkeypatch):
         with pytest.raises(HTTPException) as exc:
             await workflow.transition(user, action, "term-a", "student-a")
         assert exc.value.status_code == 400
-        assert exc.value.detail == "reason_required"
+        assert exc.value.detail.startswith("reason_required:")
+        assert "enter a reason" in exc.value.detail
 
 
 @pytest.mark.parametrize("token_bytes", [32, 48, 64])

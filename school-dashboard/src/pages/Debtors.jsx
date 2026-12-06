@@ -70,7 +70,7 @@ export default function Debtors() {
       setShowBlastModal(false)
       setCustomMsg('')
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to send SMS blast')
+      toast.error(friendlyError(err))
     } finally { setBlasting(false) }
   }
 

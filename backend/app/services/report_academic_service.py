@@ -77,7 +77,7 @@ def _get(table: str, school_id: str, record_id: str) -> dict:
         .execute()
     )
     if not rows:
-        raise _fail(status.HTTP_404_NOT_FOUND, f"{table}_not_found: Record not found in {table}")
+        raise _fail(status.HTTP_404_NOT_FOUND, f"{table}_not_found: The requested record was not found.")
     return rows[0]
 
 
@@ -95,7 +95,7 @@ def _update(table: str, school_id: str, record_id: str, payload: dict) -> dict:
         .execute()
     )
     if not rows:
-        raise _fail(status.HTTP_404_NOT_FOUND, f"{table}_not_found: Record not found in {table}")
+        raise _fail(status.HTTP_404_NOT_FOUND, f"{table}_not_found: The requested record was not found.")
     return rows[0]
 
 
@@ -208,7 +208,7 @@ async def _check_score_access(
             return
     raise _fail(
         status.HTTP_403_FORBIDDEN,
-        "teacher_not_assigned: You are not assigned to this subject/class/arm/session.",
+        "teacher_not_assigned: You are not assigned to score this subject for this class, arm and session.",
     )
 
 
@@ -539,7 +539,7 @@ async def create_component(user: CurrentUser, data: dict) -> dict:
     _require_admin(user)
     max_score = _decimal(data.get("max_score"))
     if max_score is None or max_score <= 0:
-        raise _fail(status.HTTP_400_BAD_REQUEST, "max_score must be greater than zero.")
+        raise _fail(status.HTTP_400_BAD_REQUEST, "The maximum score must be greater than zero.")
     payload = {
         "school_id": _school_id(user),
         "name": str(data["name"]).strip(),
@@ -574,7 +574,7 @@ async def update_component(user: CurrentUser, component_id: str, data: dict) -> 
     if "max_score" in data:
         value = _decimal(data["max_score"])
         if value is None or value <= 0:
-            raise _fail(status.HTTP_400_BAD_REQUEST, "max_score must be greater than zero.")
+            raise _fail(status.HTTP_400_BAD_REQUEST, "The maximum score must be greater than zero.")
         payload["max_score"] = str(value)
     if not payload:
         raise _fail(status.HTTP_400_BAD_REQUEST, "No fields to update.")
@@ -615,7 +615,7 @@ def _context_valid(
 
     subjects = _select("subjects", school_id, id=subject_id, is_active=True)
     if not subjects:
-        raise _fail(status.HTTP_404_NOT_FOUND, "subject_not_found: Active subject not found.")
+        raise _fail(status.HTTP_404_NOT_FOUND, "subject_not_found: The selected subject was not found or is inactive.")
 
     mapping = _select(
         "class_subjects", school_id, class_id=class_id, subject_id=subject_id, is_active=True

@@ -124,7 +124,7 @@ export default function Setup() {
       }
       setShowSessionModal(false)
       loadSessions()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to save session') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setSessionSaving(false) }
   }
   const setActiveSession = async (id) => {
@@ -132,7 +132,7 @@ export default function Setup() {
       await api.patch(`/academic/sessions/${id}`, { is_active: true })
       toast.success('Active session updated')
       loadSessions()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
   }
 
   // ── Terms ─────────────────────────────────────────────────
@@ -161,7 +161,7 @@ export default function Setup() {
       }
       setShowTermModal(false)
       loadTerms()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to save term') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setTermSaving(false) }
   }
   const setActiveTerm = async (id) => {
@@ -169,7 +169,7 @@ export default function Setup() {
       await api.patch(`/academic/terms/${id}`, { is_active: true })
       toast.success('Active term updated')
       loadTerms()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
   }
 
   // ── Classes ───────────────────────────────────────────────
@@ -196,7 +196,7 @@ export default function Setup() {
       }
       setShowClassModal(false)
       loadClasses()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to save class') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setClassSaving(false) }
   }
 

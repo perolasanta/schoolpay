@@ -507,7 +507,8 @@ async def test_teacher_cannot_edit_remarks_when_submitted(env):
     with pytest.raises(HTTPException) as exc:
         await results_service.put_remark(make_user("teacher", user_id=TEACHER_ID), TERM_A, STU_A, {"class_teacher_remark": "x"})
     assert exc.value.status_code == 409
-    assert "remarks_locked_after_submit" in exc.value.detail
+    assert "remark_locked_after_submit" in exc.value.detail
+    assert "ask the school admin to return it to draft" in exc.value.detail.lower()
 
 
 @pytest.mark.asyncio

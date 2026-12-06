@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Lock, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
+import friendlyError from '../lib/friendlyError'
 import { PageHeader, Button, Select, Skeleton } from '../components/ui'
 
 const sel = {
@@ -137,7 +138,7 @@ export default function ScoreEntry() {
         setValues(initial)
         setOriginal(initial)
       })
-      .catch(err => setLoadError(err.response?.data?.detail?.message || err.response?.data?.detail || 'Could not load scores.'))
+      .catch(err => setLoadError(friendlyError(err)))
       .finally(() => setLoadingGrid(false))
   }, [ready, termId, classId, subjectId, arm])
 
@@ -181,13 +182,13 @@ export default function ScoreEntry() {
       })
       const result = res.data?.data || {}
       if (result.errors?.length) {
-        toast.error(result.errors.map(e => e.message).join(' · '))
+        toast.error(result.errors.map(e => friendlyError(e.message)).join(' · '))
       } else {
         toast.success(`${result.saved} score${result.saved === 1 ? '' : 's'} saved.`)
         setOriginal({ ...values })
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail?.message || err.response?.data?.detail || 'Could not save scores.')
+      toast.error(friendlyError(err))
     } finally {
       setSaving(false)
     }

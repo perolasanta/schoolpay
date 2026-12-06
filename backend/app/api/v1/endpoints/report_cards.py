@@ -124,7 +124,7 @@ async def create_subject_teacher_assignment(
     data = _data(body)
     if not data.get("subject_id"):
         from fastapi import HTTPException, status
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="subject_id is required")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A subject is required.")
     return APIResponse(
         data=await service.create_assignment(user, "subject_teacher", data),
         message="Subject teacher assigned",
@@ -383,7 +383,7 @@ async def workflow_events(term_id: str, student_id: str, user: CurrentUser = ADM
 public_router = APIRouter(prefix='/public/report-card', tags=['Public Report Cards'])
 
 def _public_fail():
-    return HTTPException(status_code=404, detail='report_card_not_available')
+    return HTTPException(status_code=404, detail="report_card_not_available: This report card link is invalid or has been revoked.")
 
 def _check_public_rate(request: Request) -> None:
     key = request.client.host if request.client else 'unknown'

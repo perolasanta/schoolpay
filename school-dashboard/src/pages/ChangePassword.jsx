@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import api from '../lib/api'
 import { Button, Input } from '../components/ui'
 import { useAuth } from '../lib/auth'
+import friendlyError from '../lib/friendlyError'
 
 export default function ChangePassword() {
   const navigate = useNavigate()
@@ -43,8 +44,7 @@ export default function ChangePassword() {
       toast.success('Password updated successfully')
       navigate('/dashboard')
     } catch (err) {
-      const msg = err.response?.data?.detail || 'Failed to change password'
-      toast.error(msg)
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
+import friendlyError from '../lib/friendlyError'
 import { PageHeader, Button, Input, Select, Spinner } from '../components/ui'
 
 const PATHS = {
@@ -78,7 +79,7 @@ export default function ReportCardsSetup() {
         teachers: (users.data?.data || []).filter(u => u.role === 'teacher'),
       })
     } catch (err) {
-      toast.error(err.response?.data?.detail?.message || err.response?.data?.detail || 'Could not load setup data.')
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }
@@ -124,7 +125,7 @@ export default function ReportCardsSetup() {
       setEditing(prev => ({ ...prev, [kind]: null }))
       await load()
     } catch (err) {
-      toast.error(err.response?.data?.detail?.message || err.response?.data?.detail || 'Could not save.')
+      toast.error(friendlyError(err))
     } finally {
       setSaving('')
     }
@@ -149,7 +150,7 @@ export default function ReportCardsSetup() {
       toast.success('Deactivated')
       await load()
     } catch (err) {
-      toast.error(err.response?.data?.detail?.message || err.response?.data?.detail || 'Could not deactivate.')
+      toast.error(friendlyError(err))
     }
   }
 
