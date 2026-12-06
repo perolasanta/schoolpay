@@ -49,7 +49,7 @@ const ROLE_GROUPS = {
   school_admin: [
     { header: 'Daily', ids: ['dashboard', 'students', 'payments', 'approvals'] },
     { header: 'Fees', ids: ['invoices', 'debtors', 'daily-collection', 'reports'] },
-    { header: 'Report Cards', ids: ['score-entry', 'report-remarks', 'class-results'] },
+    { header: 'Report Cards', ids: ['class-results', 'report-remarks', 'score-entry'] },
     {
       header: 'Setup',
       ids: [

@@ -18,7 +18,7 @@ export const SCHOOL_PERMISSIONS = {
     nav: [
       'dashboard', 'students', 'payments', 'approvals',
       'invoices', 'debtors', 'daily-collection', 'reports',
-      'score-entry', 'report-remarks', 'class-results',
+      'class-results', 'report-remarks', 'score-entry',
       'report-cards-setup', 'grade-scale', 'report-card-settings', 'modules',
       'fee-structure', 'setup', 'subscriptions', 'promote', 'users', 'settings',
     ],
