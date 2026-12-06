@@ -103,11 +103,165 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
     await log_activity(action=f"report_cards.{action}", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"], metadata={"student_id": student_id, "term_id": term_id, "from": old, "to": new})
     return row
 
+FLOW = [
+    ("draft", "Draft"), ("submitted", "Submitted"), ("reviewed", "Reviewed"),
+    ("approved", "Approved"), ("released", "Released"),
+]
+
+
+def _staff_scope(user, term_id, class_id, arm):
+    """Return (is_admin, is_class_teacher) for this class/arm/session."""
+    if user.role == "school_admin":
+        return True, False
+    if user.role != "teacher":
+        return False, False
+    school_id = _sid(user)
+    term = _rows(supabase_admin.table("terms").select("session_id")
+                 .eq("school_id", school_id).eq("id", term_id).limit(1).execute())
+    if not term:
+        return False, False
+    rows = _rows(supabase_admin.table("class_teacher_assignments").select("id")
+                 .eq("school_id", school_id).eq("user_id", str(user.user_id))
+                 .eq("class_id", class_id).eq("session_id", term[0]["session_id"])
+                 .eq("is_active", True).execute())
+    is_ct = any((r.get("arm") or None) == (arm or None) or not r.get("arm") for r in rows)
+    return False, is_ct
+
+
+def _next_action(rows, is_admin, is_class_teacher, writable, hold_enabled):
+    """Compute the single class-level action from server-side state only."""
+    if not writable or not (is_admin or is_class_teacher):
+        return None
+
+    def skipped_for(eligible_ids, stage, reason):
+        skipped = []
+        for row in rows:
+            if str(row["student_id"]) in eligible_ids:
+                continue
+            why = reason
+            if stage == "approved" and row.get("hold_reason"):
+                why = row["hold_reason"]
+            elif stage == "draft" and not row.get("complete"):
+                missing = ", ".join(f"{m.get('subject')} — {m.get('component')}"
+                                    for m in (row.get("missing") or []))
+                why = f"Incomplete scores: {missing}." if missing else "Incomplete scores."
+            skipped.append({
+                "student_id": row["student_id"], "full_name": row.get("full_name"),
+                "reason": why,
+            })
+        return skipped
+
+    if is_admin:
+        stages = [
+            ("review", "submitted", "Review class", "Not in Submitted.",
+             "students are submitted and waiting for admin review."),
+            ("approve", "reviewed", "Approve class", "Not in Reviewed.",
+             "students are reviewed and waiting for admin approval."),
+            ("release", "approved", "Release approved cards", "Not in Approved.",
+             "students are approved and ready to be released."),
+        ]
+        for action, stage, label, reason, suffix in stages:
+            eligible = [r for r in rows if r["status"] == stage and not r.get("hold_reason")]
+            if not eligible:
+                continue
+            ids = {str(r["student_id"]) for r in eligible}
+            skipped = skipped_for(ids, stage, reason)
+            return {
+                "action": action, "label": label,
+                "student_ids": [r["student_id"] for r in eligible],
+                "count": len(eligible), "skipped_count": len(skipped), "skipped": skipped,
+                "message": f"{len(eligible)} {suffix}",
+            }
+        return None
+
+    # Class teacher: submit complete draft cards; incomplete ones are skipped.
+    eligible = [r for r in rows if r["status"] == "draft" and r.get("complete")]
+    if not eligible:
+        return None
+    ids = {str(r["student_id"]) for r in eligible}
+    skipped = skipped_for(ids, "draft", "Not in Draft.")
+    return {
+        "action": "submit", "label": "Submit class",
+        "student_ids": [r["student_id"] for r in eligible],
+        "count": len(eligible), "skipped_count": len(skipped), "skipped": skipped,
+        "message": f"{len(eligible)} students have complete scores and are ready to be submitted.",
+    }
+
+
 async def status_for_arm(user, term_id, class_id, arm=None):
-    await _access(user, False)
-    rows = _rows(supabase_admin.table("report_cards").select("*").eq("school_id", _sid(user)).eq("term_id", term_id).eq("class_id", class_id).execute())
-    if arm is not None: rows = [r for r in rows if (r.get("arm") or None) == arm]
-    return [{"student_id": r["student_id"], "status": r["status"], "revision": r["revision"], "hold_reason": r.get("hold_reason")} for r in rows]
+    """Server-driven workflow state, allowed actions and the class next step."""
+    access = await _access(user, False)
+    school_id = _sid(user)
+    writable = bool(access.get("can_write"))
+
+    # Start from the roster so students without a card still count as Draft.
+    result = await results.get_results(user, term_id, class_id, arm)
+    roster = {str(s["student_id"]): s for s in result.get("students", [])}
+
+    cards = _rows(supabase_admin.table("report_cards").select("*")
+                  .eq("school_id", school_id).eq("term_id", term_id)
+                  .eq("class_id", class_id).execute())
+    card_by_student = {}
+    for card in cards:
+        card_arm = card.get("arm") or None
+        if arm is not None and card_arm is not None and str(card_arm) != str(arm):
+            continue
+        card_by_student[str(card["student_id"])] = card
+
+    settings = _rows(supabase_admin.table("report_settings")
+                     .select("hold_until_fees_cleared").eq("school_id", school_id).limit(1).execute())
+    hold_enabled = bool(settings and settings[0].get("hold_until_fees_cleared"))
+
+    is_admin, is_class_teacher = _staff_scope(user, term_id, class_id, arm)
+
+    rows = []
+    for student_id, student in roster.items():
+        card = card_by_student.get(student_id)
+        status = card.get("status", "draft") if card else "draft"
+        hold_reason = card.get("hold_reason") if card else None
+        actions = []
+        if writable:
+            if is_admin:
+                if status == "submitted": actions = ["review", "return_to_draft"]
+                elif status == "reviewed": actions = ["approve", "return_to_draft"]
+                elif status in {"approved", "released"}: actions = ["reopen"]
+            elif is_class_teacher and status == "draft" and student.get("complete"):
+                actions = ["submit"]
+        rows.append({
+            "student_id": student_id,
+            "full_name": student.get("full_name"),
+            "status": status,
+            "revision": card.get("revision", 1) if card else 1,
+            "hold_reason": hold_reason,
+            "complete": bool(student.get("complete")),
+            "missing": student.get("missing", []),
+            "allowed_actions": actions,
+            "public_token": card.get("public_token") if status == "released" else None,
+        })
+
+    counts = {stage: 0 for stage, _ in FLOW}
+    counts["held"] = 0
+    for row in rows:
+        if row["hold_reason"]:
+            counts["held"] += 1
+        else:
+            counts[row["status"]] = counts.get(row["status"], 0) + 1
+
+    current_stage = next(
+        (stage for stage, _ in reversed(FLOW) if counts.get(stage, 0) > 0), "draft"
+    )
+    next_action = _next_action(rows, is_admin, is_class_teacher, writable, hold_enabled)
+    return {
+        "students": rows,
+        "counts": counts,
+        "flow": [{"status": stage, "label": label, "count": counts.get(stage, 0)}
+                 for stage, label in FLOW],
+        "current_stage": current_stage,
+        "next_action": next_action,
+        "hold_until_fees_cleared": hold_enabled,
+        "message": (next_action["message"] if next_action
+                    else "There is no further step for this class right now."),
+    }
 
 async def public_card(token):
     rows = _rows(supabase_admin.table("report_cards").select("id,school_id,student_id,term_id,released_at,public_token,status,token_revoked_at,current_snapshot_id").eq("public_token", token).eq("status", "released").is_("token_revoked_at", "null").limit(1).execute())

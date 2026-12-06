@@ -1,11 +1,11 @@
 // src/pages/ClassResults.jsx
-// Class-level report-card workflow: status summary, one primary bulk action,
-// per-student exception actions and a select-students mode.
+// Class-level report-card workflow. All stage rules, allowed actions and the
+// next class step come from the server (GET workflow/status); the UI only
+// renders them and collects confirmation.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  AlertCircle, CheckCircle2, Clock, Copy, Link, Edit3, X,
-  ChevronDown, RefreshCw,
+  AlertCircle, CheckCircle2, Clock, ChevronDown, RefreshCw,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
@@ -13,43 +13,40 @@ import friendlyError from '../lib/friendlyError'
 import { useAuth } from '../lib/auth'
 import { PageHeader, Button, Select, Spinner, Modal } from '../components/ui'
 
-const STATUS_ORDER = ['draft', 'submitted', 'reviewed', 'approved', 'released']
 const STATUS_LABEL = {
   draft: 'Draft', submitted: 'Submitted', reviewed: 'Reviewed',
-  approved: 'Approved', released: 'Released',
+  approved: 'Approved', released: 'Released', held: 'Held',
 }
 const STATUS_COLOR = {
   draft: '#94a3b8', submitted: '#fbbf24', reviewed: '#60a5fa',
-  approved: '#4ade80', released: '#818cf8',
+  approved: '#4ade80', released: '#818cf8', held: '#f87171',
 }
 
 function statusBadge(status, holdReason) {
-  const label = holdReason ? 'Held' : (STATUS_LABEL[status] || status)
-  const color = holdReason ? '#f87171' : (STATUS_COLOR[status] || '#94a3b8')
-  const icon = holdReason ? <AlertCircle size={10} /> : (
-    status === 'released' ? <CheckCircle2 size={10} /> : (
-      status === 'approved' ? <CheckCircle2 size={10} /> : <Clock size={10} />
-    )
-  )
-  return { label, color, icon }
+  const key = holdReason ? 'held' : status
+  return {
+    label: STATUS_LABEL[key] || status,
+    color: STATUS_COLOR[key] || '#94a3b8',
+    icon: key === 'held' ? <AlertCircle size={10} /> : (
+      status === 'draft' ? <Clock size={10} /> : <CheckCircle2 size={10} />
+    ),
+  }
 }
 
-function missingLines(student) {
-  return (student.missing || []).map(m => `${m.subject} — ${m.component}`).join(', ')
+function missingLines(missing) {
+  return (missing || []).map(m => `${m.subject} — ${m.component}`).join(', ')
 }
 
 export default function ClassResults() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'school_admin'
-  const isTeacher = user?.role === 'teacher'
   const [terms, setTerms] = useState([])
   const [classes, setClasses] = useState([])
   const [termId, setTermId] = useState('')
   const [classId, setClassId] = useState('')
   const [arm, setArm] = useState('')
   const [data, setData] = useState(null)
-  const [statuses, setStatuses] = useState([])
-  const [settings, setSettings] = useState(null)
+  const [statusInfo, setStatusInfo] = useState(null)
   const [module, setModule] = useState(null)
   const [loading, setLoading] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
@@ -60,22 +57,16 @@ export default function ClassResults() {
   const [acting, setActing] = useState(false)
 
   useEffect(() => {
-    const calls = [
+    Promise.all([
       api.get('/academic/terms'),
       api.get('/academic/classes'),
       api.get('/modules'),
-    ]
-    if (isAdmin) {
-      calls.push(api.get('/report-cards/settings').catch(() => ({ data: { data: null } })))
-    }
-    Promise.all(calls).then((results) => {
-      const [t, c, m] = results
+    ]).then(([t, c, m]) => {
       setTerms(t.data?.data || [])
       setClasses(c.data?.data || [])
       setModule((m.data?.data || []).find(x => x.module_key === 'report_cards'))
-      if (isAdmin) setSettings(results[3]?.data?.data || null)
     }).catch(() => toast.error('Could not load results setup.'))
-  }, [isAdmin])
+  }, [])
 
   const load = async () => {
     if (!termId || !classId) return
@@ -87,11 +78,11 @@ export default function ClassResults() {
         api.get(`/report-cards/workflow/status?${query}`),
       ])
       setData(r.data?.data || null)
-      setStatuses(st.data?.data || [])
+      setStatusInfo(st.data?.data || null)
       setOutcomes(null)
     } catch (e) {
       setData(null)
-      setStatuses([])
+      setStatusInfo(null)
       toast.error(friendlyError(e))
     } finally {
       setLoading(false)
@@ -100,125 +91,41 @@ export default function ClassResults() {
 
   useEffect(() => { load() }, [termId, classId, arm])
 
-  const statusByStudent = useMemo(() => {
-    const map = {}
-    for (const s of statuses) map[s.student_id] = s
-    return map
-  }, [statuses])
-
-  const statusOf = (studentId) => statusByStudent[studentId] || { status: 'draft' }
-
-  const counts = useMemo(() => {
-    const c = { draft: 0, submitted: 0, reviewed: 0, approved: 0, released: 0, held: 0 }
-    for (const s of statuses) {
-      if (s.hold_reason) { c.held += 1; continue }
-      c[s.status] = (c[s.status] || 0) + 1
-    }
-    return c
-  }, [statuses])
+  const next = statusInfo?.next_action || null
+  const workflowByStudent = (statusInfo?.students || []).reduce((acc, row) => {
+    acc[row.student_id] = row
+    return acc
+  }, {})
 
   const students = (data && data.students) || []
   const incomplete = (data && data.incomplete) || []
-  const byStudent = useMemo(() => {
-    const map = {}
-    for (const s of students) map[s.student_id] = s
-    return map
-  }, [students])
-
-  const held = statuses.filter(s => s.hold_reason)
-  const released = statuses.filter(s => s.status === 'released')
-
-  // ── Primary bulk action ──────────────────────────────────────
-  const primary = useMemo(() => {
-    const all = selectMode
-      ? [...selected].map(id => byStudent[id]).filter(Boolean)
-      : students
-    const skipped = []
-
-    if (isTeacher) {
-      const eligible = all.filter(s => statusOf(s.student_id).status === 'draft' && s.complete)
-      all.forEach(s => {
-        if (!(statusOf(s.student_id).status === 'draft' && s.complete)) {
-          skipped.push({ student_id: s.student_id, full_name: s.full_name, reason: s.complete ? 'Not in Draft' : `Incomplete: ${missingLines(s)}` })
-        }
-      })
-      if (eligible.length === 0) return null
-      return {
-        action: 'submit', label: 'Submit class', role: 'teacher',
-        eligible, skipped,
-        next: 'Submitting sends every complete student card to Submitted; incomplete students are skipped and their missing scores are listed.',
-      }
-    }
-
-    // school_admin
-    if (counts.approved > 0) {
-      const eligible = all.filter(s => statusOf(s.student_id).status === 'approved' && !statusOf(s.student_id).hold_reason)
-      all.forEach(s => {
-        if (!(statusOf(s.student_id).status === 'approved' && !statusOf(s.student_id).hold_reason)) {
-          skipped.push({ student_id: s.student_id, full_name: s.full_name, reason: 'Not in Approved' })
-        }
-      })
-      return {
-        action: 'release', label: 'Release approved cards', role: 'admin',
-        eligible, skipped,
-        next: 'Release publishes Approved cards and creates parent links. ' +
-          (settings && settings.hold_until_fees_cleared
-            ? 'Students with unpaid fee balances will stay Approved and are listed below.'
-            : ''),
-      }
-    }
-    if (counts.reviewed > 0) {
-      const eligible = all.filter(s => statusOf(s.student_id).status === 'reviewed')
-      all.forEach(s => { if (statusOf(s.student_id).status !== 'reviewed') skipped.push({ student_id: s.student_id, full_name: s.full_name, reason: 'Not in Reviewed' }) })
-      return {
-        action: 'approve', label: 'Approve class', role: 'admin',
-        eligible, skipped,
-        next: 'Approve moves every Reviewed card to Approved and snapshots it for printing.',
-      }
-    }
-    if (counts.submitted > 0) {
-      const eligible = all.filter(s => statusOf(s.student_id).status === 'submitted')
-      all.forEach(s => { if (statusOf(s.student_id).status !== 'submitted') skipped.push({ student_id: s.student_id, full_name: s.full_name, reason: 'Not in Submitted' }) })
-      return {
-        action: 'review', label: 'Review class', role: 'admin',
-        eligible, skipped,
-        next: 'Review moves every Submitted card to Reviewed so it can be approved.',
-      }
-    }
-    return null
-  }, [isTeacher, isAdmin, selectMode, selected, students, statuses, counts, settings])
-
-  const nextLine = useMemo(() => {
-    if (!primary) return 'All cards are released, or there is nothing actionable for this class.'
-    return primary.next
-  }, [primary])
+  const held = (statusInfo?.students || []).filter(s => s.hold_reason)
+  const released = (statusInfo?.students || []).filter(s => s.status === 'released')
 
   const toggleSelect = (studentId) => {
     setSelected(prev => {
-      const next = new Set(prev)
-      if (next.has(studentId)) next.delete(studentId)
-      else next.add(studentId)
-      return next
+      const nextSet = new Set(prev)
+      if (nextSet.has(studentId)) nextSet.delete(studentId)
+      else nextSet.add(studentId)
+      return nextSet
     })
   }
 
-  const toggleSelectAll = () => {
-    const allIds = students.map(s => s.student_id)
-    if (allIds.every(id => selected.has(id))) {
-      setSelected(new Set())
-    } else {
-      setSelected(new Set(allIds))
-    }
-  }
+  const allSelected = students.length > 0 && students.every(s => selected.has(s.student_id))
 
   const openConfirm = () => {
-    if (!primary) return
+    if (!next) return
+    const ids = selectMode && selected.size > 0
+      ? next.student_ids.filter(id => selected.has(id))
+      : next.student_ids
+    if (!ids.length) return
     setConfirm({
-      action: primary.action, label: primary.label,
-      affected: primary.eligible.length,
-      skipped: primary.skipped.length,
-      skippedList: primary.skipped,
-      targetIds: primary.eligible.map(s => s.student_id),
+      action: next.action,
+      label: next.label,
+      affected: ids.length,
+      skipped: next.skipped_count,
+      skippedList: next.skipped,
+      targetIds: ids,
     })
     setOutcomes(null)
   }
@@ -228,7 +135,7 @@ export default function ClassResults() {
     setActing(true)
     try {
       const res = await api.post('/report-cards/workflow/bulk', {
-        action: confirm.action, term_id, student_ids: confirm.targetIds,
+        action: confirm.action, term_id: termId, student_ids: confirm.targetIds,
       })
       setOutcomes(res.data?.data || [])
     } catch (e) {
@@ -242,9 +149,9 @@ export default function ClassResults() {
     }
   }
 
-  // ── Per-student exception actions ────────────────────────────
-  const promptReason = (message) => new Promise(resolve => {
-    const reason = window.prompt(message)
+  // ── Per-student exception actions (server allowed_actions) ──
+  const promptReason = () => new Promise(resolve => {
+    const reason = window.prompt('Reason is required')
     resolve(reason && reason.trim() ? reason : null)
   })
 
@@ -252,17 +159,12 @@ export default function ClassResults() {
     setOpenMenuId(null)
     let reason = null
     if (reasonRequired) {
-      reason = await promptReason('Reason is required')
+      reason = await promptReason()
       if (!reason) return
     }
-    let confirmed = true
-    if (action === 'release') {
-      confirmed = window.confirm(`Release this student's report card?`)
-    }
-    if (!confirmed) return
     try {
-      await api.post('/report-cards/workflow/action', { action, term_id, student_id: studentId, reason })
-      toast.success(`${STATUS_LABEL[action] || action} complete`)
+      await api.post('/report-cards/workflow/action', { action, term_id: termId, student_id: studentId, reason })
+      toast.success(`${STATUS_LABEL[action] || 'Action'} complete`)
       load()
     } catch (e) {
       toast.error(friendlyError(e))
@@ -284,6 +186,25 @@ export default function ClassResults() {
     } catch (e) { toast.error(friendlyError(e)) }
   }
 
+  const menuItems = (studentId) => {
+    const w = workflowByStudent[studentId] || {}
+    const actions = w.allowed_actions || []
+    const items = []
+    if (actions.includes('return_to_draft')) {
+      items.push({ label: 'Return to draft', onClick: () => act('return_to_draft', studentId, true) })
+    }
+    if (actions.includes('reopen')) {
+      items.push({ label: 'Reopen', onClick: () => act('reopen', studentId, true) })
+    }
+    if (w.status === 'released' && w.public_token) {
+      items.push({ label: 'Copy link', onClick: () => copyLink(w.public_token) })
+    }
+    if (isAdmin && w.status === 'released') {
+      items.push({ label: 'Revoke link', onClick: () => revokeLink(studentId) })
+    }
+    return items
+  }
+
   const download = async (path) => {
     try {
       const r = await api.get(path, { responseType: 'blob' })
@@ -298,73 +219,18 @@ export default function ClassResults() {
     }
   }
 
-  const menuItems = (studentId) => {
-    const s = students.find(x => x.student_id === studentId)
-    const w = statusOf(studentId)
-    const items = []
-    if (isAdmin && (w.status === 'submitted' || w.status === 'reviewed')) {
-      items.push({ label: 'Return to draft', onClick: () => act('return_to_draft', studentId, true) })
-    }
-    if (isAdmin && (w.status === 'approved' || w.status === 'released')) {
-      items.push({ label: 'Reopen', onClick: () => act('reopen', studentId, true) })
-    }
-    if (w.status === 'released' && w.public_token) {
-      items.push({ label: 'Copy link', onClick: () => copyLink(w.public_token) })
-    }
-    if (isAdmin && w.status === 'released') {
-      items.push({ label: 'Revoke link', onClick: () => revokeLink(studentId) })
-    }
-    return items
-  }
-
-  const downloadClassPdf = () => download(`/report-cards/pdf/class?term_id=${termId}&class_id=${classId}${arm ? `&arm=${encodeURIComponent(arm)}` : ''}`)
-
-  const headerCount = students.length
-  const summaryBar = (
-    <section className="card" style={{ minWidth: 0, marginBottom: 18, overflowWrap: 'anywhere' }}>
-      <h2 style={{ fontSize: 17, fontFamily: 'var(--font-display)', margin: '0 0 10px' }}>Status summary</h2>
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-        {[['draft', 'submitted', 'reviewed', 'approved', 'released', 'held']].flat().map((key, i) => {
-          const count = counts[key]
-          return (
-            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 20, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)', fontSize: 12.5, fontWeight: 500 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: STATUS_COLOR[key] || '#94a3b8', display: 'inline-block' }} />
-              {STATUS_LABEL[key]}: <strong>{count}</strong>
-            </span>
-          )
-        })}
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-muted)' }}>{headerCount} student{headerCount === 1 ? '' : 's'}</span>
-      </div>
-      <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>{nextLine}</p>
-    </section>
-  )
-
-  const primaryButton = primary && (
-    <Button
-      onClick={openConfirm}
-      loading={acting}
-      disabled={acting || primary.eligible.length === 0}
-      style={{ background: 'var(--gold-500)', color: 'var(--navy-950)', fontWeight: 600 }}
-    >
-      {acting ? <RefreshCw size={14} style={{ marginRight: 6 }} /> : null}
-      {primary.label}
-    </Button>
-  )
-
   const confirmDialog = confirm && (
     <Modal title={`Confirm: ${confirm.label}`} onClose={() => setConfirm(null)} width={520}>
       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
         This will <strong>{confirm.label.toLowerCase()}</strong> <strong>{confirm.affected}</strong> student{confirm.affected === 1 ? '' : 's'}.
-        {confirm.skipped > 0 && ` <strong>{confirm.skipped}</strong> will be skipped.`}
+        {confirm.skipped > 0 && ` <strong>${confirm.skipped}</strong> will be skipped.`}
       </div>
-      {confirm.skippedList.length > 0 && (
+      {confirm.skippedList?.length > 0 && (
         <div style={{ marginBottom: 14 }}>
           <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: '0 0 6px' }}>Skipped:</p>
           <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)', maxHeight: 160, overflowY: 'auto' }}>
             {confirm.skippedList.map(x => (
-              <li key={x.student_id} style={{ marginBottom: 3 }}>
-                {x.full_name} — {x.reason}
-              </li>
+              <li key={x.student_id} style={{ marginBottom: 3 }}>{x.full_name} — {x.reason}</li>
             ))}
           </ul>
         </div>
@@ -395,10 +261,10 @@ export default function ClassResults() {
       <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)', maxHeight: 220, overflowY: 'auto' }}>
         {outcomes.map(o => (
           <li key={o.student_id} style={{ marginBottom: 4, display: 'flex', gap: 8 }}>
-            <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: o.outcome === 'done' ? '#4ade80' : o.outcome === 'held' ? '#f87171' : '#f87171' }}>
+            <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: o.outcome === 'done' ? '#4ade80' : '#f87171' }}>
               {o.outcome}
             </span>
-            <span>{o.student_id.slice(0, 8)}</span>{o.reason && ` — ${o.reason}`}
+            <span>{String(o.student_id).slice(0, 8)}</span>{o.reason && ` — ${o.reason}`}
           </li>
         ))}
       </ul>
@@ -411,47 +277,101 @@ export default function ClassResults() {
       <PageHeader
         title="Class Results"
         subtitle="Review positions, completeness and report-card workflow for the selected term, class and arm."
-        action={data && <Button onClick={downloadClassPdf}>Download class PDF</Button>}
+        action={data && <Button onClick={() => download(`/report-cards/pdf/class?term_id=${termId}&class_id=${classId}${arm ? `&arm=${encodeURIComponent(arm)}` : ''}`)}>Download class PDF</Button>}
       />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, marginBottom: 18 }}>
+        <Select label="Term" value={termId} onChange={e => { setTermId(e.target.value); setClassId(''); setArm(''); }}>
+          <option value="">Select term…</option>
+          {terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </Select>
+        <Select label="Class" value={classId} onChange={e => { setClassId(e.target.value); setArm(''); }}>
+          <option value="">Select class…</option>
+          {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Select label="Arm" value={arm} onChange={e => setArm(e.target.value)}>
+          <option value="">Whole class</option>
+          <option value="A">A</option><option value="B">B</option><option value="C">C</option>
+        </Select>
+      </div>
+
       {!data && <div style={{ color: 'var(--text-muted)' }}>Choose a term and class to load results.</div>}
       {data && (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
-            {summaryBar}
-          </div>
-          {primaryButton}
-          <div style={{ marginTop: 10 }}>
-            {!selectMode && (
-              <Button variant="secondary" size="sm" onClick={() => setSelectMode(true)}>
-                Select students
-              </Button>
-            )}
-            {selectMode && (
-              <>
-                <Button variant="secondary" size="sm" onClick={() => setSelectMode(false)}>Done selecting</Button>
-                <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>{selected.size} selected</span>
-              </>
-            )}
-          </div>
+          {statusInfo && (
+            <section className="card" style={{ minWidth: 0, marginBottom: 18 }}>
+              <h2 style={{ fontSize: 17, fontFamily: 'var(--font-display)', margin: '0 0 10px' }}>Report card flow</h2>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                {statusInfo.flow.map(f => {
+                  const current = f.status === statusInfo.current_stage
+                  return (
+                    <span key={f.status} style={{
+                      padding: '6px 10px', borderRadius: 20, fontSize: 12.5, fontWeight: 600,
+                      border: `1px solid ${current ? 'var(--gold-500)' : 'rgba(255,255,255,0.1)'}`,
+                      background: current ? 'rgba(212,168,67,0.12)' : 'rgba(255,255,255,0.03)',
+                      color: current ? 'var(--gold-400)' : 'var(--text-secondary)',
+                    }}>
+                      {f.label}: {f.count}
+                    </span>
+                  )
+                })}
+                {statusInfo.counts.held > 0 && (
+                  <span style={{ padding: '6px 10px', borderRadius: 20, fontSize: 12.5, fontWeight: 600, border: '1px solid rgba(239,68,68,0.25)', color: '#f87171' }}>
+                    Held: {statusInfo.counts.held}
+                  </span>
+                )}
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>{statusInfo.message}</p>
+              {next && (
+                <div style={{ marginTop: 14 }}>
+                  <Button
+                    onClick={openConfirm}
+                    loading={acting}
+                    disabled={acting}
+                    style={{ background: 'var(--gold-500)', color: 'var(--navy-950)', fontWeight: 600 }}
+                  >
+                    {acting ? <RefreshCw size={14} /> : null}
+                    {next.label}
+                  </Button>
+                </div>
+              )}
+            </section>
+          )}
+
+          {!next && (
+            <div style={{ marginBottom: 12 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {isAdmin ? 'Admin actions appear here as students move through the workflow.' : 'Only the class teacher can submit this class.'}
+              </span>
+            </div>
+          )}
+
+          {!selectMode && (
+            <Button variant="secondary" size="sm" onClick={() => setSelectMode(true)}>Select students</Button>
+          )}
+          {selectMode && (
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setSelectMode(false)}>Done selecting</Button>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>{selected.size} selected</span>
+            </>
+          )}
+
           <ModuleBanner module={module} />
           {loading ? <Spinner /> : (
             <>
               {held.length > 0 && (
                 <section className="card" style={{ marginBottom: 16 }}>
                   <h2 style={{ fontSize: 16, marginTop: 0 }}>Held for fees ({held.length})</h2>
-                  {held.map(s => <p key={s.student_id}>{s.student_id.slice(0, 8)}: {s.hold_reason}</p>)}
+                  {held.map(s => <p key={s.student_id}>{s.full_name || String(s.student_id).slice(0, 8)}: {s.hold_reason}</p>)}
                 </section>
               )}
               {released.length > 0 && (
                 <section className="card" style={{ marginBottom: 16 }}>
                   <h2 style={{ fontSize: 16, marginTop: 0 }}>Released ({released.length})</h2>
                   {released.map(s => (
-                    <p key={s.student_id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      {s.student_id.slice(0, 8)}
-                      {s.public_token && (
-                        <Button size="sm" onClick={() => copyLink(s.public_token)}>Copy link</Button>
-                      )}
-                      <Button size="sm" variant="secondary" onClick={() => revokeLink(s.student_id)}>Revoke link</Button>
+                    <p key={s.student_id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {s.full_name || String(s.student_id).slice(0, 8)}
+                      {s.public_token && <Button size="sm" onClick={() => copyLink(s.public_token)}>Copy link</Button>}
+                      {isAdmin && <Button size="sm" variant="secondary" onClick={() => revokeLink(s.student_id)}>Revoke link</Button>}
                     </p>
                   ))}
                 </section>
@@ -459,65 +379,50 @@ export default function ClassResults() {
               {incomplete.length > 0 && (
                 <section className="card" style={{ marginBottom: 16 }}>
                   <h2 style={{ fontSize: 16, marginTop: 0 }}>Incomplete students ({incomplete.length})</h2>
-                  {incomplete.map(s => (
-                    <p key={s.student_id}><strong>{s.full_name}</strong>: {missingLines(s)}</p>
-                  ))}
+                  {incomplete.map(s => <p key={s.student_id}><strong>{s.full_name}</strong>: {missingLines(s.missing)}</p>)}
                 </section>
               )}
               <div className="card table-wrap">
                 <table className="report-table">
                   <thead>
                     <tr>
-                      {selectMode && <th style={{ width: 40 }} />}
-                      <th>Student</th>
-                      <th>Position</th>
-                      <th>Average</th>
-                      <th>Total</th>
-                      <th>Status</th>
-                      <th style={{ width: 170 }}>Actions</th>
+                      {selectMode && <th style={{ width: 40 }}><input type="checkbox" checked={allSelected} onChange={() => {
+                        if (allSelected) setSelected(new Set())
+                        else setSelected(new Set(students.map(s => s.student_id)))
+                      }} /></th>}
+                      <th>Student</th><th>Position</th><th>Average</th><th>Total</th><th>Status</th><th style={{ width: 170 }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {students.map(s => {
-                      const w = statusOf(s.student_id)
-                      const { label, color, icon } = statusBadge(w.status, w.hold_reason)
-                      const isSelected = selected.has(s.student_id)
+                      const w = workflowByStudent[s.student_id] || {}
+                      const { label, color, icon } = statusBadge(w.status || 'draft', w.hold_reason)
+                      const items = menuItems(s.student_id)
                       return (
                         <tr key={s.student_id} style={{ position: 'relative' }}>
                           {selectMode && (
                             <td style={{ padding: '8px 10px', fontSize: 13 }}>
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={() => toggleSelect(s.student_id)}
-                                style={{ width: 16, height: 16, accentColor: 'var(--gold-500)' }}
-                              />
+                              <input type="checkbox" checked={selected.has(s.student_id)} onChange={() => toggleSelect(s.student_id)} style={{ width: 16, height: 16, accentColor: 'var(--gold-500)' }} />
                             </td>
                           )}
                           <td style={{ padding: '8px 10px', fontSize: 13, whiteSpace: 'nowrap' }}>{s.full_name}</td>
                           <td style={{ padding: '8px 10px', fontSize: 13 }}>{s.position || '—'}</td>
                           <td style={{ padding: '8px 10px', fontSize: 13 }}>{s.average_percent ?? '—'}</td>
                           <td style={{ padding: '8px 10px', fontSize: 13 }}>{s.total ?? '—'}</td>
-                          <td style={{ padding: '8px 10px', fontSize: 12, fontWeight: 600, color }}>
-                            {icon} {label}
-                          </td>
+                          <td style={{ padding: '8px 10px', fontSize: 12, fontWeight: 600, color }}>{icon} {label}</td>
                           <td style={{ padding: '8px 6px', fontSize: 12 }}>
                             <div style={{ display: 'flex', gap: 4 }}>
-                              <Button size="sm" variant="ghost" onClick={() => setOpenMenuId(openMenuId === studentId ? null : studentId)}>
+                              <Button size="sm" variant="ghost" onClick={() => setOpenMenuId(openMenuId === s.student_id ? null : s.student_id)}>
                                 Actions <ChevronDown size={12} />
                               </Button>
-                              {openMenuId === studentId && (
+                              {openMenuId === s.student_id && (
                                 <div style={{ position: 'absolute', top: '100%', right: 0, background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '6px 0', minWidth: 140, zIndex: 10, boxShadow: 'var(--shadow-lg)' }}>
-                                  {menuItems(s.student_id).map((item, i) => (
-                                    <button
-                                      key={i}
-                                      onClick={(e) => { e.stopPropagation(); item.onClick() }}
-                                      style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 12px', fontSize: 12.5, background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)' }}
-                                    >
+                                  {items.map((item, i) => (
+                                    <button key={i} onClick={(e) => { e.stopPropagation(); item.onClick() }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 12px', fontSize: 12.5, background: 'none', border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', color: 'var(--text-primary)', cursor: 'pointer' }}>
                                       {item.label}
                                     </button>
                                   ))}
-                                  {menuItems(s.student_id).length === 0 && <div style={{ padding: '6px 12px', fontSize: 12, color: 'var(--text-muted)' }}>No actions available</div>}
+                                  {items.length === 0 && <div style={{ padding: '6px 12px', fontSize: 12, color: 'var(--text-muted)' }}>No actions available</div>}
                                 </div>
                               )}
                             </div>

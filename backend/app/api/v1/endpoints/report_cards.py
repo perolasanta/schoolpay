@@ -351,7 +351,7 @@ async def class_pdf(
 from app.services import report_workflow_service as workflow
 _PUBLIC_ATTEMPTS: dict[str, deque[float]] = defaultdict(deque)
 
-@router.get('/workflow/status', response_model=APIResponse[list[dict[str, Any]]])
+@router.get('/workflow/status', response_model=APIResponse[dict[str, Any]])
 async def workflow_status(term_id: str, class_id: str, arm: Optional[str] = None, user: CurrentUser = SCORE_USER):
     return APIResponse(data=await workflow.status_for_arm(user, term_id, class_id, arm))
 
