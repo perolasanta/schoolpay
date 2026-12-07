@@ -117,6 +117,11 @@ def setup(monkeypatch, *, hold, invoices):
     monkeypatch.setattr(workflow, "_context", _context)
     monkeypatch.setattr(workflow, "_ensure_card", _ensure_card)
 
+    async def results_for_arm(*args, **kwargs):
+        return {"students": [{"student_id": STUDENT, "full_name": "Student A", "complete": True}]}
+
+    monkeypatch.setattr(workflow.results, "get_results", results_for_arm)
+
     async def log(**kwargs): pass
     monkeypatch.setattr(workflow, "log_activity", log)
     return db

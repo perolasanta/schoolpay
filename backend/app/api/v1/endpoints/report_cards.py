@@ -22,6 +22,7 @@ from app.services import report_academic_service as service
 from app.services import grade_scale_service as scales
 from app.services import report_results_service as results
 from app.services import report_position_service as positions
+from app.services import report_preview_service as previews
 from app.utils.report_pdf import render_report_pdf
 
 router = APIRouter(prefix="/report-cards", tags=["Report Cards"])
@@ -312,6 +313,26 @@ async def put_class_positions(body: schemas.ClassPositionsUpdate, user: CurrentU
         for item in body.updates
     ]
     return APIResponse(data=await positions.set_class_positions(user, updates))
+
+
+@router.get("/settings/summary", response_model=APIResponse[dict[str, Any]])
+async def get_report_settings_summary(class_id: str, user: CurrentUser = ADMIN):
+    return APIResponse(data=await previews.get_settings_summary(user, class_id))
+
+
+@router.get("/preview/sample")
+async def sample_report_pdf(
+    class_id: str,
+    template_key: str = "classic",
+    user: CurrentUser = ADMIN,
+):
+    _check_pdf_rate(user)
+    pdf = await previews.build_sample_pdf(user, class_id, template_key)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 # ── Remarks ─────────────────────────────────────────────────

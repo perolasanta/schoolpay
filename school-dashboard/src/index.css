@@ -161,11 +161,13 @@ table { width: 100%; border-collapse: collapse; }
 .report-card-table .actions-cell { width: 130px; min-width: 130px; white-space: nowrap; }
 .report-table .card-actions-row td:first-child { position: static; }
 @media (max-width: 639px) {
-  /* Phone width: compress and wrap instead of offering a horizontal scrollbar. */
-  .table-wrap:has(.report-card-table) { overflow-x: visible; }
-  .report-card-table { min-width: 0 !important; table-layout: fixed; }
-  .report-card-table th { min-width: 0 !important; white-space: normal; }
-  .report-card-table th:first-child { width: 34% !important; }
+  /* Compress ordinary tables. Keep genuinely wide tables scrollable inside
+     their wrapper so headers/cells never collide or force page-level overflow. */
+  .table-wrap:has(.report-card-table:not(.report-card-table-wide)) { overflow-x: visible; }
+  .table-wrap:has(.report-card-table-wide) { overflow-x: auto; }
+  .report-card-table:not(.report-card-table-wide) { min-width: 0 !important; table-layout: fixed; }
+  .report-card-table:not(.report-card-table-wide) th { min-width: 0 !important; white-space: normal; }
+  .report-card-table:not(.report-card-table-wide) th:first-child { width: 34% !important; }
   .report-card-table :where(th, td) { padding: 8px 4px; font-size: 11px; letter-spacing: 0.02em; }
   .report-card-table .actions-cell { width: 100px !important; min-width: 100px !important; max-width: 100px !important; }
   .report-card-table .row-actions { width: 100px !important; min-width: 100px !important; max-width: 100px !important; flex-wrap: wrap; }

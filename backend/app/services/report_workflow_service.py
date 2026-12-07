@@ -10,6 +10,7 @@ from app.core.module_guard import require_module
 from app.core.security import CurrentUser
 from app.services.activity_service import log_activity
 from app.services import report_results_service as results
+from app.services.grade_scale_service import DEFAULT_SCALE_NAME
 from app.services.report_position_service import effective_show_position
 from app.utils.report_templates import build_card
 
@@ -359,6 +360,19 @@ async def status_for_arm(user, term_id, class_id, arm=None):
         (stage for stage, _ in reversed(FLOW) if counts.get(stage, 0) > 0), "draft"
     )
     positions_on = _positions_on(school_id, str(class_id))
+    settings = result.get("settings") or {}
+    default_scales = _rows(
+        supabase_admin.table("grade_scales").select("name")
+        .eq("school_id", school_id).eq("is_default", True).limit(1).execute()
+    )
+    settings_in_effect = {
+        "template_key": settings.get("template_key") or "classic",
+        "show_position": positions_on,
+        "decimals": int(settings.get("decimals") or 0),
+        "hold_until_fees_cleared": hold_enabled,
+        "grade_scale_name": (default_scales[0].get("name") if default_scales else None)
+            or DEFAULT_SCALE_NAME,
+    }
     next_action = _next_action(rows, is_admin, is_class_teacher, writable, hold_enabled)
     blocked = None
     if writable and positions_on and next_action:
@@ -390,6 +404,7 @@ async def status_for_arm(user, term_id, class_id, arm=None):
         "positions_on": positions_on,
         "blocked_message": blocked,
         "hold_until_fees_cleared": hold_enabled,
+        "settings_in_effect": settings_in_effect,
         "message": (next_action["message"] if next_action
                     else blocked or "There is no further step for this class right now."),
     }

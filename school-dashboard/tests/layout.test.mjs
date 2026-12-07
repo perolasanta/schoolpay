@@ -97,14 +97,46 @@ test('Report Settings exposes per-class positions with a bulk action and frozen-
   assert.ok(page.includes('Positions by class'))
   assert.ok(page.includes('Use default'))
   assert.ok(page.includes('Set selected:'))
-  assert.ok(page.includes('approved cards are frozen'))
+  assert.ok(page.includes('Cards already approved are frozen'))
   assert.ok(page.includes("'/report-cards/settings/classes'"))
+})
+
+test('Report Settings keeps unsaved values live and refreshes summaries after updates', () => {
+  const page = read('src/pages/ReportSettings.jsx')
+  assert.ok(page.includes('const [summaryRevision, setSummaryRevision] = useState(0)'))
+  assert.ok(page.includes('}, [summaryClassId, summaryRevision])'))
+  assert.ok((page.match(/setSummaryRevision\(current => current \+ 1\)/g) || []).length >= 3,
+    'saving defaults, bulk overrides and row overrides should refresh the summary')
+  assert.ok(page.includes('template_key: form.template_key'))
+  assert.ok(page.includes('school_motto: form.school_motto'))
+  assert.ok(page.includes('effective: row.show_position === null || row.show_position === undefined'))
+  assert.ok(page.includes("responseType: 'blob'"))
+  assert.ok(page.includes('/report-cards/preview/sample?class_id='))
+  assert.ok(page.includes('The PDF uses saved settings, with the selected template applied.'))
+})
+
+test('Class Results shows server-effective settings, admin navigation and frozen-card note', () => {
+  const page = read('src/pages/ClassResults.jsx')
+  assert.ok(page.includes('statusInfo?.settings_in_effect'))
+  assert.ok(page.includes('Settings in effect:'))
+  assert.ok(page.includes('settingsInEffect.show_position ? \'on\' : \'off\''))
+  assert.ok(page.includes('settingsInEffect.grade_scale_name'))
+  assert.ok(page.includes('Change settings'))
+  assert.ok(page.includes('Cards are frozen when approved; later setting changes do not affect approved cards.'))
 })
 
 test('phone widths compress report tables rather than clipping buttons', () => {
   const css = read('src/index.css')
   const phoneRules = css.slice(css.indexOf('@media (max-width: 639px)'))
-  assert.ok(phoneRules.includes('table-wrap:has(.report-card-table) { overflow-x: visible; }'))
-  assert.ok(phoneRules.includes('.report-card-table { min-width: 0 !important; table-layout: fixed; }'))
+  assert.ok(phoneRules.includes('.table-wrap:has(.report-card-table:not(.report-card-table-wide)) { overflow-x: visible; }'))
+  assert.ok(phoneRules.includes('.table-wrap:has(.report-card-table-wide) { overflow-x: auto; }'))
+  assert.ok(phoneRules.includes('.report-card-table:not(.report-card-table-wide) { min-width: 0 !important; table-layout: fixed; }'))
   assert.ok(phoneRules.includes('max-width: 100px !important; flex-wrap: wrap; }'))
+})
+
+test('wide report-card tables use internal scrolling instead of forcing cramped phone columns', () => {
+  for (const page of ['ReportCardsSetup', 'GradeScale', 'ReportRemarks', 'ClassResults', 'ScoreEntry', 'ReportSettings']) {
+    const source = read(`src/pages/${page}.jsx`)
+    assert.ok(source.includes('report-card-table-wide'), `${page} needs the wide-table fallback where columns are not compressible`)
+  }
 })

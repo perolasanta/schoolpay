@@ -130,6 +130,10 @@ def _card_story(card: dict[str, Any]) -> list[Any]:
     accent_style = _style("accent", 9, "#b8860b", bold=True)
 
     story: list[Any] = []
+    if card.get("sample_marker"):
+        marker_style = _style("sample-marker", 10, "#b42318", bold=True)
+        story.append(_text(card["sample_marker"], marker_style))
+        story.append(Spacer(1, 2 * mm))
     logo = _logo_flowable(card)
     identity = [
         _text(school.get("name") or "SchoolPay", title),

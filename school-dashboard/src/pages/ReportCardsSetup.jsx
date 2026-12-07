@@ -244,7 +244,7 @@ export default function ReportCardsSetup() {
           </SectionCard>
 
           <SectionCard wide title="Class ⇄ subjects" hint="Map subjects to a class or a specific arm (blank arm = whole class).">
-            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 560 }}>
+            <div className="table-wrap"><table className="report-card-table report-card-table-wide" style={{ minWidth: 560 }}>
               <thead><tr><th style={head(120)}>Class</th><th style={head(60)}>Arm</th><th style={head(150)}>Subject</th><th style={head(180)}>Scorer</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.classSubjects.map(row => (
                 <tr key={row.id}>
@@ -264,7 +264,7 @@ export default function ReportCardsSetup() {
           </SectionCard>
 
           <SectionCard wide title="Subject teachers" hint="Teachers may enter scores only for their assigned subject/class/arm/session.">
-            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 560 }}>
+            <div className="table-wrap"><table className="report-card-table report-card-table-wide" style={{ minWidth: 560 }}>
               <thead><tr><th style={head(150)}>Teacher</th><th style={head(150)}>Subject</th><th style={head(120)}>Class / Arm</th><th style={head(110)}>Session</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.subjectTeachers.map(row => (
                 <tr key={row.id}>
@@ -286,7 +286,7 @@ export default function ReportCardsSetup() {
           </SectionCard>
 
           <SectionCard wide title="Class teachers" hint="One class teacher per class/arm/session.">
-            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 480 }}>
+            <div className="table-wrap"><table className="report-card-table report-card-table-wide" style={{ minWidth: 480 }}>
               <thead><tr><th style={head(150)}>Teacher</th><th style={head(130)}>Class / Arm</th><th style={head(110)}>Session</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.classTeachers.map(row => (
                 <tr key={row.id}>

@@ -256,7 +256,7 @@ export default function ScoreEntry() {
       {ready && !loadingGrid && (
         <>
           <div className="table-wrap" style={{ maxWidth: '100%', overflowX: 'auto', overscrollBehaviorX: 'contain' }}>
-            <table className="report-card-table" style={{ minWidth: 180 + (grid.components || []).length * 120 }}>
+            <table className="report-card-table report-card-table-wide" style={{ minWidth: 180 + (grid.components || []).length * 120 }}>
               <thead>
                 <tr>
                   <th style={{ ...th, minWidth: 180 }}>Student</th>

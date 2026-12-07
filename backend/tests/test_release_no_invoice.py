@@ -146,8 +146,15 @@ def setup(monkeypatch):
     async def log(**kwargs):
         return None
 
+    async def results_for_arm(*args, **kwargs):
+        return {"students": [
+            {"student_id": sid, "full_name": sid.title(), "complete": True}
+            for sid in ("no-invoice", "partial", "paid")
+        ]}
+
     monkeypatch.setattr(workflow, "_access", access)
     monkeypatch.setattr(workflow, "log_activity", log)
+    monkeypatch.setattr(workflow.results, "get_results", results_for_arm)
     return db
 
 

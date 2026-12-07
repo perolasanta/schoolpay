@@ -103,6 +103,7 @@ export default function ClassResults() {
 
   const next = statusInfo?.next_action || null
   const flow = (statusInfo && Array.isArray(statusInfo.flow)) ? statusInfo.flow : []
+  const settingsInEffect = statusInfo?.settings_in_effect || null
   const workflowByStudent = (statusInfo?.students || []).reduce((acc, row) => {
     acc[row.student_id] = row
     return acc
@@ -444,6 +445,21 @@ export default function ClassResults() {
                   ? 'Positions are on for this class: the whole class moves together. Every student must be complete before submission and approved before release.'
                   : 'Positions are off for this class: students move independently, and incomplete students are skipped and listed.'}
               </p>
+              {settingsInEffect && (
+                <>
+                  <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    Settings in effect: {settingsInEffect.template_key === 'compact' ? 'Compact' : 'Classic'} ·
+                    {' '}Positions {settingsInEffect.show_position ? 'on' : 'off'} ·
+                    {' '}{settingsInEffect.decimals} decimal{settingsInEffect.decimals === 1 ? '' : 's'} ·
+                    {' '}Fee hold {settingsInEffect.hold_until_fees_cleared ? 'on' : 'off'} ·
+                    {' '}{settingsInEffect.grade_scale_name}
+                    {isAdmin && <> · <a href="/report-cards/settings" style={{ color: 'var(--gold-400)' }}>Change settings</a></>}
+                  </p>
+                  <small style={{ display: 'block', marginTop: 4, color: 'var(--text-muted)' }}>
+                    Cards are frozen when approved; later setting changes do not affect approved cards.
+                  </small>
+                </>
+              )}
               {next && (
                 <div style={{ marginTop: 14 }}>
                   <Button
@@ -506,7 +522,7 @@ export default function ClassResults() {
                 </section>
               )}
               <div className="card" style={{ minWidth: 0 }}>
-                <div className="table-wrap"><table className="report-card-table report-table" style={{ minWidth: 620 }}>
+                <div className="table-wrap"><table className="report-card-table report-card-table-wide report-table" style={{ minWidth: 620 }}>
                   <thead>
                     <tr>
                       {selectMode && <th style={{ width: 40, minWidth: 40 }}><input type="checkbox" checked={allSelected} onChange={() => {

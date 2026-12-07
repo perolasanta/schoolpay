@@ -99,7 +99,7 @@ export default function ReportRemarks() {
       </div>
       {loading ? <Spinner /> : (
         <div className="card" style={{ minWidth: 0 }}>
-          <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 520 }}>
+          <div className="table-wrap"><table className="report-card-table report-card-table-wide" style={{ minWidth: 520 }}>
             <thead><tr>
               <th style={{ minWidth: 150 }}>Student</th>
               <th style={{ minWidth: 200 }}>Class teacher remark</th>
