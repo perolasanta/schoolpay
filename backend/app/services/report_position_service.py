@@ -98,13 +98,14 @@ async def set_class_positions(user: CurrentUser, updates: list[dict]) -> dict:
         str(row["id"]) for row in
         _rows(db.table("classes").select("id").eq("school_id", school_id).execute())
     }
+    requested = [str(item.get("class_id") or "") for item in updates]
+    if any(class_id not in classes for class_id in requested):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="class_not_found: That class was not found in your school.",
+        )
     for item in updates:
         class_id = str(item.get("class_id") or "")
-        if class_id not in classes:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="class_not_found: That class was not found in your school.",
-            )
         value = item.get("show_position")
         if value is not None:
             db.table("report_class_settings").upsert({

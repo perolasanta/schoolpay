@@ -110,6 +110,24 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
         if in_progress:
             names = ", ".join(str(s.get("full_name") or s["student_id"]) for s in in_progress)
             _fail(409, "arm_in_progress: Approve class needs every student to be submitted first. Still in progress: " + names + ".")
+    if action == "release" and user.role == "school_admin" and _positions_on(_sid(user), str(enrollment["class_id"])):
+        data = await results.get_results(user, term_id, enrollment["class_id"], enrollment.get("arm"))
+        roster = {str(s["student_id"]): s for s in data.get("students", [])}
+        cards = _rows(supabase_admin.table("report_cards").select("student_id,status,arm")
+                      .eq("school_id", _sid(user)).eq("term_id", term_id)
+                      .eq("class_id", enrollment["class_id"]).execute())
+        status_by = {
+            str(card["student_id"]): card.get("status", "draft")
+            for card in cards
+            if (card.get("arm") or None) == (enrollment.get("arm") or None)
+        }
+        not_approved = [
+            roster[student_id] for student_id in roster
+            if status_by.get(student_id, "draft") not in {"approved", "released"}
+        ]
+        if not_approved:
+            names = ", ".join(str(s.get("full_name") or s["student_id"]) for s in not_approved)
+            _fail(409, "arm_not_approved: Release approved cards needs every student in the arm to be approved first. Not approved: " + names + ".")
     if action in {"review", "approve", "approve_class", "release", "reopen", "return_to_draft", "recheck_holds"} and user.role != "school_admin": _fail(403, "school_admin_required: Only a school administrator can perform this action.")
     event_reason = reason
     payload = {"status": new, "updated_at": _now()}
@@ -348,12 +366,18 @@ async def status_for_arm(user, term_id, class_id, arm=None):
             incomplete = [r for r in rows if not r["complete"]]
             blocked = ("Submit class needs every student in the arm to be complete. Missing scores: "
                        + _missing_text(incomplete) + ".")
-        elif next_action["action"] in ("approve", "approve_class", "release"):
+        elif next_action["action"] in ("approve", "approve_class"):
             in_progress = [r for r in rows if r["status"] == "draft"]
             if in_progress:
                 blocked = ("This action is blocked until every student has been submitted. "
                            "Still in progress: "
                            + ", ".join(str(r.get("full_name") or r["student_id"]) for r in in_progress) + ".")
+        elif next_action["action"] == "release":
+            not_approved = [r for r in rows if r["status"] not in {"approved", "released"}]
+            if not_approved:
+                blocked = ("Release approved cards needs every student in the arm to be approved first. "
+                           "Not approved: "
+                           + ", ".join(str(r.get("full_name") or r["student_id"]) for r in not_approved) + ".")
     if blocked:
         next_action = None
     return {

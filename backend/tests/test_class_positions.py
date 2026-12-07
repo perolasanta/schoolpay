@@ -279,6 +279,58 @@ async def test_completeness_rule_follows_class_value(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_release_requires_whole_arm_approval_only_when_positions_are_on(monkeypatch):
+    for positions_on in (True, False):
+        current_id, other_id = "current-student", "other-student"
+        current_card = {
+            "id": "current-card", "school_id": SCHOOL, "student_id": current_id,
+            "term_id": TERM, "class_id": SS, "arm": "A", "status": "approved",
+            "revision": 1, "hold_reason": None, "public_token": None,
+        }
+        other_card = {
+            "id": "other-card", "school_id": SCHOOL, "student_id": other_id,
+            "term_id": TERM, "class_id": SS, "arm": "A", "status": "draft",
+        }
+        db = FakeDB({
+            "report_settings": [{"school_id": SCHOOL, "show_position": True,
+                                 "hold_until_fees_cleared": False}],
+            "report_class_settings": [{"school_id": SCHOOL, "class_id": SS,
+                                       "show_position": positions_on}],
+            "report_cards": [current_card, other_card],
+            "report_card_events": [],
+        })
+        monkeypatch.setattr(workflow, "supabase_admin", db)
+
+        async def access(*args, **kwargs): return {"can_write": True}
+        async def context(*args):
+            return ({"id": TERM, "session_id": SESSION},
+                    {"class_id": SS, "arm": "A"})
+        async def results_for_arm(*args):
+            return {"students": [
+                {"student_id": current_id, "full_name": "Current Student"},
+                {"student_id": other_id, "full_name": "Other Student", "complete": False},
+            ]}
+        async def log(**kwargs): return None
+
+        monkeypatch.setattr(workflow, "_access", access)
+        monkeypatch.setattr(workflow, "_context", context)
+        monkeypatch.setattr(workflow.results, "get_results", results_for_arm)
+        monkeypatch.setattr(workflow, "_fee_status", lambda *args: {"balance": 0, "has_invoice": True})
+        monkeypatch.setattr(workflow, "log_activity", log)
+
+        if positions_on:
+            with pytest.raises(HTTPException) as exc:
+                await workflow.transition(ADMIN, "release", TERM, current_id)
+            assert exc.value.status_code == 409
+            assert "arm_not_approved:" in exc.value.detail
+            assert "Other Student" in exc.value.detail
+            assert db.rows["report_cards"][0]["status"] == "approved"
+        else:
+            released = await workflow.transition(ADMIN, "release", TERM, current_id)
+            assert released["status"] == "released"
+
+
+@pytest.mark.asyncio
 async def test_class_positions_are_admin_scoped_and_school_isolated(monkeypatch):
     db = FakeDB(_seed_calc())
     db.rows["report_class_settings"] = []
@@ -307,6 +359,14 @@ async def test_class_positions_are_admin_scoped_and_school_isolated(monkeypatch)
     assert by_class[SS]["show_position"] is True and by_class[SS]["effective"] is True
 
     # A class from another school cannot be overridden or seen.
+    before = [dict(row) for row in db.rows["report_class_settings"]]
+    with pytest.raises(HTTPException) as exc:
+        await positions.set_class_positions(ADMIN, [
+            {"class_id": JSS, "show_position": True},
+            {"class_id": FOREIGN, "show_position": False},
+        ])
+    assert exc.value.status_code == 404
+    assert db.rows["report_class_settings"] == before
     with pytest.raises(HTTPException) as exc:
         await positions.set_class_positions(ADMIN, [{"class_id": FOREIGN, "show_position": False}])
     assert exc.value.status_code == 404

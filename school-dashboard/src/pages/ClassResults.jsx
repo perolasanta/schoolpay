@@ -441,8 +441,8 @@ export default function ClassResults() {
               <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>{statusInfo.message || 'Choose a term and class to see the workflow.'}</p>
               <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
                 {statusInfo.positions_on
-                  ? 'Positions are on for this school: the whole class moves together, and every student must be complete before you can submit or approve.'
-                  : 'Positions are off for this school: students move independently, and incomplete students are skipped and listed.'}
+                  ? 'Positions are on for this class: the whole class moves together. Every student must be complete before submission and approved before release.'
+                  : 'Positions are off for this class: students move independently, and incomplete students are skipped and listed.'}
               </p>
               {next && (
                 <div style={{ marginTop: 14 }}>
