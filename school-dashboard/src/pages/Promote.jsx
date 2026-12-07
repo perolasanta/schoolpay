@@ -112,7 +112,7 @@ export default function Promote() {
       setResult(res.data.data)
       toast.success(res.data.message)
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Promotion failed')
+      toast.error(friendlyError(err))
     } finally { setPromoting(false) }
   }
 

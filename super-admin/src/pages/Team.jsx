@@ -39,7 +39,7 @@ export default function Team() {
       toast.success(`Team member ${action}d`)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Action failed')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -49,7 +49,7 @@ export default function Team() {
       toast.success('Role updated')
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -60,7 +60,7 @@ export default function Team() {
       toast.success(`${name} removed`)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to remove member')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -217,15 +217,15 @@ function InviteTeamModal({ onClose }) {
       toast.success(`${form.full_name} added to platform team`)
       onClose()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to create user')
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <Modal title="Add Team Member" onClose={onClose} width={480}>
-      <form onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <Modal title="Add Team Member" onClose={onClose} width={480} footer={(<><Button variant="secondary" type="button" onClick={onClose}>Cancel</Button><Button type="submit" form="invite-team-form" loading={loading}><UserPlus size={14} /> Add Member</Button></>)}>
+      <form id="invite-team-form" onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Input label="Full Name" placeholder="Tunde Adeyemi" value={form.full_name} onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))} required />
         <Input label="Email Address" type="email" placeholder="tunde@schoolpay.com.ng" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required />
         <Input label="Temporary Password" type="password" placeholder="Min. 8 characters" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} required />
@@ -261,10 +261,6 @@ function InviteTeamModal({ onClose }) {
           ))}
         </div>
 
-        <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={loading}><UserPlus size={14} /> Add Member</Button>
-        </div>
       </form>
     </Modal>
   )

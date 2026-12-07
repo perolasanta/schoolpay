@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Search, CheckCircle, XCircle, Eye, Plus, Building2 } from 'lucide-react'
 import { PageHeader, Button, Modal, EmptyState, Spinner, TableSkeleton, Skeleton } from '../components/ui'
+import ModulesPanel from '../components/ModulesPanel'
 import api, { fmt, fmtDate } from '../lib/api'
 import toast from 'react-hot-toast'
 
@@ -142,7 +143,7 @@ export default function Schools() {
       toast.success('School activated')
       load()
       if (detail?.id === schoolId) setDetail(d => ({ ...d, subscription_status: 'active' }))
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setActionLoading(null) }
   }
 
@@ -154,7 +155,7 @@ export default function Schools() {
       toast.success('School suspended')
       load()
       if (detail?.id === schoolId) setDetail(d => ({ ...d, subscription_status: 'suspended' }))
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setActionLoading(null) }
   }
 
@@ -169,7 +170,7 @@ export default function Schools() {
       } : prev)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to update online payments')
+      toast.error(friendlyError(err))
     } finally {
       setOnlineLoading(null)
     }
@@ -191,7 +192,7 @@ export default function Schools() {
       toast.success('Bank account marked as verified')
       if (detail) await openDetail(detail)
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to verify bank account')
+      toast.error(friendlyError(err))
     } finally {
       setVerifyLoading(null)
     }
@@ -206,7 +207,7 @@ export default function Schools() {
       await load()
       if (detail?.id === schoolId) await openDetail(detail)
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to reset demo school')
+      toast.error(friendlyError(err))
     } finally {
       setDemoResetLoading(null)
     }
@@ -220,7 +221,7 @@ export default function Schools() {
       toast.success('Demo school seeded')
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to seed demo school')
+      toast.error(friendlyError(err))
     } finally {
       setDemoSeedLoading(false)
     }
@@ -259,7 +260,7 @@ export default function Schools() {
       }
       setLastResolvedKey(key)
     } catch (err) {
-      setResolveAccountError(err.response?.data?.detail || 'Could not verify account. Please try again.')
+      setResolveAccountError(friendlyError(err))
       setLastResolvedKey(key)
     } finally {
       setResolvingAccount(false)
@@ -295,7 +296,7 @@ export default function Schools() {
       setForm(EMPTY_FORM)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Onboarding failed. Please try again.')
+      toast.error(friendlyError(err))
     } finally {
       setSubmitting(false)
     }
@@ -422,7 +423,7 @@ export default function Schools() {
 
       {/* ── ONBOARD SCHOOL MODAL ─────────────────────────── */}
       {showOnboard && (
-        <Modal title="Onboard New School" onClose={() => { setShowOnboard(false); setForm(EMPTY_FORM) }} width={620}>
+        <Modal title="Onboard New School" onClose={() => { setShowOnboard(false); setForm(EMPTY_FORM) }} width={620} footer={(<><Button variant="ghost" onClick={() => { setShowOnboard(false); setForm(EMPTY_FORM) }}>Cancel</Button><Button variant="primary" loading={submitting} onClick={handleSubmit}><Plus size={14} /> Onboard School</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
 
             {/* School Info */}
@@ -628,13 +629,6 @@ export default function Schools() {
               </div>
             )}
 
-            {/* Actions */}
-            <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
-              <Button variant="ghost" onClick={() => { setShowOnboard(false); setForm(EMPTY_FORM) }}>Cancel</Button>
-              <Button variant="primary" loading={submitting} onClick={handleSubmit}>
-                <Plus size={14} /> Onboard School
-              </Button>
-            </div>
           </div>
         </Modal>
       )}
@@ -739,6 +733,8 @@ export default function Schools() {
                   </div>
                 </div>
               )}
+
+              <ModulesPanel schoolId={detail.id} />
 
               <div style={{ background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>

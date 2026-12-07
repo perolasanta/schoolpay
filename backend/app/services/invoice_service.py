@@ -24,6 +24,38 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def outstanding_balance_for(
+    school_id: str, student_id: str, term_id: str, client=None
+) -> dict:
+    """Outstanding fee balance for one student/term, shared with the Debtors view.
+
+    The same invoices, statuses (unpaid/partial) and balance computation are
+    used by the Debtors page. ``amount_paid`` only reflects confirmed payments;
+    pending transfers never change it.
+    """
+    db = client or supabase_admin
+    rows = list(getattr(
+        db.table("invoices")
+        .select("total_amount, amount_paid, status")
+        .eq("school_id", str(school_id))
+        .eq("student_id", str(student_id))
+        .eq("term_id", str(term_id))
+        .execute(), "data", None
+    ) or [])
+    outstanding = [
+        row for row in rows
+        if row.get("status") is None or row.get("status") in ("unpaid", "partial")
+    ]
+    if not outstanding:
+        return {"balance": 0.0, "has_invoice": False}
+    balance = float(sum(
+        (Decimal(str(row.get("total_amount") or 0))
+         - Decimal(str(row.get("amount_paid") or 0)))
+        for row in outstanding
+    ))
+    return {"balance": balance, "has_invoice": True}
+
+
 async def generate_term_invoices(
     school_id: str,
     data: GenerateInvoicesRequest,

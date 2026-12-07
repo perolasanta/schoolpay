@@ -72,6 +72,16 @@ html, body, #root {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The staging banner is a normal flow sibling above the app shell. The root
+   is a column so the shell takes the remaining viewport height instead of a
+   fixed 100vh that would push its bottom off screen. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
 h1, h2, h3 {
   font-family: var(--font-display);
   font-weight: 600;
@@ -128,11 +138,41 @@ input, select, textarea {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px;
+  overflow: visible;
 }
 
 /* ── Table ── */
+/* Horizontal scrolling is a last-resort fallback for genuinely wide tables. */
 .table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; }
+
+/* Report-card tables wrap only at word boundaries. Short values stay on one
+   line and row actions occupy one fixed-width, never-wrapping cell. */
+.report-card-table { table-layout: auto; width: 100%; min-width: 0; }
+.report-card-table :where(th, td, span, strong) { overflow-wrap: normal; word-break: normal; }
+.report-card-table th { white-space: normal; }
+.report-card-table td { min-width: 0; }
+.report-card-table .nowrap-cell { white-space: nowrap; }
+.report-card-table .row-actions {
+  display: flex; flex-wrap: nowrap; gap: 4px; white-space: nowrap;
+  width: 122px; min-width: 122px; max-width: 122px;
+}
+.report-card-table .row-actions .ds-button { padding: 5px 8px; font-size: 12px; flex-shrink: 0; }
+.report-card-table .actions-cell { width: 130px; min-width: 130px; white-space: nowrap; }
+.report-table .card-actions-row td:first-child { position: static; }
+@media (max-width: 639px) {
+  /* Compress ordinary tables. Keep genuinely wide tables scrollable inside
+     their wrapper so headers/cells never collide or force page-level overflow. */
+  .table-wrap:has(.report-card-table:not(.report-card-table-wide)) { overflow-x: visible; }
+  .table-wrap:has(.report-card-table-wide) { overflow-x: auto; }
+  .report-card-table:not(.report-card-table-wide) { min-width: 0 !important; table-layout: fixed; }
+  .report-card-table:not(.report-card-table-wide) th { min-width: 0 !important; white-space: normal; }
+  .report-card-table:not(.report-card-table-wide) th:first-child { width: 34% !important; }
+  .report-card-table :where(th, td) { padding: 8px 4px; font-size: 11px; letter-spacing: 0.02em; }
+  .report-card-table .actions-cell { width: 100px !important; min-width: 100px !important; max-width: 100px !important; }
+  .report-card-table .row-actions { width: 100px !important; min-width: 100px !important; max-width: 100px !important; flex-wrap: wrap; }
+  .report-card-table .card-actions-row > td { white-space: normal; }
+}
 th {
   text-align: left;
   padding: 10px 16px;
@@ -171,8 +211,9 @@ tbody tr:last-child td { border-bottom: none; }
 .app-shell {
   width: 100%;
   min-width: 0;
-  height: 100vh !important;
-  height: 100dvh !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
 }
 .app-sidebar,
 .app-main-column,

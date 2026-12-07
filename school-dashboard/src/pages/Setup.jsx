@@ -124,7 +124,7 @@ export default function Setup() {
       }
       setShowSessionModal(false)
       loadSessions()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to save session') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setSessionSaving(false) }
   }
   const setActiveSession = async (id) => {
@@ -132,7 +132,7 @@ export default function Setup() {
       await api.patch(`/academic/sessions/${id}`, { is_active: true })
       toast.success('Active session updated')
       loadSessions()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
   }
 
   // ── Terms ─────────────────────────────────────────────────
@@ -161,7 +161,7 @@ export default function Setup() {
       }
       setShowTermModal(false)
       loadTerms()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to save term') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setTermSaving(false) }
   }
   const setActiveTerm = async (id) => {
@@ -169,7 +169,7 @@ export default function Setup() {
       await api.patch(`/academic/terms/${id}`, { is_active: true })
       toast.success('Active term updated')
       loadTerms()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
   }
 
   // ── Classes ───────────────────────────────────────────────
@@ -196,7 +196,7 @@ export default function Setup() {
       }
       setShowClassModal(false)
       loadClasses()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to save class') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setClassSaving(false) }
   }
 
@@ -354,7 +354,7 @@ export default function Setup() {
 
       {/* ── SESSION MODAL ── */}
       {showSessionModal && (
-        <Modal title={editSession ? 'Edit Session' : 'New Academic Session'} onClose={() => setShowSessionModal(false)} width={440}>
+        <Modal title={editSession ? 'Edit Session' : 'New Academic Session'} onClose={() => setShowSessionModal(false)} width={440} footer={(<><Button variant="ghost" onClick={() => setShowSessionModal(false)}>Cancel</Button><Button variant="primary" loading={sessionSaving} onClick={saveSession}>{editSession ? 'Save Changes' : 'Create Session'}</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={lStyle}>Session Name * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(e.g. 2024/2025)</span></label>
@@ -370,19 +370,13 @@ export default function Setup() {
                 <input style={iStyle} type="date" value={sessionForm.end_date} onChange={e => setSessionForm(f => ({ ...f, end_date: e.target.value }))} />
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="ghost" onClick={() => setShowSessionModal(false)}>Cancel</Button>
-              <Button variant="primary" loading={sessionSaving} onClick={saveSession}>
-                {editSession ? 'Save Changes' : 'Create Session'}
-              </Button>
-            </div>
           </div>
         </Modal>
       )}
 
       {/* ── TERM MODAL ── */}
       {showTermModal && (
-        <Modal title={editTerm ? 'Edit Term' : 'New Term'} onClose={() => setShowTermModal(false)} width={440}>
+        <Modal title={editTerm ? 'Edit Term' : 'New Term'} onClose={() => setShowTermModal(false)} width={440} footer={(<><Button variant="ghost" onClick={() => setShowTermModal(false)}>Cancel</Button><Button variant="primary" loading={termSaving} onClick={saveTerm}>{editTerm ? 'Save Changes' : 'Create Term'}</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={lStyle}>Term Name * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(e.g. First Term)</span></label>
@@ -405,19 +399,13 @@ export default function Setup() {
                 <input style={iStyle} type="date" value={termForm.end_date} onChange={e => setTermForm(f => ({ ...f, end_date: e.target.value }))} />
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="ghost" onClick={() => setShowTermModal(false)}>Cancel</Button>
-              <Button variant="primary" loading={termSaving} onClick={saveTerm}>
-                {editTerm ? 'Save Changes' : 'Create Term'}
-              </Button>
-            </div>
           </div>
         </Modal>
       )}
 
       {/* ── CLASS MODAL ── */}
       {showClassModal && (
-        <Modal title={editClass ? 'Edit Class' : 'New Class'} onClose={() => setShowClassModal(false)} width={440}>
+        <Modal title={editClass ? 'Edit Class' : 'New Class'} onClose={() => setShowClassModal(false)} width={440} footer={(<><Button variant="ghost" onClick={() => setShowClassModal(false)}>Cancel</Button><Button variant="primary" loading={classSaving} onClick={saveClass}>{editClass ? 'Save Changes' : 'Create Class'}</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={lStyle}>Class Name * <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(e.g. JSS 1, Primary 3)</span></label>
@@ -432,12 +420,6 @@ export default function Setup() {
                 <label style={lStyle}>Level <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional, e.g. Junior)</span></label>
                 <input style={iStyle} value={classForm.level} onChange={e => setClassForm(f => ({ ...f, level: e.target.value }))} placeholder="Junior Secondary" />
               </div>
-            </div>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="ghost" onClick={() => setShowClassModal(false)}>Cancel</Button>
-              <Button variant="primary" loading={classSaving} onClick={saveClass}>
-                {editClass ? 'Save Changes' : 'Create Class'}
-              </Button>
             </div>
           </div>
         </Modal>

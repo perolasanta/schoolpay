@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { Button, Input } from '../components/ui'
 import toast from 'react-hot-toast'
+import friendlyError from '../lib/friendlyError'
 
 export default function Login() {
   const { login } = useAuth()
@@ -23,8 +24,7 @@ export default function Login() {
         navigate('/dashboard')
       }
     } catch (err) {
-      const msg = err.response?.data?.detail || 'Invalid email or password'
-      toast.error(msg)
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }

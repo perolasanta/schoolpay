@@ -105,12 +105,15 @@ export function CardGridSkeleton({ cards = 4 }) {
   )
 }
 
-export function Modal({ title, children, onClose, width = 480 }) {
+// Overlay fixed to the viewport; only the body scrolls. An optional footer
+// keeps action buttons visible. dismissible={false} for destructive dialogs.
+export function Modal({ title, children, footer, onClose, width = 480, dismissible = true }) {
   useEffect(() => {
+    if (!dismissible) return undefined
     const h = (e) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', h)
     return () => document.removeEventListener('keydown', h)
-  }, [onClose])
+  }, [onClose, dismissible])
 
   useEffect(() => {
     const body = document.body
@@ -126,13 +129,18 @@ export function Modal({ title, children, onClose, width = 480 }) {
   }, [])
 
   return (
-    <div className="platform-modal-backdrop" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(8,14,26,0.85)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '72px 16px 24px' }}>
-      <div onClick={e => e.stopPropagation()} className="animate-in platform-modal" style={{ background: 'var(--navy-900)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', width: '100%', maxWidth: width, boxShadow: 'var(--shadow-lg)', maxHeight: 'calc(100vh - 96px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="platform-modal-backdrop" onClick={dismissible ? onClose : undefined} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(8,14,26,0.85)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflow: 'hidden' }}>
+      <div onClick={e => e.stopPropagation()} className="animate-in platform-modal" style={{ background: 'var(--navy-900)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', width: '100%', maxWidth: width, boxShadow: 'var(--shadow-lg)', maxHeight: '90vh', maxHeight: '90dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
         <div className="platform-modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 24px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
-          <h3 style={{ fontSize: 17 }}>{title}</h3>
-          <button className="platform-modal-close" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={17} /></button>
+          <h3 style={{ fontSize: 17, margin: 0 }}>{title}</h3>
+          {dismissible && <button className="platform-modal-close" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={17} /></button>}
         </div>
-        <div className="platform-modal-body" style={{ padding: 24, overflowY: 'auto', flex: 1, minHeight: 0 }}>{children}</div>
+        <div className="platform-modal-body" style={{ padding: 24, overflowY: 'auto', overflowX: 'hidden', flex: 1, minHeight: 0 }}>{children}</div>
+        {footer && (
+          <div className="platform-modal-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', padding: '16px 24px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )

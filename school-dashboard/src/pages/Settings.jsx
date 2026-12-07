@@ -139,10 +139,10 @@ export default function Settings() {
           setBankSuccess(successMessage(data))
           setBankForm(f => ({ ...f, account_number: '' }))
         } catch (updateErr) {
-          setBankError(updateErr.response?.data?.detail || 'Could not verify this account.')
+          setBankError(friendlyError(updateErr))
         }
       } else {
-        setBankError(err.response?.data?.detail || 'Could not verify this account.')
+        setBankError(friendlyError(err))
       }
     } finally {
       setBankSaving(false)

@@ -376,7 +376,7 @@ function PaystackForm({ invoice, token, onBack }) {
       const res = await pubApi.post(`/pay/${token}/paystack`, { email, amount: amt })
       window.location.href = res.data.authorization_url
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Could not initiate payment. Please try again.')
+      toast.error(friendlyError(err))
       setLoading(false)
     }
   }
@@ -492,7 +492,7 @@ function TransferForm({ invoice, token, onBack }) {
       }
       setSubmitted(true)
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Submission failed. Please try again.')
+      toast.error(friendlyError(err))
     } finally { setLoading(false) }
   }
 

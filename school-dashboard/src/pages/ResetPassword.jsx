@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import api from '../lib/api'
 import { Button, Input } from '../components/ui'
+import friendlyError from '../lib/friendlyError'
 
 function parseAccessToken() {
   const hash = window.location.hash || ''
@@ -45,8 +46,7 @@ export default function ResetPassword() {
       toast.success('Password reset successfully. Please sign in.')
       navigate('/login')
     } catch (err) {
-      const msg = err.response?.data?.detail || 'Failed to reset password'
-      toast.error(msg)
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }

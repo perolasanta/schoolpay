@@ -26,6 +26,9 @@ from app.api.v1.endpoints import (
     report_pdfs,
     schools,
     webhooks,
+    modules,            # per-school module gating
+    platform_modules,   # platform-side module administration
+    report_cards,       # report card academic setup and score entry
 )
 from app.core.config import settings
 from app.api.v1.endpoints.payments import router as payments_router, public_router as payments_public_router
@@ -104,3 +107,7 @@ api_router.include_router(daily_collection.router, prefix="/reports", tags=["Rep
 api_router.include_router(report_pdfs.router, prefix="/reports", tags=["Report PDFs"])
 api_router.include_router(schools.router)
 api_router.include_router(webhooks.router)
+api_router.include_router(modules.router)
+api_router.include_router(platform_modules.router)
+api_router.include_router(report_cards.router)
+api_router.include_router(report_cards.public_router)

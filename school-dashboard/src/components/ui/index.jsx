@@ -7,27 +7,36 @@ import { X } from 'lucide-react'
 import clsx from 'clsx'
 
 // ── Button ────────────────────────────────────────────────────
-export function Button({ children, variant = 'primary', size = 'md', loading, className, ...props }) {
-  const base = 'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-all duration-150 cursor-pointer border-0 outline-none'
-
-  const variants = {
-    primary: 'bg-gold text-navy font-semibold hover:brightness-110 active:scale-95',
-    secondary: 'bg-navy-800 text-slate-200 border border-white/10 hover:bg-navy-700 active:scale-95',
-    danger: 'bg-red-500/15 text-red-400 border border-red-500/20 hover:bg-red-500/25 active:scale-95',
-    ghost: 'text-slate-400 hover:text-white hover:bg-white/5 active:scale-95',
-    success: 'bg-green-500/15 text-green-400 border border-green-500/20 hover:bg-green-500/25 active:scale-95',
+// Styles are applied inline so every variant is visible even though the
+// utility-style class names are not defined in the global stylesheet.
+export function Button({ children, variant = 'primary', size = 'md', loading, className, style, ...props }) {
+  const variantStyles = {
+    primary: { background: 'var(--gold-500)', color: 'var(--navy-950)', fontWeight: 600 },
+    secondary: { background: 'var(--navy-800)', color: 'var(--slate-200)', border: '1px solid var(--border)' },
+    danger: { background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)' },
+    ghost: { background: 'transparent', color: 'var(--slate-400)' },
+    success: { background: 'rgba(34,197,94,0.15)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.25)' },
   }
-
-  const sizes = {
-    sm: 'px-3 py-1.5 text-xs',
-    md: 'px-4 py-2.5 text-sm',
-    lg: 'px-6 py-3 text-base',
+  const sizeStyles = {
+    sm: { padding: '6px 12px', fontSize: 12 },
+    md: { padding: '10px 16px', fontSize: 14 },
+    lg: { padding: '12px 24px', fontSize: 16 },
   }
-
+  const baseStyle = {
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+    fontFamily: 'var(--font-body)', fontWeight: 500, borderRadius: 'var(--radius-sm)',
+    cursor: 'pointer', border: '1px solid transparent', outline: 'none',
+    transition: 'filter 0.15s, transform 0.15s', whiteSpace: 'nowrap', flexShrink: 0,
+    ...sizeStyles[size], ...(variantStyles[variant] || variantStyles.primary),
+    ...(loading ? { opacity: 0.6, pointerEvents: 'none' } : {}),
+    ...style,
+  }
   return (
     <button
-      className={clsx(base, variants[variant], sizes[size], loading && 'opacity-60 pointer-events-none', className)}
-      style={variant === 'primary' ? { background: 'var(--gold-500)', color: 'var(--navy-950)' } : {}}
+      className={clsx('ds-button', className)}
+      style={baseStyle}
+      onMouseEnter={e => { e.currentTarget.style.filter = 'brightness(1.12)' }}
+      onMouseLeave={e => { e.currentTarget.style.filter = '' }}
       disabled={loading || props.disabled}
       {...props}
     >
@@ -173,12 +182,16 @@ export function CardGridSkeleton({ cards = 4 }) {
 }
 
 // ── Modal ─────────────────────────────────────────────────────
-export function Modal({ title, children, onClose, width = 480 }) {
+// Overlay is fixed to the viewport. Only the body scrolls; the header and
+// an optional footer (action buttons) stay visible. Set dismissible={false}
+// for destructive confirmations so Escape/overlay cannot dismiss them.
+export function Modal({ title, children, footer, onClose, width = 480, dismissible = true }) {
   useEffect(() => {
+    if (!dismissible) return undefined
     const handleKey = (e) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [onClose])
+  }, [onClose, dismissible])
 
   useEffect(() => {
     const body = document.body
@@ -193,7 +206,6 @@ export function Modal({ title, children, onClose, width = 480 }) {
       if (scrollbarWidth > 0) main.style.setProperty('--drawer-scrollbar-compensation', `${scrollbarWidth}px`)
     }
     return () => {
-      document.removeEventListener('keydown', handleKey)
       body.style.overflow = previousBodyOverflow
       if (main) {
         main.style.overflowY = previousMainOverflow
@@ -206,13 +218,13 @@ export function Modal({ title, children, onClose, width = 480 }) {
   return (
     <div
       className="responsive-modal-backdrop"
-      onClick={onClose}
+      onClick={dismissible ? onClose : undefined}
       style={{
         position: 'fixed', inset: 0, zIndex: 50,
         background: 'rgba(8,14,26,0.85)',
         backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-        padding: '72px 16px 24px',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: 16, overflow: 'hidden',
       }}
     >
       <div
@@ -225,8 +237,8 @@ export function Modal({ title, children, onClose, width = 480 }) {
           width: '100%', maxWidth: width,
           boxShadow: 'var(--shadow-lg)',
           display: 'flex', flexDirection: 'column',
-          maxHeight: 'calc(100vh - 96px)',
-          overflow: 'hidden',
+          maxHeight: '90vh', maxHeight: '90dvh',
+          overflow: 'hidden', minHeight: 0,
         }}
       >
         <div className="responsive-modal-header" style={{
@@ -235,12 +247,23 @@ export function Modal({ title, children, onClose, width = 480 }) {
           borderBottom: '1px solid var(--border)',
           flexShrink: 0,
         }}>
-          <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 18 }}>{title}</h3>
-          <button className="responsive-modal-close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 4 }}>
-            <X size={18} />
-          </button>
+          <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 18, margin: 0 }}>{title}</h3>
+          {dismissible && (
+            <button className="responsive-modal-close" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 4 }}>
+              <X size={18} />
+            </button>
+          )}
         </div>
-        <div className="responsive-modal-body" style={{ padding: 24, overflowY: 'auto', flex: 1 }}>{children}</div>
+        <div className="responsive-modal-body" style={{ padding: 24, overflowY: 'auto', overflowX: 'hidden', flex: 1, minHeight: 0 }}>{children}</div>
+        {footer && (
+          <div className="responsive-modal-footer" style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+            gap: 8, flexWrap: 'wrap', padding: '16px 24px',
+            borderTop: '1px solid var(--border)', flexShrink: 0,
+          }}>
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )

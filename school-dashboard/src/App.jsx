@@ -27,6 +27,15 @@ import Privacy         from './pages/Privacy'
 import ChangePassword  from './pages/ChangePassword'
 import ForgotPassword  from './pages/ForgotPassword'
 import ResetPassword   from './pages/ResetPassword'
+import Modules         from './pages/Modules'
+import ReportCardErrorBoundary from './components/ReportCardErrorBoundary'
+import ReportCardsSetup from './pages/ReportCardsSetup'
+import ScoreEntry       from './pages/ScoreEntry'
+import ReportSettings   from './pages/ReportSettings'
+import GradeScale       from './pages/GradeScale'
+import ReportRemarks    from './pages/ReportRemarks'
+import ClassResults     from './pages/ClassResults'
+import PublicReportCard from './pages/PublicReportCard'
 
 // Requires login. Redirects to the role's home if not allowed.
 function Protected({ children }) {
@@ -79,6 +88,7 @@ export default function App() {
           <Route path="/reset-password"      element={<ResetPassword />} />
           <Route path="/pay/:token"          element={<PayPage />} />
           <Route path="/pay/:token/callback" element={<PayPage />} />
+          <Route path="/report/:token" element={<PublicReportCard />} />
           <Route path="/terms"               element={<Terms />} />
           <Route path="/privacy"             element={<Privacy />} />
           <Route path="/change-password"     element={<AuthOnly><ChangePassword /></AuthOnly>} />
@@ -102,6 +112,13 @@ export default function App() {
           <Route path="/settings"        element={<RoleGuard routeId="settings"><Settings /></RoleGuard>} />
           <Route path="/daily-collection"element={<RoleGuard routeId="daily-collection"><DailyCollection /></RoleGuard>} />
           <Route path="/reports"         element={<RoleGuard routeId="reports"><Reports /></RoleGuard>} />
+          <Route path="/modules"         element={<RoleGuard routeId="modules"><Modules /></RoleGuard>} />
+          <Route path="/report-cards/setup" element={<ReportCardErrorBoundary><RoleGuard routeId="report-cards-setup"><ReportCardsSetup /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/scores" element={<ReportCardErrorBoundary><RoleGuard routeId="score-entry"><ScoreEntry /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/settings" element={<ReportCardErrorBoundary><RoleGuard routeId="report-card-settings"><ReportSettings /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/grades" element={<ReportCardErrorBoundary><RoleGuard routeId="grade-scale"><GradeScale /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/remarks" element={<ReportCardErrorBoundary><RoleGuard routeId="report-remarks"><ReportRemarks /></RoleGuard></ReportCardErrorBoundary>} />
+          <Route path="/report-cards/results" element={<ReportCardErrorBoundary><RoleGuard routeId="class-results"><ClassResults /></RoleGuard></ReportCardErrorBoundary>} />
 
           {/* Default — each role goes to their correct home */}
           <Route path="/"  element={<HomeRedirect />} />

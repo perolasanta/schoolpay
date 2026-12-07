@@ -16,9 +16,11 @@ export const SCHOOL_PERMISSIONS = {
     description: 'Full access. Manages staff, fees, and all settings.',
     color: '#e8c97a',
     nav: [
-      'dashboard', 'students', 'invoices', 'subscriptions', 'payments', 'debtors',
-      'approvals', 'users', 'setup', 'fee-structure', 'promote',
-      'daily-collection', 'reports', 'settings',
+      'dashboard', 'students', 'payments', 'approvals',
+      'invoices', 'debtors', 'daily-collection', 'reports',
+      'class-results', 'report-remarks', 'score-entry',
+      'report-cards-setup', 'grade-scale', 'report-card-settings', 'modules',
+      'fee-structure', 'setup', 'subscriptions', 'promote', 'users', 'settings',
     ],
     can: {
       view_dashboard:        true,
@@ -45,8 +47,8 @@ export const SCHOOL_PERMISSIONS = {
     description: 'Records and approves payments. Cannot manage staff or fee structures.',
     color: '#60a5fa',
     nav: [
-      'dashboard', 'students', 'invoices', 'payments', 'debtors',
-      'approvals', 'daily-collection', 'reports',
+      'dashboard', 'students', 'payments', 'approvals',
+      'invoices', 'debtors', 'daily-collection', 'reports', 'modules',
     ],
     can: {
       view_dashboard:        true,
@@ -73,8 +75,8 @@ export const SCHOOL_PERMISSIONS = {
     description: 'Demo role. Same as bursar but no destructive actions.',
     color: '#a78bfa',
     nav: [
-      'dashboard', 'students', 'invoices', 'payments', 'debtors',
-      'approvals', 'daily-collection', 'reports',
+      'dashboard', 'students', 'payments', 'approvals',
+      'invoices', 'debtors', 'daily-collection', 'reports', 'modules',
     ],
     can: {
       view_dashboard:        true,
@@ -98,10 +100,10 @@ export const SCHOOL_PERMISSIONS = {
 
   teacher: {
     label: 'Teacher',
-    description: 'View-only access to student list. No financial access.',
+    description: 'Score entry only for assigned subjects and classes.',
     color: '#4ade80',
-    // No dashboard — teachers land on /students
-    nav: ['students'],
+    // Teachers land directly on the score grid.
+    nav: ['score-entry', 'report-remarks', 'class-results'],
     can: {
       view_dashboard:        false,
       view_students:         true,
@@ -126,7 +128,7 @@ export const SCHOOL_PERMISSIONS = {
     label: 'Accountant',
     description: 'Read-only financial reports. Cannot record or approve payments.',
     color: '#f472b6',
-    nav: ['dashboard', 'invoices', 'debtors', 'daily-collection', 'reports'],
+    nav: ['dashboard', 'invoices', 'debtors', 'daily-collection', 'reports', 'modules'],
     can: {
       view_dashboard:        true,
       view_students:         false,
@@ -206,7 +208,9 @@ export function roleInfo(role) {
  * Teachers land on /students. Everyone else lands on /dashboard.
  */
 export function homeRoute(role) {
-  return allowedNav(role).includes('dashboard') ? '/dashboard' : '/students'
+  if (allowedNav(role).includes('dashboard')) return '/dashboard'
+  if (role === 'teacher') return '/report-cards/scores'
+  return '/students'
 }
 
 export const SCHOOL_ROLE_OPTIONS = Object.entries(SCHOOL_PERMISSIONS).map(([value, meta]) => ({

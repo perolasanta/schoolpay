@@ -62,7 +62,7 @@ a.download = `receipt-${success.receipt_number || paymentId}.pdf`
     if (!detail && err.response?.data instanceof Blob) {
       try { detail = JSON.parse(await err.response.data.text()).detail } catch {}
     }
-    toast.error(detail || 'Could not download receipt. Please try again.')
+    toast.error(friendlyError(detail))
   }
 }
   return (
@@ -251,7 +251,7 @@ function CashForm({ invoice, onDone, onBack }) {
       const res = await api.post('/payments/cash', { invoice_id: invoice.id, amount: Number(form.amount), narration: form.narration, collection_point: form.collection_point })
       toast.success('Cash payment recorded!')
       onDone(res.data.data)
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to record payment') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setLoading(false) }
   }
 
@@ -331,7 +331,7 @@ function TransferForm({ invoice, onDone, onBack }) {
         toast('Transfer submitted. Awaiting approval.')
       }
       onDone(payment)
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed to record transfer') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setLoading(false) }
   }
 

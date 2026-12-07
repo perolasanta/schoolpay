@@ -42,7 +42,7 @@ export default function Users() {
       toast.success(`User ${action}d`)
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Action failed')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -52,7 +52,7 @@ export default function Users() {
       toast.success('Role updated')
       load()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to update role')
+      toast.error(friendlyError(err))
     }
   }
 
@@ -63,7 +63,7 @@ export default function Users() {
     toast.success(`${userName} removed`)
     load()
   } catch (err) {
-    toast.error(err.response?.data?.detail || 'Failed to remove user')
+    toast.error(friendlyError(err))
   }
 }
 
@@ -240,15 +240,15 @@ function InviteModal({ onClose }) {
       toast.success(`${form.full_name} invited as ${selectedRole.label}`)
       onClose()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to create user')
+      toast.error(friendlyError(err))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <Modal title="Invite Staff Member" onClose={onClose} width={520}>
-      <form onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <Modal title="Invite Staff Member" onClose={onClose} width={520} footer={(<><Button variant="secondary" type="button" onClick={onClose}>Cancel</Button><Button type="submit" form="invite-member-form" loading={loading}><UserPlus size={14} /> Create Account</Button></>)}>
+      <form id="invite-member-form" onSubmit={handle} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
           <Input
@@ -330,12 +330,6 @@ function InviteModal({ onClose }) {
           They can change their password after first login.
         </div>
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={loading}>
-            <UserPlus size={14} /> Create Account
-          </Button>
-        </div>
       </form>
     </Modal>
   )

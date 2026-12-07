@@ -156,6 +156,10 @@ class Settings(BaseSettings):
     MINIMUM_BILLABLE_STUDENTS: int = 100        # minimum billing floor
     TRIAL_PERIOD_DAYS: int = 30
     GRACE_PERIOD_DAYS: int = 14                 # after subscription due date
+    # Per-module trial length (report_cards, and future keys such as
+    # lesson_notes). Output stays watermarked until a platform admin
+    # activates the module after payment.
+    MODULE_TRIAL_DAYS: int = 30
 
     # ── Frontend URLs ────────────────────────────────────────
     FRONTEND_URL: str = "https://app.schoolpay.com.ng"

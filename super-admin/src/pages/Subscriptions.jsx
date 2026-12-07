@@ -39,7 +39,7 @@ export default function Subscriptions() {
       setMarkModal(null)
       setMarkForm({ payment_reference: '', notes: '' })
       load()
-    } catch (err) { toast.error(err.response?.data?.detail || 'Failed') }
+    } catch (err) { toast.error(friendlyError(err)) }
     finally { setMarking(false) }
   }
 
@@ -127,7 +127,7 @@ export default function Subscriptions() {
 
       {/* Mark paid modal */}
       {markModal && (
-        <Modal title="Mark Subscription as Paid" onClose={() => setMarkModal(null)}>
+        <Modal title="Mark Subscription as Paid" onClose={() => setMarkModal(null)} footer={(<><Button variant="secondary" onClick={() => setMarkModal(null)}>Cancel</Button><Button loading={marking} onClick={handleMarkPaid}><CheckCircle size={14} /> Confirm Payment</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ background: 'var(--navy-800)', borderRadius: 'var(--radius-md)', padding: 14, fontSize: 13 }}>
               <div style={{ color: 'var(--text-muted)', marginBottom: 4, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Subscription</div>
@@ -145,10 +145,6 @@ export default function Subscriptions() {
             <Input label="Payment Reference (optional)" placeholder="e.g. GTB/2025/001234" value={markForm.payment_reference} onChange={e => setMarkForm(f => ({ ...f, payment_reference: e.target.value }))} />
             <Input label="Notes (optional)" placeholder="e.g. Paid via bank transfer" value={markForm.notes} onChange={e => setMarkForm(f => ({ ...f, notes: e.target.value }))} />
 
-            <div className="platform-action-row" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <Button variant="secondary" onClick={() => setMarkModal(null)}>Cancel</Button>
-              <Button loading={marking} onClick={handleMarkPaid}><CheckCircle size={14} /> Confirm Payment</Button>
-            </div>
           </div>
         </Modal>
       )}

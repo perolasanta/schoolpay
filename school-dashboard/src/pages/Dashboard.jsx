@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import ClassBreakdown from '../components/ClassBreakdown'
 import SmsBalanceWidget from '../components/SmsBalanceWidget'
 import ReferralCard from '../components/ReferralCard'
+import friendlyError from '../lib/friendlyError'
 
 
 export default function Dashboard() {
@@ -42,7 +43,7 @@ export default function Dashboard() {
         } else {
           if (invoicesRes.reason?.response?.status === 402) {
             blocked = true
-            blockedMessage = invoicesRes.reason?.response?.data?.detail || 'Your school account needs attention before dashboard data can load.'
+            blockedMessage = friendlyError(invoicesRes.reason)
           }
           setStats({
             total_invoiced: 0, total_collected: 0, total_outstanding: 0,
@@ -56,7 +57,7 @@ export default function Dashboard() {
         } else {
           if (paymentsRes.reason?.response?.status === 402) {
             blocked = true
-            blockedMessage = blockedMessage || paymentsRes.reason?.response?.data?.detail || 'Your school account needs attention before dashboard data can load.'
+            blockedMessage = blockedMessage || friendlyError(paymentsRes.reason)
           }
           setRecent([])
         }
@@ -95,7 +96,7 @@ export default function Dashboard() {
       } catch (err) {
         if (err?.response?.status === 402) {
           setAccountBlocked(true)
-          setAccountBlockMessage(prev => prev || err?.response?.data?.detail || 'Your school account needs attention before dashboard data can load.')
+          setAccountBlockMessage(prev => prev || friendlyError(err))
         }
         if (mounted) setSchool(null)
       }
@@ -130,9 +131,9 @@ export default function Dashboard() {
       toast.success('Demo phone updated')
       setDemoModalOpen(false)
     } catch (err) {
-      const msg = err?.response?.data?.detail || 'Could not update demo phone'
-      setDemoError(msg)
-      toast.error(msg)
+      const message = friendlyError(err)
+      setDemoError(message)
+      toast.error(message)
     } finally {
       setDemoSaving(false)
     }
@@ -262,7 +263,7 @@ export default function Dashboard() {
       />
 
       {demoModalOpen && (
-        <Modal title="Demo SMS Phone" onClose={() => setDemoModalOpen(false)} width={520}>
+        <Modal title="Demo SMS Phone" onClose={() => setDemoModalOpen(false)} width={520} footer={(<><Button variant="ghost" onClick={() => setDemoModalOpen(false)}>Cancel</Button><Button onClick={saveDemoPhone} loading={demoSaving}>Save Phone</Button></>)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               This number will receive all demo SMS notifications instead of guardian phone numbers.
@@ -274,10 +275,6 @@ export default function Dashboard() {
               onChange={e => setDemoPhone(e.target.value)}
               error={demoError}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button variant="ghost" onClick={() => setDemoModalOpen(false)}>Cancel</Button>
-              <Button onClick={saveDemoPhone} loading={demoSaving}>Save Phone</Button>
-            </div>
           </div>
         </Modal>
       )}
