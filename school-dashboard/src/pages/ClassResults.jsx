@@ -10,6 +10,7 @@ import {
 import toast from 'react-hot-toast'
 import api from '../lib/api'
 import friendlyError from '../lib/friendlyError'
+import { normaliseBulkOutcomes, outcomeCounts } from '../lib/reportOutcomes'
 import { useAuth } from '../lib/auth'
 import { PageHeader, Button, Select, Spinner, Modal } from '../components/ui'
 
@@ -76,9 +77,10 @@ export default function ClassResults() {
       .catch(e => toast.error(friendlyError(e)))
   }, [termId])
 
-  const load = async () => {
+  const load = async (keepOutcomes = false) => {
     if (!termId || !classId) return
     setLoading(true)
+    if (!keepOutcomes) setOutcomes(null)
     try {
       const query = `term_id=${termId}&class_id=${classId}${arm ? `&arm=${encodeURIComponent(arm)}` : ''}`
       const [r, st] = await Promise.all([
@@ -87,10 +89,10 @@ export default function ClassResults() {
       ])
       setData(r.data?.data || null)
       setStatusInfo(st.data?.data || null)
-      setOutcomes(null)
     } catch (e) {
       setData(null)
       setStatusInfo(null)
+      console.log('Report card results request failed:', e.response?.status, e.response?.data)
       toast.error(friendlyError(e))
     } finally {
       setLoading(false)
@@ -147,15 +149,17 @@ export default function ClassResults() {
       const res = await api.post('/report-cards/workflow/bulk', {
         action: confirm.action, term_id: termId, student_ids: confirm.targetIds,
       })
-      setOutcomes(res.data?.data || [])
+      setOutcomes(normaliseBulkOutcomes(res.data?.data, statusInfo?.students))
     } catch (e) {
+      console.log('Report card bulk request failed:', e.response?.status, e.response?.data)
       toast.error(friendlyError(e))
     } finally {
       setActing(false)
       setConfirm(null)
       setSelectMode(false)
       setSelected(new Set())
-      load()
+      // Keep the outcomes panel visible after the workflow status reload.
+      load(true)
     }
   }
 
@@ -320,27 +324,30 @@ export default function ClassResults() {
     </Modal>
   )
 
+  const outcomeTotals = outcomeCounts(outcomes)
   const outcomesPanel = outcomes && outcomes.length > 0 && (
     <section className="card" style={{ minWidth: 0, marginTop: 16, overflowWrap: 'anywhere' }}>
       <h2 style={{ fontSize: 16, fontFamily: 'var(--font-display)', margin: '0 0 10px' }}>Outcomes</h2>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
-        <span style={{ padding: '4px 10px', borderRadius: 20, background: 'rgba(34,197,94,0.12)', color: '#4ade80', fontSize: 12, fontWeight: 600 }}>
-          Done: {outcomes.filter(o => o.outcome === 'done').length}
+        <span style={{ padding: '4px 10px', borderRadius: 20, background: 'rgba(34,197,94,0.12)', color: '#4ade80', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+          Released: {outcomeTotals.released + outcomeTotals.done}
         </span>
-        <span style={{ padding: '4px 10px', borderRadius: 20, background: 'rgba(239,68,68,0.12)', color: '#f87171', fontSize: 12, fontWeight: 600 }}>
-          Held: {outcomes.filter(o => o.outcome === 'held').length}
+        <span style={{ padding: '4px 10px', borderRadius: 20, background: 'rgba(239,68,68,0.12)', color: '#f87171', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+          Held: {outcomeTotals.held}
         </span>
-        <span style={{ padding: '4px 10px', borderRadius: 20, background: 'rgba(239,68,68,0.12)', color: '#f87171', fontSize: 12, fontWeight: 600 }}>
-          Errors: {outcomes.filter(o => o.outcome === 'error').length}
+        <span style={{ padding: '4px 10px', borderRadius: 20, background: 'rgba(239,68,68,0.12)', color: '#f87171', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+          Errors: {outcomeTotals.error}
         </span>
       </div>
       <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)', maxHeight: 220, overflowY: 'auto' }}>
         {outcomes.map(o => (
           <li key={o.student_id} style={{ marginBottom: 4, display: 'flex', gap: 8 }}>
-            <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: o.outcome === 'done' ? '#4ade80' : '#f87171' }}>
-              {o.outcome}
+            <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: o.outcome === 'released' || o.outcome === 'done' ? '#4ade80' : '#f87171' }}>
+              {o.outcome === 'done' ? 'released' : o.outcome}
             </span>
-            <span>{String(o.student_id).slice(0, 8)}</span>{o.reason && ` — ${o.reason}`}
+            <span>{o.full_name || String(o.student_id).slice(0, 8)}</span>
+            {o.reason && ` — ${friendlyError(o.reason)}`}
+            {o.notice && !o.reason && ` — ${friendlyError(o.notice)}`}
           </li>
         ))}
       </ul>

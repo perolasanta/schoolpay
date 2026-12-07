@@ -95,7 +95,7 @@ async def test_bulk_transition_marks_holds_without_rolling_back(monkeypatch):
     user = SimpleNamespace(role="school_admin", school_id="school-a", user_id="user-a")
     result = await workflow.bulk_transition(user, "release", "term-a", ["held", "clear"])
     assert result[0]["outcome"] == "held"
-    assert result[1]["outcome"] == "done"
+    assert result[1]["outcome"] == "released"
 
 
 def test_workflow_migration_has_required_tables_constraints_and_triggers():

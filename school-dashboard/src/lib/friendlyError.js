@@ -84,8 +84,14 @@ function fromDetail(detail, status) {
  */
 export function friendlyError(error) {
   if (typeof error === 'string') return fromDetail(error)
-  const detail = error?.response?.data?.detail ?? error?.detail
+  const body = error?.response?.data
+  const detail = body?.detail ?? body?.message ?? error?.detail
   const status = error?.response?.status ?? error?.status
+  if (error?.response) {
+    // Keep the real server response in the console for diagnosis; the UI only
+    // ever shows the sanitised sentence returned below.
+    console.log('friendlyError: API error response', { status, data: body })
+  }
   const result = fromDetail(detail, status)
   if (result === GENERIC && !detail && status === undefined) {
     console.error('friendlyError: unknown error', error)

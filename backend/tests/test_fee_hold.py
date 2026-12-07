@@ -156,10 +156,14 @@ async def test_setting_off_always_releases(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_no_invoice_releases_with_notice(monkeypatch):
-    setup(monkeypatch, hold=True, invoices=[])
+    db = setup(monkeypatch, hold=True, invoices=[])
     row = await workflow.transition(ADMIN, "release", TERM, STUDENT)
     assert row["status"] == "released"
     assert row["fee_status_notice"] == "No invoice for this term, fee status unknown"
+    # The notice is returned/recorded, never written to a non-existent column.
+    assert "fee_status_notice" not in db.rows["report_cards"][0]
+    assert any(e.get("reason") == row["fee_status_notice"]
+               for e in db.rows["report_card_events"])
     outcomes = await workflow.bulk_transition(ADMIN, "release", TERM, [STUDENT])
     # bulk re-runs against the now-released card; it still surfaces the notice path.
     assert outcomes[0]["student_id"] == STUDENT

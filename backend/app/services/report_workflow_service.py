@@ -1,6 +1,7 @@
 """Approval, release, immutable snapshot and public-link workflow for report cards."""
 from datetime import datetime, timezone
 import hashlib
+import logging
 import secrets
 from typing import Any, Optional
 from fastapi import HTTPException, status
@@ -10,6 +11,8 @@ from app.core.security import CurrentUser
 from app.services.activity_service import log_activity
 from app.services import report_results_service as results
 from app.utils.report_templates import build_card
+
+logger = logging.getLogger(__name__)
 
 LOCKED = {"submitted", "reviewed", "approved", "released"}
 LEGAL = {"submit": ("draft", "submitted"), "review": ("submitted", "reviewed"),
@@ -107,6 +110,7 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
             names = ", ".join(str(s.get("full_name") or s["student_id"]) for s in in_progress)
             _fail(409, "arm_in_progress: Approve class needs every student to be submitted first. Still in progress: " + names + ".")
     if action in {"review", "approve", "approve_class", "release", "reopen", "return_to_draft", "recheck_holds"} and user.role != "school_admin": _fail(403, "school_admin_required: Only a school administrator can perform this action.")
+    event_reason = reason
     payload = {"status": new, "updated_at": _now()}
     if action == "submit": payload.update(submitted_by=str(user.user_id), submitted_at=_now())
     elif action == "review": payload.update(reviewed_by=str(user.user_id), reviewed_at=_now())
@@ -124,15 +128,20 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
     elif action == "release":
         settings_rows = _rows(supabase_admin.table("report_settings").select("hold_until_fees_cleared").eq("school_id", _sid(user)).limit(1).execute())
         fee_notice = None
+        event_reason = reason
         if settings_rows and settings_rows[0].get("hold_until_fees_cleared"):
-            held, hold_reason = await _fee_held(user, student_id, term_id)
-            if held:
+            fee = _fee_status(user, student_id, term_id)
+            if fee.get("balance", 0) > 0:
+                hold_reason = f"Your outstanding fee balance is ₦{fee['balance']:,.2f}. This report card will stay Approved until the balance is cleared."
                 payload = {"hold_reason": hold_reason, "hold_checked_at": _now(), "updated_at": _now()}
                 supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).execute(); _event(user, card, old, old, "hold", hold_reason)
-                return {**card, **payload, "status": old, "outcome": "held"}
-            if not _fee_status(user, student_id, term_id)["has_invoice"]:
+                return {**card, **payload, "status": old, "outcome": "held", "reason": hold_reason}
+            if not fee.get("has_invoice"):
                 fee_notice = "No invoice for this term, fee status unknown"
-        payload.update(released_by=str(user.user_id), released_at=_now(), public_token=secrets.token_urlsafe(32), token_revoked_at=None, hold_reason=None, fee_status_notice=fee_notice)
+                event_reason = fee_notice
+        # report_cards has no fee_status_notice column: the notice belongs in the
+        # event history and in the response, never in this UPDATE payload.
+        payload.update(released_by=str(user.user_id), released_at=_now(), public_token=secrets.token_urlsafe(32), token_revoked_at=None, hold_reason=None)
     elif action in {"reopen", "return_to_draft"}: payload.update(public_token=None, token_revoked_at=_now() if action == "reopen" else card.get("token_revoked_at"), revision=(int(card.get("revision") or 1) + 1 if action == "reopen" else card.get("revision", 1)))
     updated = _rows(supabase_admin.table("report_cards").update(payload).eq("id", card["id"]).eq("school_id", _sid(user)).eq("status", old).execute())
     if not updated: _fail(409, "concurrent_transition: This report card has already moved to another stage. Refresh the page.")
@@ -149,8 +158,12 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
                           "to": "reviewed" if stage == "review" else "approved"},
             )
     else:
-        _event(user, row, old, new, action, reason)
-        await log_activity(action=f"report_cards.{action}", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"], metadata={"student_id": student_id, "term_id": term_id, "from": old, "to": new})
+        _event(user, row, old, new, action, event_reason)
+        await log_activity(action=f"report_cards.{action}", school_id=_sid(user), user_id=str(user.user_id), entity_type="report_card", entity_id=row["id"], metadata={"student_id": student_id, "term_id": term_id, "from": old, "to": new, "notice": fee_notice if action == "release" else None})
+    if action == "release":
+        # The notice is returned to callers and recorded in the event history;
+        # it is not a database column on report_cards.
+        return {**row, "outcome": "released", "fee_status_notice": fee_notice, "reason": fee_notice}
     return row
 
 FLOW = [
@@ -408,17 +421,37 @@ async def recheck_holds(user: CurrentUser, term_id: str, class_id: str, arm: Opt
 
 
 async def bulk_transition(user: CurrentUser, action: str, term_id: str, student_ids: list[str]) -> list[dict]:
+    """Return one outcome per student; a failure never aborts the whole batch."""
     outcomes = []
     for student_id in student_ids:
         try:
             row = await transition(user, action, term_id, student_id)
+            outcome = row.get("outcome")
+            if not outcome:
+                outcome = "released" if row.get("status") == "released" else "done"
+            notice = row.get("fee_status_notice")
+            reason = row.get("reason") or row.get("hold_reason") or notice
             outcomes.append({
                 "student_id": student_id,
-                "outcome": row.get("outcome", "done"),
-                "reason": row.get("reason") or row.get("hold_reason") or row.get("fee_status_notice"),
+                "outcome": outcome,
+                "reason": reason,
+                "notice": notice,
+                "status": row.get("status"),
             })
         except HTTPException as exc:
-            outcomes.append({"student_id": student_id, "outcome": "held" if "hold" in str(exc.detail) else "error", "reason": exc.detail})
+            outcomes.append({
+                "student_id": student_id,
+                "outcome": "held" if "hold" in str(exc.detail) else "error",
+                "reason": exc.detail,
+                "notice": None,
+            })
+        except Exception:
+            logger.exception("Report card bulk %s failed for one student", action)
+            outcomes.append({
+                "student_id": student_id, "outcome": "error",
+                "reason": "This report card could not be updated. Please try again.",
+                "notice": None,
+            })
     return outcomes
 
 async def ensure_unlocked(school_id: str, term_id: str, student_ids: list[str], client=None) -> None:

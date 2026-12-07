@@ -7,6 +7,7 @@
 # Every service call re-checks the report_cards module guard and takes
 # school_id from the JWT user object.
 
+import logging
 import time
 from collections import defaultdict, deque
 from typing import Any, Optional
@@ -23,6 +24,7 @@ from app.services import report_results_service as results
 from app.utils.report_pdf import render_report_pdf
 
 router = APIRouter(prefix="/report-cards", tags=["Report Cards"])
+logger = logging.getLogger(__name__)
 
 ADMIN = Depends(require_roles("school_admin"))
 SCORE_USER = Depends(require_roles("school_admin", "teacher"))
@@ -366,7 +368,19 @@ async def workflow_action(body: schemas.WorkflowAction, user: CurrentUser = SCOR
 
 @router.post('/workflow/bulk', response_model=APIResponse[list[dict[str, Any]]])
 async def workflow_bulk(body: schemas.WorkflowBulkAction, user: CurrentUser = SCORE_USER):
-    return APIResponse(data=await workflow.bulk_transition(user, body.action, str(body.term_id), [str(value) for value in body.student_ids]))
+    student_ids = [str(value) for value in body.student_ids]
+    try:
+        return APIResponse(data=await workflow.bulk_transition(user, body.action, str(body.term_id), student_ids))
+    except Exception:
+        # A batch error must not become a 500 with no per-student outcomes.
+        logger.exception("Report card bulk workflow failed")
+        return APIResponse(
+            data=[{
+                "student_id": student_id, "outcome": "error", "notice": None,
+                "reason": "This report card could not be updated. Please try again.",
+            } for student_id in student_ids],
+            message="Some report cards could not be updated. Please try again.",
+        )
 
 @router.post('/workflow/recheck-holds', response_model=APIResponse[list[dict[str, Any]]])
 async def workflow_recheck_holds(term_id: str, class_id: str, arm: Optional[str] = None, user: CurrentUser = ADMIN):
