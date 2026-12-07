@@ -218,7 +218,7 @@ The school-dashboard `ClassResults.jsx` page drives the class-level workflow, an
 
 The workflow regression suite is in `backend/tests/test_report_workflow.py`; it covers transition tables, roles, token properties, bulk failure isolation, migration invariants, locked states, and link-management authorization. Database trigger execution and true multi-statement transaction behavior require a live Postgres/Supabase environment and are represented by migration-level assertions in the local suite.
 
-Verification will be recorded in the separate Step 5 documentation commit after the Step 4 implementation is pushed.
+Verification (fresh run on branch `feat/modules-trial-mode`): full backend suite passes 261 tests (Step 0 baseline: 256); both `school-dashboard` and `super-admin` Vite production builds succeed, with the existing duplicate `maxHeight` key and chunk-size warnings. The school-dashboard static regression suite passes 18 tests. Chromium screenshots at 1366x768, 1024x768 and 390x844 used representative harnesses with the shipped CSS, not a full React-app render.
 
 The mixed fee-release regression models all three students (no invoice, partial payment and fully paid) as an approved roster when positions are enabled, so the whole-arm release guard is exercised without a database connection: `backend/tests/test_release_no_invoice.py`. The fee-hold tests also provide a complete roster to satisfy that same guard without reaching the live database: `backend/tests/test_fee_hold.py`.
 
