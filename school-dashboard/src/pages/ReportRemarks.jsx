@@ -83,7 +83,7 @@ export default function ReportRemarks() {
   return (
     <div style={{ minWidth: 0 }}>
       <PageHeader title="Report Remarks" subtitle="Enter class-teacher and principal remarks per student." />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, marginBottom: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))', gap: 12, marginBottom: 18 }}>
         <Select label="Term" value={termId} onChange={e => setTermId(e.target.value)}>
           <option value="">Select term…</option>
           {terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -98,9 +98,14 @@ export default function ReportRemarks() {
         </Select>
       </div>
       {loading ? <Spinner /> : (
-        <div className="card table-wrap">
-          <table>
-            <thead><tr><th>Student</th><th>Class teacher remark</th><th>Principal remark</th><th /></tr></thead>
+        <div className="card" style={{ minWidth: 0 }}>
+          <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 520 }}>
+            <thead><tr>
+              <th style={{ minWidth: 150 }}>Student</th>
+              <th style={{ minWidth: 200 }}>Class teacher remark</th>
+              <th style={{ minWidth: 200 }}>Principal remark</th>
+              <th style={{ minWidth: 90 }}>Save</th>
+            </tr></thead>
             <tbody>
               {students.map(s => (
                 <tr key={s.student_id}>
@@ -120,11 +125,11 @@ export default function ReportRemarks() {
                       rows="2" style={{ width: '100%', minWidth: 220 }}
                     />
                   </td>
-                  <td><Button size="sm" disabled={!dirty(s.student_id)} loading={saving === s.student_id} onClick={() => save(s.student_id)}>Save</Button></td>
+                  <td className="actions-cell"><div className="row-actions"><Button size="sm" disabled={!dirty(s.student_id)} loading={saving === s.student_id} onClick={() => save(s.student_id)}>Save</Button></div></td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           {!students.length && <p style={{ color: 'var(--text-muted)' }}>Choose a term and class to load students.</p>}
         </div>
       )}

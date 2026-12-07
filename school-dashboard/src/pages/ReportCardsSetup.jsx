@@ -28,15 +28,18 @@ const selectStyle = {
   borderRadius: 'var(--radius-sm)', padding: '9px 12px',
   color: 'var(--text-primary)', width: '100%', fontSize: 13,
 }
-const thStyle = { textAlign: 'left', fontSize: 11, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '8px 10px' }
+const thStyle = { textAlign: 'left', fontSize: 11, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '8px 10px', overflowWrap: 'normal', wordBreak: 'normal' }
+const head = (minWidth) => ({ ...thStyle, minWidth })
 const tdStyle = {
   padding: '8px 10px', fontSize: 13, borderTop: '1px solid var(--border)',
-  whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word', minWidth: 0,
+  whiteSpace: 'normal', overflowWrap: 'normal', wordBreak: 'normal', minWidth: 0,
 }
+const short = { whiteSpace: 'nowrap' }
+const actionsCell = { ...tdStyle, width: 130, minWidth: 130, maxWidth: 130, whiteSpace: 'nowrap' }
 
-function SectionCard({ title, hint, children }) {
+function SectionCard({ title, hint, children, wide = false }) {
   return (
-    <section className="card" style={{ minWidth: 0, overflow: 'hidden' }}>
+    <section className="card" style={{ minWidth: 0, gridColumn: wide ? '1 / -1' : undefined }}>
       <h2 style={{ fontSize: 17, fontFamily: 'var(--font-display)', margin: '0 0 4px' }}>{title}</h2>
       <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 14px' }}>{hint}</p>
       {children}
@@ -157,6 +160,13 @@ export default function ReportCardsSetup() {
     }
   }
 
+  const actions = (kind, row) => (
+    <div className="row-actions">
+      <Button size="sm" variant="ghost" onClick={() => edit(kind, row)}>Edit</Button>
+      <Button size="sm" variant="danger" onClick={() => deactivate(kind, row.id)}>Deactivate</Button>
+    </div>
+  )
+
   const classLabel = (id) => data.classes.find(c => c.id === id)?.name || id?.slice(0, 8)
   const subjectLabel = (id) => data.subjects.find(s => s.id === id)?.name || id?.slice(0, 8)
   const sessionLabel = (id) => data.sessions.find(s => s.id === id)?.name || id?.slice(0, 8)
@@ -190,15 +200,15 @@ export default function ReportCardsSetup() {
       {loading && <Spinner />}
 
       {!loading && (
-        <div style={{ display: 'grid', gap: 16, width: '100%', minWidth: 0, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))' }}>
+        <div style={{ display: 'grid', gap: 16, width: '100%', minWidth: 0, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))' }}>
           <SectionCard title="Subjects" hint="Add a subject once; then map it to classes.">
-            <div className="table-wrap"><table style={{ minWidth: 380 }}>
-              <thead><tr><th style={thStyle}>Name</th><th style={thStyle}>Code</th><th style={thStyle}>Status</th><th style={thStyle} /></tr></thead>
+            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 420 }}>
+              <thead><tr><th style={head(150)}>Name</th><th style={head(80)}>Code</th><th style={head(80)}>Status</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.subjects.map(row => (
                 <tr key={row.id}>
-                  <td style={tdStyle}>{row.name}</td><td style={tdStyle}>{row.code || '—'}</td>
-                  <td style={tdStyle}>{row.is_active ? 'Active' : 'Inactive'}</td>
-                  <td style={tdStyle}><Button size="sm" variant="ghost" onClick={() => edit('subject', row)}>Edit</Button><Button size="sm" variant="danger" onClick={() => deactivate('subject', row.id)}>Deactivate</Button></td>
+                  <td style={tdStyle}>{row.name}</td><td style={{ ...tdStyle, ...short }}>{row.code || '—'}</td>
+                  <td style={{ ...tdStyle, ...short }}>{row.is_active ? 'Active' : 'Inactive'}</td>
+                  <td style={actionsCell}>{actions('subject', row)}</td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -213,12 +223,12 @@ export default function ReportCardsSetup() {
           </SectionCard>
 
           <SectionCard title="Assessment components" hint="Marking columns, e.g. CA1, CA2, Exam. Max scores need not total 100.">
-            <div className="table-wrap"><table style={{ minWidth: 380 }}>
-              <thead><tr><th style={thStyle}>Name</th><th style={thStyle}>Max</th><th style={thStyle}>Order</th><th style={thStyle} /></tr></thead>
+            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 420 }}>
+              <thead><tr><th style={head(160)}>Name</th><th style={head(70)}>Max</th><th style={head(70)}>Order</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.components.map(row => (
                 <tr key={row.id}>
-                  <td style={tdStyle}>{row.name}</td><td style={tdStyle}>{row.max_score}</td><td style={tdStyle}>{row.sort_order}</td>
-                  <td style={tdStyle}><Button size="sm" variant="ghost" onClick={() => edit('component', row)}>Edit</Button><Button size="sm" variant="danger" onClick={() => deactivate('component', row.id)}>Deactivate</Button></td>
+                  <td style={tdStyle}>{row.name}</td><td style={{ ...tdStyle, ...short }}>{row.max_score}</td><td style={{ ...tdStyle, ...short }}>{row.sort_order}</td>
+                  <td style={actionsCell}>{actions('component', row)}</td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -233,14 +243,14 @@ export default function ReportCardsSetup() {
             </div>
           </SectionCard>
 
-          <SectionCard title="Class ⇄ subjects" hint="Map subjects to a class or a specific arm (blank arm = whole class).">
-            <div className="table-wrap"><table style={{ minWidth: 520 }}>
-              <thead><tr><th style={thStyle}>Class</th><th style={thStyle}>Arm</th><th style={thStyle}>Subject</th><th style={thStyle}>Scorer</th><th style={thStyle} /></tr></thead>
+          <SectionCard wide title="Class ⇄ subjects" hint="Map subjects to a class or a specific arm (blank arm = whole class).">
+            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 560 }}>
+              <thead><tr><th style={head(120)}>Class</th><th style={head(60)}>Arm</th><th style={head(150)}>Subject</th><th style={head(180)}>Scorer</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.classSubjects.map(row => (
                 <tr key={row.id}>
-                  <td style={tdStyle}>{classLabel(row.class_id)}</td><td style={tdStyle}>{row.arm || '—'}</td><td style={tdStyle}>{subjectLabel(row.subject_id)}</td>
+                  <td style={tdStyle}>{classLabel(row.class_id)}</td><td style={{ ...tdStyle, ...short }}>{row.arm || '—'}</td><td style={tdStyle}>{subjectLabel(row.subject_id)}</td>
                   <td style={tdStyle}>{scorerLabel(row)}</td>
-                  <td style={tdStyle}><Button size="sm" variant="ghost" onClick={() => edit('classSubject', row)}>Edit</Button><Button size="sm" variant="danger" onClick={() => deactivate('classSubject', row.id)}>Deactivate</Button></td>
+                  <td style={actionsCell}>{actions('classSubject', row)}</td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -253,14 +263,14 @@ export default function ReportCardsSetup() {
             </div>
           </SectionCard>
 
-          <SectionCard title="Subject teachers" hint="Teachers may enter scores only for their assigned subject/class/arm/session.">
-            <div className="table-wrap"><table style={{ minWidth: 400 }}>
-              <thead><tr><th style={thStyle}>Teacher</th><th style={thStyle}>Subject</th><th style={thStyle}>Class / Arm</th><th style={thStyle}>Session</th><th style={thStyle} /></tr></thead>
+          <SectionCard wide title="Subject teachers" hint="Teachers may enter scores only for their assigned subject/class/arm/session.">
+            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 560 }}>
+              <thead><tr><th style={head(150)}>Teacher</th><th style={head(150)}>Subject</th><th style={head(120)}>Class / Arm</th><th style={head(110)}>Session</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.subjectTeachers.map(row => (
                 <tr key={row.id}>
                   <td style={tdStyle}>{teacherLabel(row.user_id)}</td><td style={tdStyle}>{subjectLabel(row.subject_id)}</td>
-                  <td style={tdStyle}>{classLabel(row.class_id)}{row.arm ? ` / ${row.arm}` : ''}</td><td style={tdStyle}>{sessionLabel(row.session_id)}</td>
-                  <td style={tdStyle}><Button size="sm" variant="ghost" onClick={() => edit('subjectTeacher', row)}>Edit</Button><Button size="sm" variant="danger" onClick={() => deactivate('subjectTeacher', row.id)}>Deactivate</Button></td>
+                  <td style={tdStyle}>{classLabel(row.class_id)}{row.arm ? ` / ${row.arm}` : ''}</td><td style={{ ...tdStyle, ...short }}>{sessionLabel(row.session_id)}</td>
+                  <td style={actionsCell}>{actions('subjectTeacher', row)}</td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -275,14 +285,14 @@ export default function ReportCardsSetup() {
             </div>
           </SectionCard>
 
-          <SectionCard title="Class teachers" hint="One class teacher per class/arm/session.">
-            <div className="table-wrap"><table style={{ minWidth: 360 }}>
-              <thead><tr><th style={thStyle}>Teacher</th><th style={thStyle}>Class / Arm</th><th style={thStyle}>Session</th><th style={thStyle} /></tr></thead>
+          <SectionCard wide title="Class teachers" hint="One class teacher per class/arm/session.">
+            <div className="table-wrap"><table className="report-card-table" style={{ minWidth: 480 }}>
+              <thead><tr><th style={head(150)}>Teacher</th><th style={head(130)}>Class / Arm</th><th style={head(110)}>Session</th><th style={head(130)}>Actions</th></tr></thead>
               <tbody>{data.classTeachers.map(row => (
                 <tr key={row.id}>
                   <td style={tdStyle}>{teacherLabel(row.user_id)}</td>
-                  <td style={tdStyle}>{classLabel(row.class_id)}{row.arm ? ` / ${row.arm}` : ''}</td><td style={tdStyle}>{sessionLabel(row.session_id)}</td>
-                  <td style={tdStyle}><Button size="sm" variant="ghost" onClick={() => edit('classTeacher', row)}>Edit</Button><Button size="sm" variant="danger" onClick={() => deactivate('classTeacher', row.id)}>Deactivate</Button></td>
+                  <td style={tdStyle}>{classLabel(row.class_id)}{row.arm ? ` / ${row.arm}` : ''}</td><td style={{ ...tdStyle, ...short }}>{sessionLabel(row.session_id)}</td>
+                  <td style={actionsCell}>{actions('classTeacher', row)}</td>
                 </tr>
               ))}</tbody>
             </table></div>

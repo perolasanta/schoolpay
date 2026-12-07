@@ -13,8 +13,8 @@ const sel = {
   borderRadius: 'var(--radius-sm)', padding: '9px 12px',
   color: 'var(--text-primary)', width: '100%', fontSize: 13,
 }
-const th = { textAlign: 'left', fontSize: 11, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '9px 10px', whiteSpace: 'nowrap' }
-const td = { padding: '7px 10px', fontSize: 13, borderTop: '1px solid var(--border)' }
+const th = { textAlign: 'left', fontSize: 11, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '9px 10px', whiteSpace: 'nowrap', overflowWrap: 'normal', wordBreak: 'normal' }
+const td = { padding: '7px 10px', fontSize: 13, borderTop: '1px solid var(--border)', overflowWrap: 'normal', wordBreak: 'normal', minWidth: 0 }
 
 const emptyGrid = { students: [], components: [], scores: {} }
 
@@ -256,14 +256,14 @@ export default function ScoreEntry() {
       {ready && !loadingGrid && (
         <>
           <div className="table-wrap" style={{ maxWidth: '100%', overflowX: 'auto', overscrollBehaviorX: 'contain' }}>
-            <table style={{ minWidth: 180 + (grid.components || []).length * 120 }}>
+            <table className="report-card-table" style={{ minWidth: 180 + (grid.components || []).length * 120 }}>
               <thead>
                 <tr>
-                  <th style={th}>Student</th>
+                  <th style={{ ...th, minWidth: 180 }}>Student</th>
                   {(grid.components || []).map(component => (
-                    <th key={component.id} style={{ ...th, textAlign: 'center' }}>
+                    <th key={component.id} style={{ ...th, minWidth: 120, textAlign: 'center' }}>
                       <div>{component.name}</div>
-                      <div style={{ fontWeight: 400, color: 'var(--gold-400)', fontSize: 10 }}>max {component.max_score}</div>
+                      <div className="nowrap-cell" style={{ fontWeight: 400, color: 'var(--gold-400)', fontSize: 10 }}>max {component.max_score}</div>
                     </th>
                   ))}
                 </tr>
@@ -273,7 +273,7 @@ export default function ScoreEntry() {
                   <tr key={student.student_id}>
                     <td style={{ ...td, minWidth: 180 }}>
                       <div style={{ fontWeight: 500 }}>{student.full_name || 'Student'}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{student.admission_number}</div>
+                      <div className="nowrap-cell" style={{ fontSize: 11, color: 'var(--text-muted)' }}>{student.admission_number}</div>
                     </td>
                     {(grid.components || []).map((component, columnIndex) => {
                       const key = `${student.student_id}:${component.id}`

@@ -3,7 +3,7 @@
 // next class step come from the server (GET workflow/status); the UI only
 // renders them and collects confirmation.
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import {
   AlertCircle, CheckCircle2, Clock, ChevronDown, RefreshCw,
 } from 'lucide-react'
@@ -363,7 +363,7 @@ export default function ClassResults() {
         subtitle="Review positions, completeness and report-card workflow for the selected term, class and arm."
         action={data && <Button onClick={() => download(`/report-cards/pdf/class?term_id=${termId}&class_id=${classId}${arm ? `&arm=${encodeURIComponent(arm)}` : ''}`)}>Download class PDF</Button>}
       />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, marginBottom: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))', gap: 12, marginBottom: 18 }}>
         <Select label="Term" value={termId} onChange={e => { setTermId(e.target.value); setClassId(''); setArm(''); }}>
           <option value="">Select term…</option>
           {terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -505,15 +505,15 @@ export default function ClassResults() {
                   {incomplete.map(s => <p key={s.student_id}><strong>{s.full_name}</strong>: {missingLines(s.missing)}</p>)}
                 </section>
               )}
-              <div className="card table-wrap">
-                <table className="report-table">
+              <div className="card" style={{ minWidth: 0 }}>
+                <div className="table-wrap"><table className="report-card-table report-table" style={{ minWidth: 620 }}>
                   <thead>
                     <tr>
-                      {selectMode && <th style={{ width: 40 }}><input type="checkbox" checked={allSelected} onChange={() => {
+                      {selectMode && <th style={{ width: 40, minWidth: 40 }}><input type="checkbox" checked={allSelected} onChange={() => {
                         if (allSelected) setSelected(new Set())
                         else setSelected(new Set(students.map(s => s.student_id)))
                       }} /></th>}
-                      <th>Student</th><th>Position</th><th>Average</th><th>Total</th><th>Status</th><th style={{ width: 170 }}>Actions</th>
+                      <th style={{ minWidth: 160 }}>Student</th><th style={{ minWidth: 80 }}>Position</th><th style={{ minWidth: 80 }}>Average</th><th style={{ minWidth: 80 }}>Total</th><th style={{ minWidth: 130 }}>Status</th><th className="actions-cell">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -522,39 +522,41 @@ export default function ClassResults() {
                       const { label, color, icon } = statusBadge(w.status || 'draft', w.hold_reason)
                       const items = menuItems(s.student_id)
                       return (
-                        <tr key={s.student_id} style={{ position: 'relative' }}>
-                          {selectMode && (
-                            <td style={{ padding: '8px 10px', fontSize: 13 }}>
-                              <input type="checkbox" checked={selected.has(s.student_id)} onChange={() => toggleSelect(s.student_id)} style={{ width: 16, height: 16, accentColor: 'var(--gold-500)' }} />
-                            </td>
-                          )}
-                          <td style={{ padding: '8px 10px', fontSize: 13, whiteSpace: 'nowrap' }}>{s.full_name}</td>
-                          <td style={{ padding: '8px 10px', fontSize: 13 }}>{s.position || '—'}</td>
-                          <td style={{ padding: '8px 10px', fontSize: 13 }}>{s.average_percent ?? '—'}</td>
-                          <td style={{ padding: '8px 10px', fontSize: 13 }}>{s.total ?? '—'}</td>
-                          <td style={{ padding: '8px 10px', fontSize: 12, fontWeight: 600, color }}>{icon} {label}</td>
-                          <td style={{ padding: '8px 6px', fontSize: 12 }}>
-                            <div style={{ display: 'flex', gap: 4 }}>
+                        <Fragment key={s.student_id}>
+                          <tr>
+                            {selectMode && (
+                              <td style={{ padding: '8px 10px', fontSize: 13 }}>
+                                <input type="checkbox" checked={selected.has(s.student_id)} onChange={() => toggleSelect(s.student_id)} style={{ width: 16, height: 16, accentColor: 'var(--gold-500)' }} />
+                              </td>
+                            )}
+                            <td className="nowrap-cell" style={{ padding: '8px 10px', fontSize: 13 }}>{s.full_name}</td>
+                            <td className="nowrap-cell" style={{ padding: '8px 10px', fontSize: 13 }}>{s.position || '—'}</td>
+                            <td className="nowrap-cell" style={{ padding: '8px 10px', fontSize: 13 }}>{s.average_percent ?? '—'}</td>
+                            <td className="nowrap-cell" style={{ padding: '8px 10px', fontSize: 13 }}>{s.total ?? '—'}</td>
+                            <td className="nowrap-cell" style={{ padding: '8px 10px', fontSize: 12, fontWeight: 600, color }}>{icon} {label}</td>
+                            <td className="actions-cell" style={{ padding: '8px 6px', fontSize: 12 }}>
                               <Button size="sm" variant="ghost" onClick={() => setOpenMenuId(openMenuId === s.student_id ? null : s.student_id)}>
                                 Actions <ChevronDown size={12} />
                               </Button>
-                              {openMenuId === s.student_id && (
-                                <div style={{ position: 'absolute', top: '100%', right: 0, background: 'var(--navy-800)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '6px 0', minWidth: 140, zIndex: 10, boxShadow: 'var(--shadow-lg)' }}>
+                            </td>
+                          </tr>
+                          {openMenuId === s.student_id && (
+                            <tr className="card-actions-row">
+                              <td colSpan={selectMode ? 7 : 6} style={{ padding: '8px 10px', borderTop: 'none' }}>
+                                <div className="row-actions" style={{ width: 'auto', minWidth: 0, maxWidth: 'none', flexWrap: 'wrap' }}>
                                   {items.map((item, i) => (
-                                    <button key={i} onClick={(e) => { e.stopPropagation(); item.onClick() }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 12px', fontSize: 12.5, background: 'none', border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', color: 'var(--text-primary)', cursor: 'pointer' }}>
-                                      {item.label}
-                                    </button>
+                                    <Button key={i} size="sm" variant="secondary" onClick={item.onClick}>{item.label}</Button>
                                   ))}
-                                  {items.length === 0 && <div style={{ padding: '6px 12px', fontSize: 12, color: 'var(--text-muted)' }}>No actions available</div>}
+                                  {items.length === 0 && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No actions available</span>}
                                 </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       )
                     })}
                   </tbody>
-                </table>
+                </table></div>
                 {!students.length && <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: 12 }}>No students found.</div>}
               </div>
               {outcomesPanel}

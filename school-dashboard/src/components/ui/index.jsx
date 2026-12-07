@@ -26,7 +26,7 @@ export function Button({ children, variant = 'primary', size = 'md', loading, cl
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
     fontFamily: 'var(--font-body)', fontWeight: 500, borderRadius: 'var(--radius-sm)',
     cursor: 'pointer', border: '1px solid transparent', outline: 'none',
-    transition: 'filter 0.15s, transform 0.15s', whiteSpace: 'nowrap',
+    transition: 'filter 0.15s, transform 0.15s', whiteSpace: 'nowrap', flexShrink: 0,
     ...sizeStyles[size], ...(variantStyles[variant] || variantStyles.primary),
     ...(loading ? { opacity: 0.6, pointerEvents: 'none' } : {}),
     ...style,

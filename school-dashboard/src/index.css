@@ -138,11 +138,39 @@ input, select, textarea {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px;
+  overflow: visible;
 }
 
 /* ── Table ── */
+/* Horizontal scrolling is a last-resort fallback for genuinely wide tables. */
 .table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; }
+
+/* Report-card tables wrap only at word boundaries. Short values stay on one
+   line and row actions occupy one fixed-width, never-wrapping cell. */
+.report-card-table { table-layout: auto; width: 100%; min-width: 0; }
+.report-card-table :where(th, td, span, strong) { overflow-wrap: normal; word-break: normal; }
+.report-card-table th { white-space: normal; }
+.report-card-table td { min-width: 0; }
+.report-card-table .nowrap-cell { white-space: nowrap; }
+.report-card-table .row-actions {
+  display: flex; flex-wrap: nowrap; gap: 4px; white-space: nowrap;
+  width: 122px; min-width: 122px; max-width: 122px;
+}
+.report-card-table .row-actions .ds-button { padding: 5px 8px; font-size: 12px; flex-shrink: 0; }
+.report-card-table .actions-cell { width: 130px; min-width: 130px; white-space: nowrap; }
+.report-table .card-actions-row td:first-child { position: static; }
+@media (max-width: 639px) {
+  /* Phone width: compress and wrap instead of offering a horizontal scrollbar. */
+  .table-wrap:has(.report-card-table) { overflow-x: visible; }
+  .report-card-table { min-width: 0 !important; table-layout: fixed; }
+  .report-card-table th { min-width: 0 !important; white-space: normal; }
+  .report-card-table th:first-child { width: 34% !important; }
+  .report-card-table :where(th, td) { padding: 8px 4px; font-size: 11px; letter-spacing: 0.02em; }
+  .report-card-table .actions-cell { width: 100px !important; min-width: 100px !important; max-width: 100px !important; }
+  .report-card-table .row-actions { width: 100px !important; min-width: 100px !important; max-width: 100px !important; flex-wrap: wrap; }
+  .report-card-table .card-actions-row > td { white-space: normal; }
+}
 th {
   text-align: left;
   padding: 10px 16px;

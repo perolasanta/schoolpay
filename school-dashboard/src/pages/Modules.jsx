@@ -105,7 +105,7 @@ export default function Modules() {
       )}
 
       {loading && !error && (
-        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))' }}>
+        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))' }}>
           {[1, 2].map(n => <Skeleton key={n} height={160} />)}
         </div>
       )}
@@ -113,7 +113,7 @@ export default function Modules() {
       {!loading && !error && (
         <div style={{
           display: 'grid', gap: 16,
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))',
           width: '100%', minWidth: 0,
         }}>
           {modules.map(module => {
