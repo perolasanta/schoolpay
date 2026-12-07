@@ -124,6 +124,15 @@ class ReportSettingsUpdate(BaseModel):
     hold_until_fees_cleared: Optional[bool] = None
 
 
+class ClassPositionOverride(BaseModel):
+    class_id: UUID
+    show_position: Optional[bool] = None  # null clears the override
+
+
+class ClassPositionsUpdate(BaseModel):
+    updates: list[ClassPositionOverride] = Field(default_factory=list)
+
+
 class RemarkUpdate(BaseModel):
     class_teacher_remark: Optional[str] = None
     principal_remark: Optional[str] = None

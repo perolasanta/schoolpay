@@ -21,6 +21,7 @@ from app.schemas import report_cards as schemas
 from app.services import report_academic_service as service
 from app.services import grade_scale_service as scales
 from app.services import report_results_service as results
+from app.services import report_position_service as positions
 from app.utils.report_pdf import render_report_pdf
 
 router = APIRouter(prefix="/report-cards", tags=["Report Cards"])
@@ -297,6 +298,20 @@ async def get_report_settings(user: CurrentUser = ADMIN):
 @router.put("/settings", response_model=APIResponse[dict[str, Any]])
 async def put_report_settings(body: schemas.ReportSettingsUpdate, user: CurrentUser = ADMIN):
     return APIResponse(data=await results.upsert_settings(user, _data(body)))
+
+
+@router.get("/settings/classes", response_model=APIResponse[dict[str, Any]])
+async def get_class_positions(user: CurrentUser = ADMIN):
+    return APIResponse(data=await positions.list_class_positions(user))
+
+
+@router.put("/settings/classes", response_model=APIResponse[dict[str, Any]])
+async def put_class_positions(body: schemas.ClassPositionsUpdate, user: CurrentUser = ADMIN):
+    updates = [
+        {"class_id": str(item.class_id), "show_position": item.show_position}
+        for item in body.updates
+    ]
+    return APIResponse(data=await positions.set_class_positions(user, updates))
 
 
 # ── Remarks ─────────────────────────────────────────────────

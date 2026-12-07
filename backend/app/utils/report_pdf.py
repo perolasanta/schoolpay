@@ -168,10 +168,15 @@ def _card_story(card: dict[str, Any]) -> list[Any]:
 
     summary = [
         [_text("Overall total", label), _text(student.get("total"), body),
-         _text("Average %", label), _text(student.get("average_percent"), body),
-         _text("Position", label), _text(student.get("position"), body)],
+         _text("Average %", label), _text(student.get("average_percent"), body)],
     ]
-    summary_table = Table(summary, colWidths=[26 * mm, 30 * mm, 26 * mm, 30 * mm, 22 * mm, 30 * mm], hAlign="LEFT")
+    summary_widths = [26 * mm, 30 * mm, 26 * mm, 30 * mm]
+    if card.get("show_position", True):
+        summary[0].extend([
+            _text("Position", label), _text(student.get("position"), body)
+        ])
+        summary_widths.extend([22 * mm, 30 * mm])
+    summary_table = Table(summary, colWidths=summary_widths, hAlign="LEFT")
     summary_table.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.4, accent),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),

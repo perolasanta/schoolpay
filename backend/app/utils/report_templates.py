@@ -5,6 +5,8 @@
 
 from typing import Any
 
+from app.services.report_position_service import school_default_show_position
+
 TEMPLATES: dict[str, dict[str, Any]] = {
     "classic": {
         "label": "Classic",
@@ -48,6 +50,16 @@ def build_card(result: dict[str, Any], student_id: str) -> dict[str, Any]:
     """
     template_key = (result.get("settings") or {}).get("template_key") or "classic"
     template = get_template(template_key)
+    # The effective per-class value is already fixed in the calculated result;
+    # hide both the subject column and the overall position line when it is off.
+    show_position = (
+        bool(result["show_position"]) if "show_position" in result
+        else school_default_show_position(result.get("settings"))
+    )
+    if not show_position:
+        template = {**template, "columns": [
+            key for key in template.get("columns") or [] if key != "position"
+        ]}
     student = next(
         (row for row in result.get("students", []) if str(row["student_id"]) == str(student_id)),
         None,
@@ -59,6 +71,7 @@ def build_card(result: dict[str, Any], student_id: str) -> dict[str, Any]:
     return {
         "template_key": template_key,
         "template": template,
+        "show_position": show_position,
         "school": result.get("school") or {},
         "term": result.get("term") or {},
         "session": result.get("session") or {},

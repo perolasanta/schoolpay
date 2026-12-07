@@ -91,6 +91,16 @@ test('row actions are one fixed-width, never-wrapping cell on every report table
   assert.ok(!results.includes("position: 'absolute'"))
 })
 
+test('Report Settings exposes per-class positions with a bulk action and frozen-card note', () => {
+  const page = read('src/pages/ReportSettings.jsx')
+  assert.ok(page.includes('Show positions by default'))
+  assert.ok(page.includes('Positions by class'))
+  assert.ok(page.includes('Use default'))
+  assert.ok(page.includes('Set selected:'))
+  assert.ok(page.includes('approved cards are frozen'))
+  assert.ok(page.includes("'/report-cards/settings/classes'"))
+})
+
 test('phone widths compress report tables rather than clipping buttons', () => {
   const css = read('src/index.css')
   const phoneRules = css.slice(css.indexOf('@media (max-width: 639px)'))

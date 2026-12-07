@@ -10,6 +10,7 @@ from app.core.module_guard import require_module
 from app.core.security import CurrentUser
 from app.services.activity_service import log_activity
 from app.services import report_results_service as results
+from app.services.report_position_service import effective_show_position
 from app.utils.report_templates import build_card
 
 logger = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ async def _snapshot(user, card):
     student = next((x for x in result.get("students", []) if str(x.get("student_id")) == str(card["student_id"])), None)
     if not student: _fail(409, "student_not_in_results: The student has no results for this term.")
     rendered = build_card(result, str(card["student_id"]))
-    frozen = {"card": rendered, "school": result.get("school"), "session": result.get("session"), "term": result.get("term"), "class": result.get("class"), "settings": result.get("settings"), "student": student, "remarks": result.get("remarks", {}).get(str(card["student_id"])), "number_in_class": result.get("number_in_class"), "subjects": result.get("subjects"), "grading": result.get("grading")}
+    frozen = {"card": rendered, "school": result.get("school"), "session": result.get("session"), "term": result.get("term"), "class": result.get("class"), "settings": result.get("settings"), "show_position": result.get("show_position", rendered.get("show_position")), "student": student, "remarks": result.get("remarks", {}).get(str(card["student_id"])), "number_in_class": result.get("number_in_class"), "subjects": result.get("subjects"), "grading": result.get("grading")}
     rows = _rows(supabase_admin.table("report_card_snapshots").insert({"school_id": _sid(user), "report_card_id": card["id"], "revision": card.get("revision", 1), "snapshot": frozen}).execute())
     return rows[0] if rows else None
 
@@ -93,12 +94,12 @@ async def transition(user: CurrentUser, action: str, term_id: str, student_id: s
         data = await results.get_results(user, term_id, enrollment["class_id"], enrollment.get("arm"))
         student = next((x for x in data.get("students", []) if str(x.get("student_id")) == student_id), None)
         if not student or not student.get("complete"): _fail(409, "missing_scores: Some students are incomplete and cannot be submitted until all their scores are entered.")
-        if _positions_on(_sid(user)):
+        if _positions_on(_sid(user), str(enrollment["class_id"])):
             incomplete = [s for s in data.get("students", []) if not s.get("complete")]
             if incomplete:
                 _fail(409, "arm_incomplete: Submit class needs every student in the arm to be complete. Missing scores: "
                       + _missing_text(incomplete) + ". Enter the missing scores before submitting.")
-    if action in {"approve", "approve_class"} and user.role == "school_admin" and _positions_on(_sid(user)):
+    if action in {"approve", "approve_class"} and user.role == "school_admin" and _positions_on(_sid(user), str(enrollment["class_id"])):
         data = await results.get_results(user, term_id, enrollment["class_id"], enrollment.get("arm"))
         roster = {str(s["student_id"]): s for s in data.get("students", [])}
         cards = _rows(supabase_admin.table("report_cards").select("student_id,status")
@@ -172,10 +173,9 @@ FLOW = [
 ]
 
 
-def _positions_on(school_id):
-    rows = _rows(supabase_admin.table("report_settings")
-                 .select("show_position").eq("school_id", school_id).limit(1).execute())
-    return bool(rows[0].get("show_position", True)) if rows else True
+def _positions_on(school_id, class_id=None):
+    """The one positions rule: class override, else the school default."""
+    return effective_show_position(school_id, class_id, client=supabase_admin)
 
 
 def _missing_text(students):
@@ -340,7 +340,7 @@ async def status_for_arm(user, term_id, class_id, arm=None):
     current_stage = next(
         (stage for stage, _ in reversed(FLOW) if counts.get(stage, 0) > 0), "draft"
     )
-    positions_on = _positions_on(school_id)
+    positions_on = _positions_on(school_id, str(class_id))
     next_action = _next_action(rows, is_admin, is_class_teacher, writable, hold_enabled)
     blocked = None
     if writable and positions_on and next_action:

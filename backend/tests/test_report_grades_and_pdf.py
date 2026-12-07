@@ -159,6 +159,7 @@ def seed():
         "grade_scales": [],
         "grade_scale_bands": [],
         "report_settings": [],
+        "report_class_settings": [],
         "student_remarks": [],
         "class_teacher_assignments": [],
         "subject_teacher_assignments": [

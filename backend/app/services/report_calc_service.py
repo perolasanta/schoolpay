@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 from app.core.database import supabase_admin
 from app.services.grade_scale_service import default_bands_for_school, grade_for
+from app.services.report_position_service import effective_show_position, school_default_show_position
 
 
 def _decimal(value: Any) -> Optional[Decimal]:
@@ -54,7 +55,10 @@ def compute_arm_results(data: dict[str, Any]) -> dict[str, Any]:
     excluded from overall positions, but their entered scores still show.
     """
     decimals = int(data.get("decimals") or 0)
-    show_position = bool(data.get("show_position", True))
+    show_position = (
+        bool(data["show_position"]) if "show_position" in data
+        else school_default_show_position(data.get("settings"))
+    )
     bands = list(data.get("bands") or [])
     students = list(data.get("students") or [])
     subjects = list(data.get("subjects") or [])
@@ -226,6 +230,7 @@ def compute_arm_results(data: dict[str, Any]) -> dict[str, Any]:
         "number_in_class": len(students),
         "bands": bands,
         "decimals": decimals,
+        "show_position": show_position,
     }
 
 
@@ -313,6 +318,9 @@ def load_arm_data(
 
     settings_rows = _select("report_settings", school_id)
     settings = settings_rows[0] if settings_rows else {}
+    # One effective value for calculation, results, PDF, snapshot and workflow.
+    positions_on = effective_show_position(school_id, class_id, client=supabase_admin)
+    settings["show_position"] = positions_on
     schools = _rows(
         supabase_admin.table("schools").select("*").eq("id", school_id).limit(1).execute()
     )
@@ -326,7 +334,7 @@ def load_arm_data(
         "scores": scores,
         "bands": default_bands_for_school(school_id),
         "decimals": int(settings.get("decimals") or 1),
-        "show_position": bool(settings.get("show_position", True)),
+        "show_position": positions_on,
         "show_class_average": bool(settings.get("show_class_average", True)),
         "settings": settings,
         "school": school,
