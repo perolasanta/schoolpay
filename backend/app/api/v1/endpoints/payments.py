@@ -21,12 +21,15 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 from decimal import Decimal
 from typing import Optional, List
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Query, status, BackgroundTasks  
+from fastapi import APIRouter, Depends, HTTPException, Request, Query, status, BackgroundTasks
+from postgrest.exceptions import APIError
+from pydantic import ValidationError
 from fastapi.responses import StreamingResponse
 
 
@@ -902,34 +905,55 @@ async def download_receipt_pdf(
 # Returns transaction details for the success page
 # ═══════════════════════════════════════════════════════════
 
+# Paystack generates the references stored on payment rows (see the
+# initialize endpoints, which save data["reference"] from Paystack).
+# Paystack references use alphanumerics plus "-", ".", "=" (and "_"
+# appears in some generated forms). Anything else — quotes, spaces,
+# semicolons — can never be a real reference, so reject it before it
+# reaches the database instead of letting it probe the query layer.
+_PAYSTACK_REFERENCE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._=-]{0,99}$")
+
+
 @router.get("/callback")
 async def payment_callback(reference: str = Query(...)):
     """
     Called by the frontend /payment/callback page after Paystack redirect.
     Paystack appends ?reference=xxx to the callback URL.
-    
+
     Returns enough data to render a proper success/failure page.
     No JWT — the Paystack reference is the credential.
     """
     if not reference:
         raise HTTPException(status_code=400, detail="Missing payment reference")
+    if not _PAYSTACK_REFERENCE_RE.match(reference):
+        raise HTTPException(status_code=400, detail="Invalid payment reference")
 
-    payment = (
-        supabase_admin.table("payments")
-        .select(
-            "id, school_id, amount, status, payment_method, receipt_number, "
-            "payment_date, reference, "
-            "invoices("
-            "  total_amount, amount_paid, status, "
-            "  students(first_name, last_name), "
-            "  terms(name)"
-            "), "
-            "schools(name)"
+    try:
+        payment = (
+            supabase_admin.table("payments")
+            .select(
+                "id, school_id, amount, status, payment_method, receipt_number, "
+                "payment_date, reference, "
+                "invoices("
+                "  total_amount, amount_paid, status, "
+                "  students(first_name, last_name), "
+                "  terms(name)"
+                "), "
+                "schools(name)"
+            )
+            .eq("reference", reference)
+            .limit(1)
+            .execute()
         )
-        .eq("reference", reference)
-        .limit(1)
-        .execute()
-    )
+    except (APIError, ValidationError) as exc:
+        # PostgREST can answer a rejected query with an HTML error page,
+        # which supabase-py then fails to parse as JSON (ValidationError),
+        # or raise APIError directly. Either way the caller only learns
+        # "not found" — no 500, no Sentry noise for probe traffic.
+        logger.warning(
+            "Payment callback lookup failed (%s)", type(exc).__name__
+        )
+        raise HTTPException(status_code=404, detail="Transaction not found")
 
     if not payment.data:
         raise HTTPException(status_code=404, detail="Transaction not found")
